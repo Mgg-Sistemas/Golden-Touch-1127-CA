@@ -36,7 +36,7 @@ export interface EstadoHookRecordatorio {
   mostrarBanner: boolean;
   hitoAlcanzado: 0 | 1 | 2;
   config: ConfigRecordatorioJornada;
-  actualizarConfig: (next: ConfigRecordatorioJornada) => void;
+  actualizarConfig: (next: ConfigRecordatorioJornada, opts?: { reiniciarEstadoHoy?: boolean }) => void;
   marcarEnviado: () => void;
   posponerBannerHoy: () => void;
   probarAvisoPush: () => Promise<void>;
@@ -61,7 +61,7 @@ export function useRecordatorioJornada({
 
   useEffect(() => {
     if (!habilitado) return;
-    const id = window.setInterval(recargarTick, 15_000);
+    const id = window.setInterval(recargarTick, 2_000);
     const onFocus = () => recargarTick();
     window.addEventListener('focus', onFocus);
     return () => {
@@ -106,7 +106,8 @@ export function useRecordatorioJornada({
       : 'Casi termina la jornada: recuerda generar y enviar el reporte del día al grupo de WhatsApp.';
 
     notify(titulo, 'warning', {
-      persist: false,
+      persist: true,
+      dedup_key: `reporte-diario-${modulo}-${evalRec.fechaVe}-h${hito}`,
       push: true,
       modulo: meta.notifModulo,
       link: meta.link,
@@ -115,8 +116,12 @@ export function useRecordatorioJornada({
     setTick((t) => t + 1);
   }, [habilitado, evalRec.hitoANotificar, evalRec.fechaVe, modulo, config.hora1, config.hora2]);
 
-  const actualizarConfig = useCallback((next: ConfigRecordatorioJornada) => {
+  const actualizarConfig = useCallback((next: ConfigRecordatorioJornada, opts?: { reiniciarEstadoHoy?: boolean }) => {
     guardarConfigRecordatorio(modulo, next);
+    if (opts?.reiniciarEstadoHoy) {
+      const f = instanteEnCaracas(new Date()).fechaVe;
+      limpiarEstadoDia(modulo, f);
+    }
     setConfig(next);
     setTick((t) => t + 1);
   }, [modulo]);
@@ -206,7 +211,8 @@ export function BotonReporteDia({
             : 'Generar Reporte del día para WhatsApp'
         }
       >
-        📲 Reporte del día
+        <span>📲 Reporte del día</span>
+        {avisoActivo && <span className="btn-reporte-dia-dot" aria-hidden="true" />}
       </button>
       {onConfigClick && (
         <button
@@ -282,11 +288,19 @@ export function ConfigRecordatorioJornadaModal({
   const [incluirDomingo, setIncluirDomingo] = useState(rec.config.incluirDomingo);
   const [probando, setProbando] = useState(false);
 
-  const permisoPush = estadoPermisoNotif();
+  const [permisoPush, setPermisoPush] = useState(() => estadoPermisoNotif());
+  const fechaHoy = instanteEnCaracas(new Date()).fechaVe;
+  const estadoHoy = leerEstadoDia(modulo, fechaHoy);
 
   function guardar() {
-    rec.actualizarConfig({ hora1, hora2, incluirDomingo });
-    toast('Horario de recordatorio actualizado', 'success');
+    const cambioHorario = hora1 !== rec.config.hora1 || hora2 !== rec.config.hora2 || incluirDomingo !== rec.config.incluirDomingo;
+    rec.actualizarConfig({ hora1, hora2, incluirDomingo }, { reiniciarEstadoHoy: cambioHorario || estadoHoy.enviado });
+    toast(
+      cambioHorario || estadoHoy.enviado
+        ? 'Horario guardado y aviso de hoy reactivado para disparar a la hora indicada'
+        : 'Horario de recordatorio actualizado',
+      'success',
+    );
     onClose();
   }
 
@@ -294,8 +308,15 @@ export function ConfigRecordatorioJornadaModal({
     setHora1(CONFIG_DEFECTO_JORNADA.hora1);
     setHora2(CONFIG_DEFECTO_JORNADA.hora2);
     setIncluirDomingo(CONFIG_DEFECTO_JORNADA.incluirDomingo);
-    rec.actualizarConfig({ ...CONFIG_DEFECTO_JORNADA });
+    rec.actualizarConfig({ ...CONFIG_DEFECTO_JORNADA }, { reiniciarEstadoHoy: true });
     toast('Horario restaurado (4:00 p. m. y 4:30 p. m., Lun–Sáb)', 'info');
+  }
+
+  async function activarPermisoPush() {
+    const res = await activarNotificaciones();
+    setPermisoPush(estadoPermisoNotif());
+    if (res.ok) toast('Notificaciones Push activadas en este navegador', 'success');
+    else if (res.motivo) toast(res.motivo, 'warning');
   }
 
   async function probarAhora() {
@@ -309,8 +330,9 @@ export function ConfigRecordatorioJornadaModal({
       const horaPrueba = `${hh}:${mm}`;
       setHora1(horaPrueba);
       setIncluirDomingo(true);
-      rec.actualizarConfig({ hora1: horaPrueba, hora2, incluirDomingo: true });
+      rec.actualizarConfig({ hora1: horaPrueba, hora2, incluirDomingo: true }, { reiniciarEstadoHoy: true });
       await rec.probarAvisoPush();
+      setPermisoPush(estadoPermisoNotif());
     } finally {
       setProbando(false);
     }
@@ -358,11 +380,21 @@ export function ConfigRecordatorioJornadaModal({
         <div className="card" style={{ padding: '.75rem', background: 'var(--surface-2)', display: 'flex', flexDirection: 'column', gap: '.55rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
             <strong style={{ fontSize: '.84rem' }}>🧪 Zona de pruebas (aviso + contorno + Push)</strong>
-            <span className="badge" style={{ fontSize: '.72rem' }}>
-              Push: {permisoPush === 'granted' ? '✅ Permitido' : permisoPush === 'denied' ? '⛔ Bloqueado' : permisoPush === 'default' ? '⚠ Sin pedir' : 'No soportado'}
-            </span>
+            <div style={{ display: 'flex', gap: '.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
+              <span className="badge" style={{ fontSize: '.72rem' }}>
+                Hoy: {rec.avisoActivo ? '🔔 Aviso activo' : estadoHoy.enviado ? '✅ Ya enviado (se reactivará al guardar)' : '⏳ En espera de hora'}
+              </span>
+              <span className="badge" style={{ fontSize: '.72rem' }}>
+                Push: {permisoPush === 'granted' ? '✅ Permitido' : permisoPush === 'denied' ? '⛔ Bloqueado' : permisoPush === 'default' ? '⚠ Sin pedir' : 'No soportado'}
+              </span>
+            </div>
           </div>
           <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+            {permisoPush === 'default' && (
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => void activarPermisoPush()}>
+                🔓 Activar Push en este navegador
+              </button>
+            )}
             <button type="button" className="btn btn-sm btn-wsp" disabled={probando} onClick={() => void probarAhora()}>
               {probando ? 'Probando…' : '🔔 Probar aviso + Push ahora'}
             </button>
