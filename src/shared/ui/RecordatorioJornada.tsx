@@ -26,6 +26,7 @@ import {
   leerEstadoDia,
   limpiarEstadoDia,
   normalizarTextoDepto,
+  puedeConfigurarRecordatorioJornada,
   type ConfigDestinatariosModulo,
   type ConfigRecordatorioJornada,
   type MapaDestinatariosJornada,
@@ -48,6 +49,7 @@ export interface EstadoHookRecordatorio {
   hitoAlcanzado: 0 | 1 | 2;
   config: ConfigRecordatorioJornada;
   destinatariosModulo: ConfigDestinatariosModulo;
+  puedeConfigurar: boolean;
   puedeEditarDestinatarios: boolean;
   actualizarConfig: (next: ConfigRecordatorioJornada, opts?: { reiniciarEstadoHoy?: boolean }) => void;
   guardarDestinatarios: (next: ConfigDestinatariosModulo, actorEmail?: string | null) => Promise<void>;
@@ -232,6 +234,7 @@ export function useRecordatorioJornada({
     hitoAlcanzado: evalRec.hitoAlcanzado,
     config,
     destinatariosModulo: mapaDest[modulo] ?? DESTINATARIOS_DEFECTO_JORNADA[modulo],
+    puedeConfigurar: !esDemo && puedeConfigurarRecordatorioJornada({ isAdmin, departamento }),
     puedeEditarDestinatarios: isAdmin && !esDemo,
     actualizarConfig,
     guardarDestinatarios,

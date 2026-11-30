@@ -9,6 +9,7 @@ import {
   formatearHora12,
   normalizarDestinatariosMapa,
   parseHoraAMinutos,
+  puedeConfigurarRecordatorioJornada,
   reemplazarDepartamentoEnMapa,
 } from './recordatorioJornada';
 
@@ -116,5 +117,14 @@ describe('recordatorioJornada', () => {
       departamento: 'Control de Calidad',
       destinatarios: mapa,
     })).toBe(true);
+  });
+
+  it('permite configurar el aviso solo a administradores y al departamento de Sistemas', () => {
+    expect(puedeConfigurarRecordatorioJornada({ isAdmin: true, departamento: 'Administración' })).toBe(true);
+    expect(puedeConfigurarRecordatorioJornada({ isAdmin: false, departamento: 'SISTEMAS' })).toBe(true);
+    expect(puedeConfigurarRecordatorioJornada({ isAdmin: false, departamento: '  Departamento de Sistemas ' })).toBe(true);
+    expect(puedeConfigurarRecordatorioJornada({ isAdmin: false, departamento: 'ARCHIVO E IMPUESTOS' })).toBe(false);
+    expect(puedeConfigurarRecordatorioJornada({ isAdmin: false, departamento: 'LABORATORIO' })).toBe(false);
+    expect(puedeConfigurarRecordatorioJornada({ isAdmin: false, departamento: null })).toBe(false);
   });
 });

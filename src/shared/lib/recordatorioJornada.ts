@@ -30,6 +30,20 @@ export function normalizarTextoDepto(s?: string | null): string {
     .replace(/\s+/g, ' ');
 }
 
+/** Pueden configurar el aviso (hora, pruebas Push y departamentos):
+ *  los administradores del sistema y usuarios del departamento Sistemas. */
+export function puedeConfigurarRecordatorioJornada({
+  isAdmin,
+  departamento,
+}: {
+  isAdmin: boolean;
+  departamento?: string | null;
+}): boolean {
+  if (isAdmin) return true;
+  const depNorm = normalizarTextoDepto(departamento);
+  return depNorm === 'sistemas' || depNorm === 'departamento de sistemas';
+}
+
 function clonarDefectoModulo(m: ModuloReporteDiario): ConfigDestinatariosModulo {
   return {
     departamentos: [...DESTINATARIOS_DEFECTO_JORNADA[m].departamentos],

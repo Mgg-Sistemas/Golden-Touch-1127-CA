@@ -538,7 +538,7 @@ export function RetencionesPage() {
           moduloLabel="Retenciones"
           rec={recJornada}
           onAbrirReporte={() => setVerReporteDia(true)}
-          onAbrirConfig={isAdmin ? () => setVerConfigAviso(true) : undefined}
+          onAbrirConfig={recJornada.puedeConfigurar ? () => setVerConfigAviso(true) : undefined}
         />
       )}
       {/* ── Cabecera v8 ── */}
@@ -557,7 +557,7 @@ export function RetencionesPage() {
           <BotonReporteDia
             avisoActivo={recJornada.avisoActivo}
             onClick={() => setVerReporteDia(true)}
-            onConfigClick={isAdmin ? () => setVerConfigAviso(true) : undefined}
+            onConfigClick={recJornada.puedeConfigurar ? () => setVerConfigAviso(true) : undefined}
           />
           {buzonVisible && puedeVista('retenciones') && (
             <Link to="/app/retenciones/telefono" className="btn btn-ghost" style={{ textDecoration: 'none', position: 'relative' }} title={buzonNuevas > 0 ? `${buzonNuevas} factura(s) nueva(s) en el buzón` : 'Abrir vista móvil de facturas'} onClick={marcarBuzonVisto}>
@@ -631,7 +631,7 @@ export function RetencionesPage() {
           onCambiarEmpresa={setEmpresaId}
           avisoReporteActivo={recJornada.avisoActivo}
           onAbrirReporteDia={() => setVerReporteDia(true)}
-          onAbrirConfigAviso={isAdmin ? () => setVerConfigAviso(true) : undefined}
+          onAbrirConfigAviso={recJornada.puedeConfigurar ? () => setVerConfigAviso(true) : undefined}
         />
       )}
 
@@ -766,11 +766,11 @@ export function RetencionesPage() {
       {verReporteDia && (
         <ReporteDiarioRetencionesModal
           onAccionWhatsapp={recJornada.marcarEnviado}
-          onAbrirConfig={isAdmin ? () => setVerConfigAviso(true) : undefined}
+          onAbrirConfig={recJornada.puedeConfigurar ? () => setVerConfigAviso(true) : undefined}
           onClose={() => setVerReporteDia(false)}
         />
       )}
-      {verConfigAviso && isAdmin && (
+      {verConfigAviso && recJornada.puedeConfigurar && (
         <ConfigRecordatorioJornadaModal
           modulo="retenciones"
           rec={recJornada}

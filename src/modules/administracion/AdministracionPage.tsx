@@ -164,7 +164,7 @@ export function AdministracionPage({ repo: repoDado, prefs: prefsDadas, aviso, p
             elegirTab('reporte');
             setAbrirReporteDiaSeq((n) => n + 1);
           }}
-          onAbrirConfig={isAdmin ? () => setVerConfigAviso(true) : undefined}
+          onAbrirConfig={recJornada.puedeConfigurar ? () => setVerConfigAviso(true) : undefined}
         />
       )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
@@ -257,7 +257,7 @@ export function AdministracionPage({ repo: repoDado, prefs: prefsDadas, aviso, p
           avisoReporteActivo={recJornada.avisoActivo}
           abrirReporteDiaSeq={abrirReporteDiaSeq}
           onAccionWhatsapp={recJornada.marcarEnviado}
-          onAbrirConfigAviso={isAdmin && !repoDado ? () => setVerConfigAviso(true) : undefined}
+          onAbrirConfigAviso={recJornada.puedeConfigurar ? () => setVerConfigAviso(true) : undefined}
         />
       )}
       {tab === 'auditoria' && <AuditoriaTab documentos={todosLosDocs} empresas={empresas} empresaClave={empresaClave} />}
@@ -278,7 +278,7 @@ export function AdministracionPage({ repo: repoDado, prefs: prefsDadas, aviso, p
           }}
         />
       )}
-      {verConfigAviso && isAdmin && (
+      {verConfigAviso && recJornada.puedeConfigurar && (
         <ConfigRecordatorioJornadaModal
           modulo="administracion"
           rec={recJornada}
