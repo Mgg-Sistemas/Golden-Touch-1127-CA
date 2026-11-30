@@ -32,7 +32,7 @@ describe('Inventario · avisos de WhatsApp del teléfono', () => {
     expect(t).toContain('📝 *Nota:* llegó en la gandola');
   });
 
-  it('traslado: de dónde a dónde y cómo quedan los dos', () => {
+  it('traslado: indica origen y destino sin mostrar existencias', () => {
     const tr: TrasladoAlmacen = {
       codigo: 'TRA-0001', cantidad: 2, unidad: 'lt', origen: 'General', destino: 'Depósito Mina',
       producto_origen_id: 'a', producto_destino_id: 'b', nombre: 'ACEITE 15/40', sku_origen: 'MAT-036', sku_destino: 'MAT-131',
@@ -43,8 +43,7 @@ describe('Inventario · avisos de WhatsApp del teléfono', () => {
     expect(t).toContain('🔖 *N°:* TRA-0001');
     expect(t).toContain('📤 *Sale de:* Inventario General (MAT-036)');
     expect(t).toContain('📥 *Entra a:* Depósito Mina (MAT-131) · producto nuevo en ese almacén');
-    expect(t).toContain('📊 *Queda en Inventario General:* 4 lt');
-    expect(t).toContain('📊 *Queda en Depósito Mina:* 2 lt');
+    expect(t).not.toContain('📊');
     expect(t).not.toContain('Nota');
     expect(t).not.toMatch(SIN_SELECTOR);
 

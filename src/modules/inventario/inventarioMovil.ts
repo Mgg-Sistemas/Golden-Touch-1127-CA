@@ -99,7 +99,7 @@ export interface TrasladoAlmacen {
   at: string;
 }
 
-/** «Traslado entre almacenes»: de dónde a dónde, cuánto, quién solicitó y cómo quedan los dos. */
+/** «Traslado entre almacenes»: de dónde a dónde, cuánto, y quién solicitó. */
 export function mensajeTraslado(t: TrasladoAlmacen, quien?: string | null): string {
   const o = nombreDepositoChat(t.origen);
   const d = nombreDepositoChat(t.destino);
@@ -112,18 +112,15 @@ export function mensajeTraslado(t: TrasladoAlmacen, quien?: string | null): stri
     `🔢 *Cantidad:* ${conUnidad(Number(t.cantidad), t.unidad)}`,
     `📤 *Sale de:* ${o} (${t.sku_origen})`,
     `📥 *Entra a:* ${d} (${t.sku_destino})${t.creado_en_destino ? ' · producto nuevo en ese almacén' : ''}`,
-    '',
-    `📊 *Queda en ${o}:* ${conUnidad(Number(t.stock_origen), t.unidad)}`,
-    `📊 *Queda en ${d}:* ${conUnidad(Number(t.stock_destino), t.unidad)}`,
   ];
+  if (solicitadoPor || notaLimpia) l.push('');
   if (solicitadoPor) l.push(`👤 *Solicitado por:* ${solicitadoPor}`);
   if (notaLimpia) l.push(`📝 *Nota:* ${notaLimpia}`);
   l.push('', ...pie(o, quien, t.at));
   return l.join('\n');
 }
 
-/** Un traslado con VARIOS productos (04/11/2026): un renglón por producto, con cómo
- *  queda en los dos almacenes. Con uno solo, el aviso de siempre. */
+/** Un traslado con VARIOS productos (04/11/2026): un renglón por producto. Con uno solo, el aviso individual. */
 export function mensajeTraslados(ts: TrasladoAlmacen[], quien?: string | null): string {
   if (ts.length === 1) return mensajeTraslado(ts[0], quien);
   const t = ts[0];
@@ -142,7 +139,6 @@ export function mensajeTraslados(ts: TrasladoAlmacen[], quien?: string | null): 
   ];
   ts.forEach((x, i) => {
     l.push(`${i + 1}. ${x.nombre} — *${conUnidad(Number(x.cantidad), x.unidad)}*${x.creado_en_destino ? ' · nuevo en ese almacén' : ''}`);
-    l.push(`    📊 Queda: ${o} ${conUnidad(Number(x.stock_origen), x.unidad)} · ${d} ${conUnidad(Number(x.stock_destino), x.unidad)}`);
   });
   if (solicitadoPor || notaLimpia) l.push('');
   if (solicitadoPor) l.push(`👤 *Solicitado por:* ${solicitadoPor}`);
