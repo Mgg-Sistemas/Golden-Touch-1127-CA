@@ -114,9 +114,57 @@ describe('administracionReporteDiario', () => {
     expect(rep.texto).toContain('Movimientos / Gastos cargados hoy (1)');
     expect(rep.texto).toContain('Servicios Públicos (1): *$ 250,00*');
     expect(rep.texto).toContain('Documentos actualizados hoy (1)');
-    expect(rep.texto).toContain('Ana Rodríguez: *1* (Renovación: Patente Municipal');
+    expect(rep.texto).toContain('👤 *Ana Rodríguez* — *1* (1 renovación)');
+    expect(rep.texto).toContain('🏢 Golden Touch 1127, C.A. (*1*): Permisos (1)');
+    expect(rep.texto).toContain('🔹 _Patente Municipal_');
     expect(rep.texto).toContain('Quién envió: Ana Rodríguez');
     expect(rep.texto).not.toContain('•');
+  });
+
+  it('compacta el alcance cuando hay más de 2 empresas y resume usuarios con muchas ediciones', () => {
+    const muchasEmp: Empresa[] = [
+      ...empresas,
+      { id: '3', clave: 'GOMETAL', nombre: 'Fundiciones Gometal, C.A.', rif: 'J-40000002-0', moneda: 'USD', logoPath: null, activa: true, orden: 3 },
+    ];
+    const muchosDocs: DocumentoEmpresa[] = Array.from({ length: 8 }, (_, idx) => ({
+      id: `doc-${idx}`,
+      empresaClave: 'MTO',
+      carpeta: 'tributario',
+      tipo: 'rif',
+      nombre: `CERTIFICADO RETENCION IVA MUY LARGO NUMERO ${idx} MINERAL GROUP GUAYANA`,
+      path: `mto/doc-${idx}.pdf`,
+      contentType: 'application/pdf',
+      tamano: 100,
+      fechaEmision: null,
+      fechaVencimiento: null,
+      statusVencimiento: 'sin_vencimiento',
+      socioNombre: null,
+      entidadEmisora: null,
+      numeroRegistro: null,
+      notaTramite: null,
+      historial: [{ id: `h-${idx}`, fecha: '2026-11-30T11:00:00-04:00', actor: 'kareannys@gt.com', accion: 'modificacion', detalle: 'Editado' }],
+      createdAt: '2026-11-01T10:00:00-04:00',
+      updatedAt: '2026-11-30T11:00:00-04:00',
+    }));
+
+    const rep = armarReporteDiarioAdmin({
+      fechaVe: '2026-11-30',
+      empresas: muchasEmp,
+      empresasSeleccionadas: new Set(['GT', 'MTO', 'GOMETAL']),
+      movimientos: [],
+      categorias,
+      documentos: muchosDocs,
+      gestiones: [],
+      envios: [],
+      profesionales,
+      tasaBcv: 50,
+      resolverActor: () => 'Kareannys Boscan',
+    });
+
+    expect(rep.texto).toContain('🏢 Alcance: *Todas las empresas (3)*');
+    expect(rep.texto).toContain('🏢 Mantenimiento Guayana (*8*): Tributario / Fiscal (8)');
+    // Al superar 4 docs en la misma empresa, no imprime los 8 nombres completos
+    expect(rep.texto).not.toContain('CERTIFICADO RETENCION IVA MUY LARGO NUMERO 7');
   });
 
   it('cuando no hay cargas hoy devuelve hayActividadHoy=false y texto limpio sin acusar usuarios', () => {

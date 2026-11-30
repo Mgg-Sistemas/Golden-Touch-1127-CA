@@ -73,9 +73,32 @@ function envioEsDeFecha(e: EnvioTesoreria, fechaVe: string): boolean {
   return (e.fechaEnvio ?? '').slice(0, 10) === fechaVe;
 }
 
+const CARPETA_LABEL: Record<string, string> = {
+  permisologia: 'Permisología',
+  tributario: 'Tributario / Fiscal',
+  legal: 'Legal / Actas',
+  laboral: 'Laboral / Parafiscales',
+  contratos: 'Contratos',
+  operaciones: 'Operaciones',
+  otros: 'Otros',
+};
+
+function labelCarpeta(raw?: string | null): string {
+  const k = (raw ?? '').trim().toLowerCase();
+  if (!k) return 'General';
+  if (CARPETA_LABEL[k]) return CARPETA_LABEL[k];
+  return k.charAt(0).toUpperCase() + k.slice(1);
+}
+
+function truncarTexto(txt: string, max = 42): string {
+  const clean = txt.trim().replace(/\s+/g, ' ');
+  return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
+}
+
 interface EventoDocHoy {
   docId: string;
   docNombre: string;
+  carpeta: string;
   empresaClave: string;
   accion: string;
   actor: string;
@@ -84,6 +107,7 @@ interface EventoDocHoy {
 function extraerEventosDocDeFecha(docs: readonly DocumentoEmpresa[], fechaVe: string): EventoDocHoy[] {
   const out: EventoDocHoy[] = [];
   for (const d of docs) {
+    const carpeta = labelCarpeta(d.carpeta);
     let tuvoEventoHistorial = false;
     for (const h of d.historial ?? []) {
       const f = h.fecha ? fechaEnCaracas(h.fecha) : '';
@@ -92,6 +116,7 @@ function extraerEventosDocDeFecha(docs: readonly DocumentoEmpresa[], fechaVe: st
         out.push({
           docId: d.id,
           docNombre: d.nombre,
+          carpeta,
           empresaClave: d.empresaClave,
           accion: h.accion || 'modificacion',
           actor: h.actor || 'Sistema',
@@ -102,9 +127,9 @@ function extraerEventosDocDeFecha(docs: readonly DocumentoEmpresa[], fechaVe: st
       const fUpd = d.updatedAt ? fechaEnCaracas(d.updatedAt) : '';
       const fCre = d.createdAt ? fechaEnCaracas(d.createdAt) : '';
       if (fCre === fechaVe) {
-        out.push({ docId: d.id, docNombre: d.nombre, empresaClave: d.empresaClave, accion: 'creacion', actor: 'Sistema' });
+        out.push({ docId: d.id, docNombre: d.nombre, carpeta, empresaClave: d.empresaClave, accion: 'creacion', actor: 'Sistema' });
       } else if (fUpd === fechaVe) {
-        out.push({ docId: d.id, docNombre: d.nombre, empresaClave: d.empresaClave, accion: 'modificacion', actor: 'Sistema' });
+        out.push({ docId: d.id, docNombre: d.nombre, carpeta, empresaClave: d.empresaClave, accion: 'modificacion', actor: 'Sistema' });
       }
     }
   }
@@ -177,7 +202,13 @@ export function armarReporteDiarioAdmin(o: OpcionesReporteDiarioAdmin): Resultad
     return { texto: L.join('\n'), totalMovimientosHoy: 0, totalDocsHoy: 0, totalGestionesEnviosHoy: 0, hayActividadHoy: false };
   }
 
-  L.push(`🏢 Empresas: *${elegidas.map((e) => e.nombre).join(', ')}*`);
+  if (elegidas.length === empActivas.length && elegidas.length > 2) {
+    L.push(`🏢 Alcance: *Todas las empresas (${elegidas.length})*`);
+  } else if (elegidas.length > 2) {
+    L.push(`🏢 Alcance: *${elegidas.length} empresas seleccionadas*`);
+  } else {
+    L.push(`🏢 Empresas: *${elegidas.map((e) => e.nombre).join(', ')}*`);
+  }
 
   // 1. Movimientos / Gastos cargados hoy
   const movsHoy = o.movimientos.filter((m) => clavesSet.has(m.empresaClave) && movEsDeFecha(m, o.fechaVe));
@@ -242,30 +273,68 @@ export function armarReporteDiarioAdmin(o: OpcionesReporteDiarioAdmin): Resultad
     let ediciones = 0;
     const porActor = new Map<string, { count: number; detalles: string[] }>();
 
-    for (const ev of eventosDocs) {
-      if (ev.accion === 'creacion') creaciones += 1;
-      else if (ev.accion === 'renovacion') renovaciones += 1;
-      else if (ev.accion === 'cambio_status') cambiosEstado += 1;
-      else ediciones += 1;
+    L.push(`📁 *Documentos actualizados hoy (${docsUnicos})*`);
+    const partesAccion: string[] = [];
+    if (creaciones > 0) partesAccion.push(`📝 Creaciones: *${creaciones}*`);
+    if (renovaciones > 0) partesAccion.push(`🔄 Renovaciones: *${renovaciones}*`);
+    if (cambiosEstado > 0) partesAccion.push(`🏷️ Estado: *${cambiosEstado}*`);
+    if (ediciones > 0) partesAccion.push(`✏️ Ediciones: *${ediciones}*`);
+    if (partesAccion.length > 0) L.push(partesAccion.join(' | '));
+    L.push('👥 *Quién actualizó:*');
 
+    interface EmpresaDocResumen {
+      count: number;
+      carpetas: Map<string, number>;
+      nombres: string[];
+    }
+    const porActorEmp = new Map<string, {
+      total: number;
+      acciones: Map<string, number>;
+      porEmpresa: Map<string, EmpresaDocResumen>;
+    }>();
+
+    for (const ev of eventosDocs) {
       const actor = nombreActorLimpio(ev.actor, o.resolverActor);
-      const prev = porActor.get(actor) ?? { count: 0, detalles: [] };
-      prev.count += 1;
-      const etiquetaAcc = ACCION_LABEL[ev.accion] ?? 'Actualización';
-      const empTxt = empNombreMap.get(ev.empresaClave) || ev.empresaClave;
-      const itemTxt = `${etiquetaAcc}: ${ev.docNombre} (${empTxt})`;
-      if (!prev.detalles.includes(itemTxt)) prev.detalles.push(itemTxt);
-      porActor.set(actor, prev);
+      let st = porActorEmp.get(actor);
+      if (!st) {
+        st = { total: 0, acciones: new Map(), porEmpresa: new Map() };
+        porActorEmp.set(actor, st);
+      }
+      st.total += 1;
+      const accTxt = ACCION_LABEL[ev.accion] ?? 'Actualización';
+      st.acciones.set(accTxt, (st.acciones.get(accTxt) ?? 0) + 1);
+
+      const empNombre = empNombreMap.get(ev.empresaClave) || ev.empresaClave;
+      let empSt = st.porEmpresa.get(empNombre);
+      if (!empSt) {
+        empSt = { count: 0, carpetas: new Map(), nombres: [] };
+        st.porEmpresa.set(empNombre, empSt);
+      }
+      empSt.count += 1;
+      empSt.carpetas.set(ev.carpeta, (empSt.carpetas.get(ev.carpeta) ?? 0) + 1);
+      if (!empSt.nombres.includes(ev.docNombre)) empSt.nombres.push(ev.docNombre);
     }
 
-    L.push('');
-    L.push(`📁 *Documentos actualizados hoy (${docsUnicos})*`);
-    L.push(`📝 Creaciones: *${creaciones}* | 🔄 Renovaciones: *${renovaciones}* | 🏷️ Estado: *${cambiosEstado}*${ediciones > 0 ? ` | ✏️ Ediciones: *${ediciones}*` : ''}`);
-    L.push('👥 Quién actualizó:');
-    const actoresOrd = [...porActor.entries()].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0], 'es'));
+    const actoresOrd = [...porActorEmp.entries()].sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0], 'es'));
     for (const [actor, info] of actoresOrd) {
-      const resumenDocs = info.detalles.slice(0, 3).join('; ') + (info.detalles.length > 3 ? ` (+${info.detalles.length - 3} más)` : '');
-      L.push(`  👤 ${actor}: *${info.count}* (${resumenDocs})`);
+      const accResumen = [...info.acciones.entries()].map(([a, c]) => `${c} ${a.toLowerCase()}`).join(', ');
+      L.push(`👤 *${actor}* — *${info.total}* (${accResumen})`);
+      const empsOrd = [...info.porEmpresa.entries()].sort((a, b) => b[1].count - a[1].count);
+      for (const [empNom, empInfo] of empsOrd) {
+        const carps = [...empInfo.carpetas.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .map(([c, n]) => `${c} (${n})`)
+          .join(', ');
+        L.push(`  🏢 ${empNom} (*${empInfo.count}*): ${carps}`);
+        if (empInfo.count <= 4) {
+          for (const nom of empInfo.nombres.slice(0, 2)) {
+            L.push(`    🔹 _${truncarTexto(nom)}_`);
+          }
+          if (empInfo.nombres.length > 2) {
+            L.push(`    🔹 _+${empInfo.nombres.length - 2} documento(s) más_`);
+          }
+        }
+      }
     }
   }
 

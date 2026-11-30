@@ -196,7 +196,10 @@ export function armarReporteDiarioRetenciones({
   }
 
   L.push('');
-  L.push(`📊 *Resumen general (${elegidas.length} ${elegidas.length === 1 ? 'empresa seleccionada' : 'empresas seleccionadas'})*`);
+  const alcanceLabel = elegidas.length === empresasLista.length && elegidas.length > 2
+    ? `Todas · ${elegidas.length} empresas`
+    : `${elegidas.length} ${elegidas.length === 1 ? 'empresa seleccionada' : 'empresas seleccionadas'}`;
+  L.push(`📊 *Resumen general (${alcanceLabel})*`);
   if (retsElegidas.length === 0) {
     L.push('ℹ️ Sin retenciones cargadas ni actualizadas hoy');
   } else {
@@ -222,9 +225,14 @@ export function armarReporteDiarioRetenciones({
     }
   }
 
+  let empresasEnCero = 0;
   for (const emp of elegidas) {
     const retsEmp = retsElegidas.filter((r) => resolverEmpresaIdRet(r, gtId, idsMapa) === emp.id);
     const reEmp = reintPorEmp.get(emp.id) ?? { count: 0, bs: 0, usd: 0 };
+    if (retsEmp.length === 0 && reEmp.count === 0) {
+      empresasEnCero += 1;
+      continue;
+    }
 
     L.push('');
     L.push(`🏢 *${emp.nombre.toUpperCase()}*`);
@@ -254,6 +262,11 @@ export function armarReporteDiarioRetenciones({
         ? `🔄 Reintegros pendientes: *${reEmp.count}* (*${bsTxt(reEmp.bs)}*)`
         : '✅ Reintegros pendientes: *0*',
     );
+  }
+
+  if (empresasEnCero > 0 && elegidas.length > empresasEnCero) {
+    L.push('');
+    L.push(`ℹ️ Sin movimiento hoy ni reintegros pendientes: *${empresasEnCero} ${empresasEnCero === 1 ? 'empresa' : 'empresas'}*`);
   }
 
   return {
