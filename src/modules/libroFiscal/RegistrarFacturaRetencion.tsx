@@ -1295,6 +1295,9 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
       pagada: !!pagoResultado,
       montoPagado: pagoResultado?.monto ?? null,
       monedaPago: pagoResultado?.moneda ?? null,
+      esperaReintegro: modalidadLiquidacion === 'espera_reintegro' || !!pagoResultado,
+      montoAReintegrar: totalRetenidoBs,
+      montoAReintegrarUsd: moneda === 'USD' ? totalRetenido : (tasa > 0 ? totalRetenidoBs / tasa : null),
     });
     return (
       <Modal title="✅ Retención registrada" size="lg" onClose={cerrar}

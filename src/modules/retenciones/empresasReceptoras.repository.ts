@@ -17,6 +17,402 @@ import { errorPorcentajesIva } from '@/modules/libroFiscal/retencionesFiscal.rep
 import { hoyVenezuela } from '@/shared/lib/rangosFecha';
 
 const TABLA = 'retencion_empresas_receptoras';
+const CLAVE_CONFIG_RETENCIONES = 'retenciones.parametros';
+
+// Caché en memoria para respuesta instantánea, offline y pruebas unitarias
+const logosMemoriaCache: Record<string, string> = {};
+
+/**
+ * Lee el mapa de logos por empresa guardados en la configuración persistente del módulo.
+ */
+export async function obtenerLogosConfig(): Promise<Record<string, string>> {
+  try {
+    const { data } = await supabase.from('config').select('value').eq('key', CLAVE_CONFIG_RETENCIONES).maybeSingle();
+    const val = (data?.value as Record<string, unknown>) || {};
+    const deDb = (val.logos_empresas as Record<string, string>) || {};
+    return { ...logosMemoriaCache, ...deDb };
+  } catch {
+    return { ...logosMemoriaCache };
+  }
+}
+
+/**
+ * Guarda o elimina el logo de una empresa en la configuración persistente.
+ */
+export async function guardarLogoEnConfig(
+  id?: string | null,
+  clave?: string | null,
+  rif?: string | null,
+  logoUrl?: string | null,
+): Promise<void> {
+  if (logoUrl) {
+    if (id) {
+      logosMemoriaCache[id] = logoUrl;
+      logosMemoriaCache[id.trim().toLowerCase()] = logoUrl;
+    }
+    if (clave) {
+      logosMemoriaCache[clave] = logoUrl;
+      logosMemoriaCache[clave.trim().toLowerCase()] = logoUrl;
+    }
+    if (rif) {
+      const rifLimpio = rif.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+      if (rifLimpio) logosMemoriaCache[rifLimpio] = logoUrl;
+    }
+  } else {
+    if (id) {
+      delete logosMemoriaCache[id];
+      delete logosMemoriaCache[id.trim().toLowerCase()];
+    }
+    if (clave) {
+      delete logosMemoriaCache[clave];
+      delete logosMemoriaCache[clave.trim().toLowerCase()];
+    }
+    if (rif) {
+      const rifLimpio = rif.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+      if (rifLimpio) delete logosMemoriaCache[rifLimpio];
+    }
+  }
+
+  try {
+    const { data } = await supabase.from('config').select('value').eq('key', CLAVE_CONFIG_RETENCIONES).maybeSingle();
+    const val = (data?.value as Record<string, unknown>) || {};
+    const logosMap = { ...((val.logos_empresas as Record<string, string>) || {}) };
+
+    if (logoUrl) {
+      if (id) logosMap[id] = logoUrl;
+      if (clave) logosMap[clave] = logoUrl;
+      if (rif) {
+        const rifLimpio = rif.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+        if (rifLimpio) logosMap[rifLimpio] = logoUrl;
+      }
+    } else {
+      if (id) delete logosMap[id];
+      if (clave) delete logosMap[clave];
+      if (rif) {
+        const rifLimpio = rif.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+        if (rifLimpio) delete logosMap[rifLimpio];
+      }
+    }
+
+    await supabase.from('config').upsert(
+      {
+        key: CLAVE_CONFIG_RETENCIONES,
+        value: {
+          ...val,
+          logos_empresas: logosMap,
+        },
+      },
+      { onConflict: 'key' }
+    );
+  } catch {
+    // best-effort
+  }
+}
+
+/**
+ * Sube una imagen de logo para una empresa receptora.
+ * Soporta almacenamiento en bucket 'retenciones-logos' y fallback directo a DataURL base64.
+ */
+export async function subirLogoEmpresaReceptora(
+  empresaId: string,
+  archivo: File,
+): Promise<string> {
+  if (archivo.size > 2 * 1024 * 1024) {
+    throw new Error('El logo debe ser de hasta 2 MB.');
+  }
+  const ext = archivo.name.split('.').pop()?.toLowerCase() || 'png';
+  const ruta = `empresas/${empresaId}/logo_${Date.now()}.${ext}`;
+
+  try {
+    const { error: errSubida } = await supabase.storage
+      .from('retenciones-logos')
+      .upload(ruta, archivo, { upsert: true, contentType: archivo.type });
+    if (!errSubida) {
+      const { data: pubData } = supabase.storage.from('retenciones-logos').getPublicUrl(ruta);
+      if (pubData?.publicUrl) {
+        return pubData.publicUrl;
+      }
+    }
+  } catch {
+    /* fallback seguro */
+  }
+
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error('No se pudo procesar la imagen del logo.'));
+    reader.readAsDataURL(archivo);
+  });
+}
+
+/**
+ * Obtiene el logo propio correspondiente a una empresa receptora (NO-GT).
+ * Busca en la ficha de retencion_empresas_receptoras, en config y en los logos institucionales de public/.
+ * Si la empresa no tiene logo, retorna null (nunca devuelve el de Golden Touch).
+ */
+export async function obtenerLogoEmpresaReceptora(empresaIdOClave?: string | null): Promise<string | null> {
+  if (!empresaIdOClave) return null;
+  const idNorm = empresaIdOClave.trim().toLowerCase();
+  if (idNorm === 'empresa-golden-touch' || idNorm === 'golden_touch' || idNorm === 'gt') {
+    return null; // Golden Touch usa su propio flujo institucional
+  }
+
+  try {
+    // 1. Intentar buscar en config['retenciones.parametros'].logos_empresas
+    const logosMap = await obtenerLogosConfig().catch(() => ({} as Record<string, string>));
+    if (logosMap[empresaIdOClave]) return logosMap[empresaIdOClave];
+    if (logosMap[idNorm]) return logosMap[idNorm];
+
+    // 2. Intentar buscar en la base de datos (retencion_empresas_receptoras)
+    const { data: emps } = await supabase
+      .from(TABLA)
+      .select('id, clave, rif, logo_url')
+      .or(`id.eq.${empresaIdOClave},clave.eq.${empresaIdOClave},rif.ilike.%${empresaIdOClave}%`)
+      .limit(1);
+
+    if (emps && emps.length > 0) {
+      const empRow = emps[0] as Record<string, unknown>;
+      if (empRow.logo_url && typeof empRow.logo_url === 'string') {
+        return empRow.logo_url;
+      }
+      if (empRow.id && logosMap[String(empRow.id)]) return logosMap[String(empRow.id)];
+      if (empRow.clave && logosMap[String(empRow.clave)]) return logosMap[String(empRow.clave)];
+      if (empRow.rif) {
+        const rClean = String(empRow.rif).replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+        if (logosMap[rClean]) return logosMap[rClean];
+      }
+    }
+
+    // 3. Fallback de logos locales en public/ (ej. MTO -> Logo MTO.png)
+    const clave = emps?.[0]?.clave ? String(emps[0].clave) : empresaIdOClave;
+    const { loadLogoPdfEmpresa } = await import('@/shared/lib/pdfLogo');
+    const logoLocal = await loadLogoPdfEmpresa(clave).catch(() => null);
+    if (logoLocal && !logoLocal.includes('Golden Touch')) {
+      return logoLocal;
+    }
+  } catch {
+    // fallback seguro
+  }
+  return null;
+}
+
+export interface ElementoDigitalVersion {
+  ruta: string;
+  nombreArchivo?: string | null;
+  desde: string;
+  firmante?: string | null;
+  motivo?: string | null;
+  actualizadoEn?: string | null;
+}
+
+export interface FichaElementosDigitalesEmpresa {
+  logo?: ElementoDigitalVersion | null;
+  firma?: ElementoDigitalVersion | null;
+  sello?: ElementoDigitalVersion | null;
+}
+
+/**
+ * Obtiene los elementos digitales (logo, firma y sello) configurados para una empresa receptora.
+ * Si no los tiene, retorna null en cada campo (nunca los de Golden Touch).
+ */
+export async function obtenerFichaElementosDigitales(empresaIdOClave: string): Promise<FichaElementosDigitalesEmpresa> {
+  const vacio: FichaElementosDigitalesEmpresa = { logo: null, firma: null, sello: null };
+  if (!empresaIdOClave) return vacio;
+  const idNorm = empresaIdOClave.trim().toLowerCase();
+  if (idNorm === 'empresa-golden-touch' || idNorm === 'golden_touch' || idNorm === 'gt') {
+    return vacio;
+  }
+
+  try {
+    const { data } = await supabase.from('config').select('value').eq('key', CLAVE_CONFIG_RETENCIONES).maybeSingle();
+    const val = (data?.value as Record<string, unknown>) || {};
+    const elementosMap = (val.elementos_empresas as Record<string, FichaElementosDigitalesEmpresa>) || {};
+
+    let match = elementosMap[empresaIdOClave] || elementosMap[idNorm];
+
+    if (!match) {
+      const { data: emps } = await supabase
+        .from(TABLA)
+        .select('id, clave, rif, logo_url')
+        .or(`id.eq.${empresaIdOClave},clave.eq.${empresaIdOClave},rif.ilike.%${empresaIdOClave}%`)
+        .limit(1);
+
+      const emp = emps?.[0];
+      if (emp) {
+        if (emp.id && elementosMap[String(emp.id)]) match = elementosMap[String(emp.id)];
+        if (!match && emp.clave && elementosMap[String(emp.clave)]) match = elementosMap[String(emp.clave)];
+        if (!match && emp.rif) {
+          const rClean = String(emp.rif).replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+          if (elementosMap[rClean]) match = elementosMap[rClean];
+        }
+      }
+    }
+
+    const res: FichaElementosDigitalesEmpresa = {
+      logo: match?.logo ?? null,
+      firma: match?.firma ?? null,
+      sello: match?.sello ?? null,
+    };
+
+    if (!res.logo) {
+      const logoUrl = await obtenerLogoEmpresaReceptora(empresaIdOClave).catch(() => null);
+      if (logoUrl) {
+        res.logo = {
+          ruta: logoUrl,
+          desde: '2026-01-01',
+          nombreArchivo: 'logo.png',
+        };
+      }
+    }
+
+    return res;
+  } catch {
+    return vacio;
+  }
+}
+
+/**
+ * Guarda o actualiza un elemento digital (logo, firma o sello) para una empresa receptora.
+ */
+export async function guardarElementoDigitalEmpresa(
+  empresaId: string,
+  tipo: 'logo' | 'firma' | 'sello',
+  archivo: File,
+  desde: string,
+  opciones: { firmante?: string | null; motivo?: string | null } = {},
+): Promise<ElementoDigitalVersion> {
+  if (archivo.size > 2 * 1024 * 1024) {
+    throw new Error('La imagen debe ser de hasta 2 MB.');
+  }
+
+  const ext = archivo.name.split('.').pop()?.toLowerCase() || 'png';
+  const rutaStorage = `empresas/${empresaId}/${tipo}_${Date.now()}.${ext}`;
+  let rutaFinal: string | null = null;
+
+  try {
+    const { error: errSubida } = await supabase.storage
+      .from('retenciones-logos')
+      .upload(rutaStorage, archivo, { upsert: true, contentType: archivo.type });
+    if (!errSubida) {
+      const { data: pubData } = supabase.storage.from('retenciones-logos').getPublicUrl(rutaStorage);
+      if (pubData?.publicUrl) {
+        rutaFinal = pubData.publicUrl;
+      }
+    }
+  } catch {
+    // fallback seguro
+  }
+
+  if (!rutaFinal) {
+    rutaFinal = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(new Error('No se pudo procesar el archivo.'));
+      reader.readAsDataURL(archivo);
+    });
+  }
+
+  const version: ElementoDigitalVersion = {
+    ruta: rutaFinal,
+    nombreArchivo: archivo.name,
+    desde: desde || hoyVenezuela(),
+    firmante: tipo === 'firma' ? opciones.firmante?.trim() || null : null,
+    motivo: opciones.motivo?.trim() || null,
+    actualizadoEn: new Date().toISOString(),
+  };
+
+  try {
+    const { data } = await supabase.from('config').select('value').eq('key', CLAVE_CONFIG_RETENCIONES).maybeSingle();
+    const val = (data?.value as Record<string, unknown>) || {};
+    const elementosMap = { ...((val.elementos_empresas as Record<string, FichaElementosDigitalesEmpresa>) || {}) };
+    const empActual = { ...(elementosMap[empresaId] || {}) };
+    empActual[tipo] = version;
+    elementosMap[empresaId] = empActual;
+
+    const nuevoVal: Record<string, unknown> = {
+      ...val,
+      elementos_empresas: elementosMap,
+    };
+
+    if (tipo === 'logo') {
+      const logosMap = { ...((val.logos_empresas as Record<string, string>) || {}) };
+      logosMap[empresaId] = rutaFinal;
+      nuevoVal.logos_empresas = logosMap;
+      try {
+        await supabase.from(TABLA).update({ logo_url: rutaFinal }).eq('id', empresaId);
+      } catch { /* best effort */ }
+    }
+
+    await supabase.from('config').upsert({
+      key: CLAVE_CONFIG_RETENCIONES,
+      value: nuevoVal,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'key' });
+  } catch (err) {
+    console.error('Error guardando elemento digital de empresa:', err);
+  }
+
+  return version;
+}
+
+/**
+ * Carga las imágenes DataURL para jsPDF de una empresa receptora.
+ * Devuelve dataUrls listos para incrustar en el PDF, o null si la empresa no los tiene.
+ */
+export async function obtenerElementosDigitalesEmpresa(
+  empresaIdOClave?: string | null,
+  fechaRef = hoyVenezuela(),
+): Promise<{
+  logoDataUrl: string | null;
+  firmaDataUrl: string | null;
+  selloDataUrl: string | null;
+  firmante: string | null;
+}> {
+  const resultado = {
+    logoDataUrl: null as string | null,
+    firmaDataUrl: null as string | null,
+    selloDataUrl: null as string | null,
+    firmante: null as string | null,
+  };
+  if (!empresaIdOClave) return resultado;
+  const idNorm = empresaIdOClave.trim().toLowerCase();
+  if (idNorm === 'empresa-golden-touch' || idNorm === 'golden_touch' || idNorm === 'gt') {
+    return resultado;
+  }
+
+  const ficha = await obtenerFichaElementosDigitales(empresaIdOClave);
+
+  if (ficha.logo?.ruta) {
+    resultado.logoDataUrl = await urlADataUrlSeguro(ficha.logo.ruta).catch(() => null);
+  }
+  if (ficha.firma?.ruta && (!ficha.firma.desde || ficha.firma.desde <= fechaRef)) {
+    resultado.firmaDataUrl = await urlADataUrlSeguro(ficha.firma.ruta).catch(() => null);
+    resultado.firmante = ficha.firma.firmante || null;
+  }
+  if (ficha.sello?.ruta && (!ficha.sello.desde || ficha.sello.desde <= fechaRef)) {
+    resultado.selloDataUrl = await urlADataUrlSeguro(ficha.sello.ruta).catch(() => null);
+  }
+
+  return resultado;
+}
+
+async function urlADataUrlSeguro(url: string): Promise<string | null> {
+  if (!url) return null;
+  if (url.startsWith('data:')) return url;
+  try {
+    const resp = await fetch(url);
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
 
 /**
  * ¿La ficha de empresa trae ya los campos fiscales por empresa (F-ME1)? Se pregunta
@@ -60,20 +456,26 @@ export interface EmpresaReceptora {
   imprimirOriginalYCopia?: boolean;
   /** Designada Contribuyente Especial por el SENIAT (retiene IVA y percibe IGTF). */
   esContribuyenteEspecial?: boolean;
+  /** Logo propio de la empresa (URL pública, firmado en bucket o data URL base64). */
+  logoUrl?: string;
 }
 
 export type EmpresaReceptoraInput = Omit<EmpresaReceptora, 'id' | 'clave' | 'orden'> & { id?: string; clave?: string; orden?: number };
 
 const texto = (v: unknown): string | undefined => (v == null || v === '' ? undefined : String(v));
 
-function mapearFilaEmpresa(r: Record<string, unknown>, idx: number): EmpresaReceptora {
+function mapearFilaEmpresa(r: Record<string, unknown>, idx: number, logosMap?: Record<string, string>): EmpresaReceptora {
   // Modalidad de emisión: Solo Original (1 página) por defecto estándar del sistema,
   // salvo que explícitamente se guarde como true (Original y Copia).
   const impOrigCopia = r.imprimir_original_y_copia === true;
+  const idStr = String(r.id);
+  const claveStr = String(r.clave || r.id);
+  const rifClean = r.rif ? String(r.rif).replace(/[^A-Za-z0-9]/g, '').toLowerCase() : '';
+  const logoDeConfig = logosMap ? (logosMap[idStr] || logosMap[claveStr] || (rifClean ? logosMap[rifClean] : undefined)) : undefined;
 
   return {
-    id: String(r.id),
-    clave: String(r.clave || r.id),
+    id: idStr,
+    clave: claveStr,
     nombre: String(r.nombre ?? ''),
     nombreCorto: texto(r.nombre_corto),
     rif: String(r.rif ?? ''),
@@ -95,6 +497,7 @@ function mapearFilaEmpresa(r: Record<string, unknown>, idx: number): EmpresaRece
     alicuotaMunicipal: r.alicuota_municipal != null ? Number(r.alicuota_municipal) : undefined,
     imprimirOriginalYCopia: impOrigCopia,
     esContribuyenteEspecial: r.es_contribuyente_especial === true,
+    logoUrl: texto(r.logo_url) ?? logoDeConfig,
   };
 }
 
@@ -106,6 +509,8 @@ export async function listEmpresasReceptoras(): Promise<EmpresaReceptora[]> {
     .order('orden', { ascending: true })
     .order('nombre', { ascending: true });
   if (error) throw errorRetencion(error, 'No se pudieron leer las empresas.');
+
+  const logosMap = await obtenerLogosConfig().catch(() => ({} as Record<string, string>));
 
   // Reconciliación con retencion_agente_condiciones:
   // Prevalece la condición formal vigente para hoy en la tabla de régimen
@@ -137,7 +542,7 @@ export async function listEmpresasReceptoras(): Promise<EmpresaReceptora[]> {
   }
 
   return (data ?? []).map((r, idx) => {
-    const emp = mapearFilaEmpresa(r as Record<string, unknown>, idx);
+    const emp = mapearFilaEmpresa(r as Record<string, unknown>, idx, logosMap);
     if (mapaEspecial) {
       const idClean = String(emp.id).trim().toLowerCase();
       const claveClean = String(emp.clave || '').trim().toLowerCase();
@@ -232,6 +637,10 @@ export async function guardarEmpresaReceptora(empresa: EmpresaReceptoraInput): P
   if (empresa.alicuotaMunicipal !== undefined) filaFiscal.alicuota_municipal = empresa.alicuotaMunicipal;
   if (empresa.imprimirOriginalYCopia !== undefined) filaFiscal.imprimir_original_y_copia = empresa.imprimirOriginalYCopia;
   if (empresa.esContribuyenteEspecial !== undefined) filaFiscal.es_contribuyente_especial = empresa.esContribuyenteEspecial;
+  if (empresa.logoUrl !== undefined) {
+    const tieneColLogo = await columnaDisponible(TABLA, 'logo_url').catch(() => false);
+    if (tieneColLogo) filaFiscal.logo_url = empresa.logoUrl?.trim() || null;
+  }
   const fila = { ...filaBase, ...filaFiscal };
 
   const textos = { unico: 'Ya hay una empresa con ese nombre corto: usa otro.' };
@@ -242,6 +651,17 @@ export async function guardarEmpresaReceptora(empresa: EmpresaReceptoraInput): P
   if (error) throw errorRetencion(error, 'No se pudo guardar la empresa.', textos);
   const guardada = (data ?? [])[0] as Record<string, unknown> | undefined;
   if (!guardada) throw new Error('No se guardó la empresa: sin permiso para modificarla, o ya no existe.');
+
+  // Persistir logo en config persistente para máxima robustez
+  if (empresa.logoUrl !== undefined) {
+    await guardarLogoEnConfig(
+      guardada.id ? String(guardada.id) : empresa.id,
+      guardada.clave ? String(guardada.clave) : empresa.clave,
+      guardada.rif ? String(guardada.rif) : empresa.rif,
+      empresa.logoUrl?.trim() || null,
+    ).catch(() => {});
+  }
+
   return mapearFilaEmpresa(guardada, 0);
 }
 

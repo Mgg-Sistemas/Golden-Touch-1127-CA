@@ -1,3 +1,5 @@
+import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
+import { mensajeRetencion } from '@/modules/retenciones/mensajeRetencion';
 import { skuVisible } from '@/modules/pedidos/nombresGenericos';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -904,7 +906,39 @@ function RetencionModal({ item, soporte, canWrite, actor, tieneResueltosEnLibro,
         </form>
       )}
       {yaFinalizada && (
-        <div className="muted" style={{ fontSize: '.84rem' }}>✓ Retención finalizada{o.retencion_finalizada_en ? ` el ${dateTime(o.retencion_finalizada_en)}` : ''}.</div>
+        <>
+          <div className="muted" style={{ fontSize: '.84rem', marginBottom: '.65rem' }}>✓ Retención finalizada{o.retencion_finalizada_en ? ` el ${dateTime(o.retencion_finalizada_en)}` : ''}.</div>
+          <div className="card" style={{ margin: '0 0 .75rem', background: 'rgba(255, 255, 255, 0.02)' }}>
+            <div className="card-title" style={{ marginBottom: '.4rem', fontSize: '.84rem', color: '#25d366' }}>
+              📲 Resumen para WhatsApp (volver a copiar o compartir)
+            </div>
+            {(() => {
+              const monedaOrden = (o as unknown as { moneda?: string }).moneda || 'USD';
+              return (
+                <CompartirWhatsapp
+                  texto={mensajeRetencion({
+                    empresaAgente: 'Golden Touch 1127, C.A.',
+                    proveedorNombre: item.proveedorNombre || 'Proveedor',
+                    proveedorRif: (o as any).rif || null,
+                    ocNumero: o.oc_codigo ?? o.codigo,
+                    facturaNumero: o.factura_recepcion_nombre || null,
+                    moneda: monedaOrden,
+                    montoTotal: o.total,
+                    aplicadas: comprobantes.map((c) => ({
+                      tipo: c.tipo as TipoImpuesto,
+                      montoRetenido: 0,
+                      montoBs: null,
+                      moneda: monedaOrden,
+                    })),
+                    pagada: !!o.retencion_pagada,
+                    montoPagado: o.retencion_pagada ? o.total : null,
+                    monedaPago: monedaOrden,
+                  })}
+                />
+              );
+            })()}
+          </div>
+        </>
       )}
     </Modal>
   );

@@ -23,6 +23,8 @@
    ============================================================ */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Modal } from '@/shared/ui/Modal';
+import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
+import { mensajeRetencion, datosMensajeDeRetenciones } from '@/modules/retenciones/mensajeRetencion';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { toast } from '@/shared/ui/Toast';
 import { notify } from '@/shared/lib/notify';
@@ -212,6 +214,59 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
   const [decisionRetener, setDecisionRetener] = useState(false);
   const [asignarOrdenData, setAsignarOrdenData] = useState<AsignarOrdenModalProps | null>(null);
   const [facturaEnsambladaData, setFacturaEnsambladaData] = useState<FacturaEnsambladaModalProps | null>(null);
+  const [modalWhatsappTexto, setModalWhatsappTexto] = useState<{ titulo: string; texto: string } | null>(null);
+
+  function abrirWhatsappFactura(f: FacturaAgrupada) {
+    const retenciones = [...f.retenciones.values()].filter((r) => !r.anulada);
+    if (!retenciones.length) {
+      toast('No hay retenciones registradas para esta factura', 'info');
+      return;
+    }
+    const primera = retenciones[0];
+    const totalRetBs = retenciones.reduce((s, r) => s + (r.montoBs || r.montoRetenido || 0), 0);
+    const totalRetMoneda = retenciones.reduce((s, r) => s + (r.montoRetenido || 0), 0);
+    const datos = datosMensajeDeRetenciones(retenciones, {
+      empresaAgente: config.razonSocial || 'Golden Touch 1127, C.A.',
+      aplicables: retenciones.map((r) => r.tipo),
+      pagada: true,
+      montoPagado: null,
+      monedaPago: primera.moneda,
+      esperaReintegro: true,
+      montoAReintegrar: totalRetBs,
+      montoAReintegrarUsd: primera.moneda === 'USD' ? totalRetMoneda : (primera.tasa && primera.tasa > 0 ? totalRetBs / primera.tasa : null),
+    });
+    if (primera.contraparteNombre) datos.proveedorNombre = primera.contraparteNombre;
+    if (primera.contraparteRif) datos.proveedorRif = primera.contraparteRif;
+    if (f.num && f.num !== '—') datos.facturaNumero = f.num;
+    if (f.doc) datos.ocNumero = f.doc;
+
+    setModalWhatsappTexto({
+      titulo: `📲 Mensaje de WhatsApp · Factura ${f.num}`,
+      texto: mensajeRetencion(datos),
+    });
+  }
+
+  function abrirWhatsappRetencion(r: RetencionPracticada) {
+    const totalRetBs = r.montoBs || r.montoRetenido || 0;
+    const datos = datosMensajeDeRetenciones([r], {
+      empresaAgente: config.razonSocial || 'Golden Touch 1127, C.A.',
+      aplicables: [r.tipo],
+      pagada: true,
+      montoPagado: null,
+      monedaPago: r.moneda,
+      esperaReintegro: true,
+      montoAReintegrar: totalRetBs,
+      montoAReintegrarUsd: r.moneda === 'USD' ? r.montoRetenido : (r.tasa && r.tasa > 0 ? totalRetBs / r.tasa : null),
+    });
+    if (r.contraparteNombre) datos.proveedorNombre = r.contraparteNombre;
+    if (r.contraparteRif) datos.proveedorRif = r.contraparteRif;
+    if (r.docCodigo) datos.ocNumero = r.docCodigo;
+
+    setModalWhatsappTexto({
+      titulo: `📲 Mensaje de WhatsApp · Comprobante N° ${r.numeroComprobante || r.facturaNumero || 'S/N'}`,
+      texto: mensajeRetencion(datos),
+    });
+  }
 
   // Un «Ver en libro» desde la cola debe sentirse contextual: se precarga la
   // búsqueda, se amplía el rango y, si la factura aún está pendiente, se abre
@@ -433,6 +488,11 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
         retenciones: new Map(),
       });
       const fa = fMap.get(fk)!;
+      if (!fa.doc && r.docCodigo) {
+        fa.doc = r.docCodigo;
+        fa.docKind = r.docKind;
+        fa.docId = r.docId;
+      }
       if (r.facturaTotal != null) fa.total = r.facturaTotal;
       else if (totalFila > fa.total) fa.total = totalFila;
       const actual = fa.retenciones.get(r.tipo);
@@ -947,24 +1007,25 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
                                 fontSize: '0.72rem',
                                 padding: '1px 6px',
                                 borderRadius: '4px',
-                                background: 'rgba(234, 179, 8, 0.15)',
-                                color: '#f59e0b',
-                                border: '1px solid rgba(234, 179, 8, 0.3)',
+                                background: 'rgba(148, 163, 184, 0.12)',
+                                color: '#94a3b8',
+                                border: '1px solid rgba(148, 163, 184, 0.25)',
                                 fontWeight: 600,
                               }}
+                              title="Retención registrada fuera del flujo de Compras (ej. Buzón Móvil, recepción externa o gasto directo)"
                             >
-                              Sin OC
+                              Fuera de Compras
                             </span>
                           )}
                           <span>· {monto(f.total, f.moneda)}</span>
 
-                          {/* Asignar a OC para retenciones sin asociar */}
+                          {/* Asignar a Orden para retenciones sin asociar */}
                           {canWrite && (!f.doc || !f.docId || f.docKind === 'manual') && (
                             <button
                               type="button"
                               className="btn btn-xs btn-outline"
                               style={{ marginLeft: '4px', fontSize: '0.72rem', padding: '1px 6px', borderRadius: '4px', height: 'auto', minHeight: 'unset' }}
-                              title="Asignar retención a una Orden de Compra existente"
+                              title="Asociar retención a una Orden (OC, CS o compra) existente"
                               onClick={() => {
                                 const rPrimera = [...f.retenciones.values()][0];
                                 setAsignarOrdenData({
@@ -985,7 +1046,7 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
                                 });
                               }}
                             >
-                              🔗 Asignar OC
+                              🔗 Asociar a Orden
                             </button>
                           )}
 
@@ -1146,6 +1207,7 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
                                   </button>
                                 )}
                                 <button type="button" className="lfv8-mini" onClick={() => void verComprobante(r)} title="Comprobante generado">📄</button>
+                                <button type="button" className="lfv8-mini" onClick={() => abrirWhatsappRetencion(r)} title="Volver a ver y copiar mensaje para WhatsApp" style={{ color: '#25d366' }}>📲</button>
                                 {r.comprobantePath ? (
                                   <button type="button" className="lfv8-mini" onClick={() => void verAdjuntoRespaldo(r)} title={`Ver documento de respaldo adjunto (${r.comprobanteNombre || 'Archivo'})`}>📎</button>
                                 ) : canWrite && !r.anulada ? (
@@ -1207,7 +1269,7 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
                           const conComp = [...f.retenciones.values()].filter((r) => !r.anulada && r.numeroComprobante);
                           if (!conComp.length) return null;
                           return (
-                            <div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '.3rem', alignItems: 'flex-end', marginTop: '.25rem' }}>
                               <button
                                 type="button"
                                 className="lfv8-btn-imprimir-todos"
@@ -1215,6 +1277,24 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
                                 title={`Imprimir en 1 solo PDF los ${conComp.length} comprobante(s) de esta factura`}
                               >
                                 🖨️ {conComp.length > 1 ? `Imprimir todos (${conComp.length})` : 'Imprimir comprobante'}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-xs btn-ghost"
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '.3rem',
+                                  fontSize: '.74rem',
+                                  color: '#25d366',
+                                  borderColor: 'rgba(37, 211, 102, 0.4)',
+                                  background: 'rgba(37, 211, 102, 0.06)',
+                                  padding: '2px 8px',
+                                }}
+                                onClick={() => abrirWhatsappFactura(f)}
+                                title="Volver a ver y copiar el mensaje de WhatsApp de esta factura"
+                              >
+                                📲 Copiar WhatsApp
                               </button>
                             </div>
                           );
@@ -1325,7 +1405,10 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
                 <span data-l="Comprobante" className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: '.3rem' }}>
                   {r.numeroComprobante ?? '—'}
                   {r.numeroComprobante && (
-                    <button type="button" className="lfv8-mini" onClick={() => void verComprobante(r)} title="Ver comprobante generado">📄</button>
+                    <>
+                      <button type="button" className="lfv8-mini" onClick={() => void verComprobante(r)} title="Ver comprobante generado">📄</button>
+                      <button type="button" className="lfv8-mini" onClick={() => abrirWhatsappRetencion(r)} title="Volver a ver y copiar mensaje para WhatsApp" style={{ color: '#25d366' }}>📲</button>
+                    </>
                   )}
                   {r.comprobantePath ? (
                     <button type="button" className="lfv8-mini" onClick={() => void verAdjuntoRespaldo(r)} title={`Ver respaldo adjunto (${r.comprobanteNombre || 'Archivo'})`}>📎</button>
@@ -1660,7 +1743,7 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
           onHecho={async () => { setFacturaVarias(false); setRetenerSobre(null); setRetenerSobreAdjunto(null); setSemillaCompra(undefined); await reload().catch(() => { /* se reintenta al filtrar */ }); }} />
       )}
       {verFacturas && (
-        <FacturasRegistradas puedeRetener={canWrite}
+        <FacturasRegistradas puedeRetener={canWrite} config={config}
           onRetener={(f) => { setVerFacturas(false); setRetenerSobre(f); setFacturaVarias(true); }}
           onClose={() => setVerFacturas(false)} />
       )}
@@ -1694,6 +1777,19 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
         <FacturaEnsambladaModal
           {...facturaEnsambladaData}
         />
+      )}
+      {modalWhatsappTexto && (
+        <Modal
+          title={modalWhatsappTexto.titulo}
+          size="md"
+          onClose={() => setModalWhatsappTexto(null)}
+          footer={<button type="button" className="btn btn-primary" onClick={() => setModalWhatsappTexto(null)}>Cerrar</button>}
+        >
+          <p className="muted" style={{ marginBottom: '.5rem', fontSize: '.84rem' }}>
+            Comparte o vuelve a copiar el resumen fiscal para enviarlo por WhatsApp al proveedor:
+          </p>
+          <CompartirWhatsapp texto={modalWhatsappTexto.texto} />
+        </Modal>
       )}
     </div>
   );
@@ -3247,7 +3343,13 @@ export function ConfiguracionFiscalModal({ puedeEditar, onClose, editorFiscalEmp
 
           {/* ── R1: entes y logos, firma y sello, perfiles fiscales ── */}
           {r1 && seccion === 'entes' && <ParametrosEntes puedeEditar={puedeEditar} />}
-          {r1 && seccion === 'firma' && <ParametrosFirmaSello puedeEditar={puedeEditar} />}
+          {r1 && seccion === 'firma' && (
+            <ParametrosFirmaSello
+              puedeEditar={puedeEditar}
+              empresaIdInicial={empresaRegimenId}
+              empresas={empresasRegimen}
+            />
+          )}
           {r1 && seccion === 'perfiles' && <ParametrosPerfiles puedeEditar={puedeEditar} onIrALicencias={() => setSeccion('licencias')} />}
 
           {/* ── Tipos de licencia ── */}

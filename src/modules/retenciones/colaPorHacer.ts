@@ -90,7 +90,10 @@ export function impuestosPendientesDeOrden(
   const ya = reg.get(o.id);
   const out: ImpuestoPendiente[] = [];
   const retiene = (k: ImpuestoPendiente) => {
-    if (k === 'iva' && config && config.esContribuyenteEspecial !== true) return false;
+    if (k === 'iva') {
+      // Golden Touch o cualquier empresa no calificada como Contribuyente Especial / Agente de Retención de IVA NO retiene IVA
+      if (!config || config.esContribuyenteEspecial !== true || config.esAgenteRetencionIva !== true) return false;
+    }
     return (practica ? practica.has(k) : (config ? puedePracticar(k, config) : false));
   };
 
@@ -112,7 +115,9 @@ export function impuestosAplicablesBuzon(
 ): ImpuestoPendiente[] {
   const out: ImpuestoPendiente[] = [];
   const retiene = (k: ImpuestoPendiente) => {
-    if (k === 'iva' && config && config.esContribuyenteEspecial !== true) return false;
+    if (k === 'iva') {
+      if (!config || config.esContribuyenteEspecial !== true || config.esAgenteRetencionIva !== true) return false;
+    }
     return (practica ? practica.has(k) : (config ? puedePracticar(k, config) : false));
   };
 

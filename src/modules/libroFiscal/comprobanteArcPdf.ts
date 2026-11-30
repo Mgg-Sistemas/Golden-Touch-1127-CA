@@ -26,6 +26,7 @@ import {
   generarQrVerificacion, razonSocialAgente, type ModoEjemplar, type EjemplarPdf,
 } from './comprobanteRetencionPdf';
 import { EMPRESA_EMAIL, type ConfigRetencion } from './retencionesCalculo';
+import { hoyVenezuela } from '@/shared/lib/rangosFecha';
 import type { RetencionPracticada } from './retencionesFiscal.repository';
 
 const esRetencionCero = (r: Pick<RetencionPracticada, 'porcentaje' | 'montoRetenido'>) =>
@@ -174,6 +175,7 @@ export interface OpcionesArcPdf {
   ejemplar?: EjemplarPdf | null;
   modoEjemplar?: ModoEjemplar;
   imprimirOriginalYCopia?: boolean;
+  empresaId?: string | null;
 }
 
 /**
@@ -205,7 +207,7 @@ export async function generarDocComprobanteArcPdf(
   const ejemplar = opciones.ejemplar ?? null;
 
   // Carga de elementos digitales desde Parámetros del módulo
-  const { logoDataUrl, firmaDataUrl, selloDataUrl } = await cargarElementosDigitales().catch(() => ({
+  const { logoDataUrl, firmaDataUrl, selloDataUrl } = await cargarElementosDigitales(hoyVenezuela(), opciones.empresaId).catch(() => ({
     logoDataUrl: null, firmaDataUrl: null, selloDataUrl: null,
   }));
 

@@ -526,22 +526,46 @@ export function ReintegrosPendientesView({
         style={{
           display: 'flex',
           flexWrap: 'wrap',
-          gap: '.6rem',
+          gap: '.75rem',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: '.65rem .85rem',
+          padding: '.75rem 1rem',
         }}
       >
-        <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap', flex: '1 1 320px' }}>
-          <input
-            className="input"
-            style={{ minWidth: '220px', flex: 1 }}
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por OC, comprobante, proveedor o factura…"
-          />
+        <div style={{ display: 'flex', gap: '.6rem', alignItems: 'center', flexWrap: 'wrap', flex: '1 1 360px' }}>
+          <div style={{ position: 'relative', flex: '1 1 240px', minWidth: '220px', maxWidth: '420px' }}>
+            <input
+              className="input"
+              style={{ width: '100%', paddingRight: busqueda ? '2rem' : undefined }}
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por OC, comprobante, proveedor o factura…"
+            />
+            {busqueda && (
+              <button
+                type="button"
+                onClick={() => setBusqueda('')}
+                aria-label="Limpiar búsqueda"
+                title="Limpiar búsqueda"
+                style={{
+                  position: 'absolute',
+                  right: '8px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-muted)',
+                  cursor: 'pointer',
+                  fontSize: '.9rem',
+                  padding: '2px 6px',
+                }}
+              >
+                ✕
+              </button>
+            )}
+          </div>
 
-          <div className="view-toggle" style={{ margin: 0 }}>
+          <div className="view-toggle" style={{ margin: 0, flexShrink: 0 }}>
             <button
               type="button"
               className={filtroEstado === 'esperando_reintegro' ? 'active' : ''}
@@ -566,51 +590,53 @@ export function ReintegrosPendientesView({
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '.4rem', flexWrap: 'nowrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexShrink: 0 }}>
           <div
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '.35rem',
-              background: 'rgba(255, 255, 255, 0.03)',
+              gap: '.45rem',
+              background: 'rgba(255, 255, 255, 0.04)',
               border: '1px solid var(--border)',
               borderRadius: '8px',
-              padding: '4px 8px',
+              padding: '.35rem .65rem',
             }}
           >
-            <span style={{ fontSize: '.76rem', color: 'var(--text-muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>
-              📅 Rango:
+            <span style={{ fontSize: '.78rem', color: 'var(--text-muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>
+              📅 Emisión:
             </span>
             <input
               type="date"
               className="input sm"
               style={{
-                width: '130px',
-                padding: '2px 6px',
-                fontSize: '.78rem',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                background: 'rgba(0, 0, 0, 0.25)',
+                width: '135px',
+                padding: '.25rem .45rem',
+                fontSize: '.8rem',
+                border: '1px solid rgba(255, 255, 255, 0.12)',
+                background: 'rgba(0, 0, 0, 0.35)',
+                colorScheme: 'dark',
               }}
               value={desde}
               onChange={(e) => setDesde(e.target.value)}
-              title="Fecha inicial de emisión"
-              aria-label="Desde fecha de emisión"
+              title="Fecha desde"
+              aria-label="Fecha desde"
             />
-            <span style={{ fontSize: '.76rem', color: 'var(--text-muted)' }}>–</span>
+            <span style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>al</span>
             <input
               type="date"
               className="input sm"
               style={{
-                width: '130px',
-                padding: '2px 6px',
-                fontSize: '.78rem',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                background: 'rgba(0, 0, 0, 0.25)',
+                width: '135px',
+                padding: '.25rem .45rem',
+                fontSize: '.8rem',
+                border: '1px solid rgba(255, 255, 255, 0.12)',
+                background: 'rgba(0, 0, 0, 0.35)',
+                colorScheme: 'dark',
               }}
               value={hasta}
               onChange={(e) => setHasta(e.target.value)}
-              title="Fecha final de emisión"
-              aria-label="Hasta fecha de emisión"
+              title="Fecha hasta"
+              aria-label="Fecha hasta"
             />
             {(desde || hasta) && (
               <button
@@ -618,23 +644,12 @@ export function ReintegrosPendientesView({
                 className="btn btn-xs btn-ghost"
                 onClick={() => { setDesde(''); setHasta(''); }}
                 title="Limpiar rango de fechas"
-                style={{ padding: '2px 6px', fontSize: '.72rem', color: 'var(--text-muted)' }}
+                style={{ padding: '2px 6px', fontSize: '.72rem', color: 'var(--text-muted)', marginLeft: '.2rem' }}
               >
                 ✕
               </button>
             )}
           </div>
-          {busqueda && (
-            <button
-              type="button"
-              className="btn btn-xs btn-ghost"
-              onClick={() => setBusqueda('')}
-              title="Limpiar búsqueda"
-              style={{ fontSize: '.74rem' }}
-            >
-              Limpiar búsqueda
-            </button>
-          )}
         </div>
       </div>
 

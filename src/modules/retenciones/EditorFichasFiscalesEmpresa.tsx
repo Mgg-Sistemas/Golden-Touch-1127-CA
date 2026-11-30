@@ -455,16 +455,37 @@ export function EditorFichasFiscalesEmpresa({
               >
                 {/* Información de la empresa */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '.75rem', flex: '1 1 340px' }}>
-                  <div
-                    style={{
-                      width: '12px',
-                      height: '12px',
-                      borderRadius: '50%',
-                      background: e.colorBadge || '#2563eb',
-                      flexShrink: 0,
-                    }}
-                    title={`Color identificador: ${e.colorBadge}`}
-                  />
+                  {e.logoUrl ? (
+                    <div
+                      style={{
+                        width: '44px',
+                        height: '28px',
+                        borderRadius: '4px',
+                        background: '#ffffff',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        overflow: 'hidden',
+                        border: '1px solid rgba(255, 255, 255, 0.15)',
+                        padding: '1px',
+                        flexShrink: 0,
+                      }}
+                      title="Logo propio cargado"
+                    >
+                      <img src={e.logoUrl} alt="Logo" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        width: '12px',
+                        height: '12px',
+                        borderRadius: '50%',
+                        background: e.colorBadge || '#2563eb',
+                        flexShrink: 0,
+                      }}
+                      title={`Color identificador: ${e.colorBadge}`}
+                    />
+                  )}
 
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
