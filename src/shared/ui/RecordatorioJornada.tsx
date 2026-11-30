@@ -1,0 +1,387 @@
+/* ============================================================
+   Golden Touch · UI y Hook de Recordatorio de Jornada
+   - Botón unificado: "📲 Reporte del día" (con realce de contorno
+     cuando el aviso está activo y no se ha enviado hoy).
+   - Banner superior para usuarios con permiso de escritura (4:00 PM y 4:30 PM Lun–Sáb).
+   - Modal de configuración/pruebas de horario y Push nativo.
+   ============================================================ */
+import { useCallback, useEffect, useState } from 'react';
+import { Modal } from '@/shared/ui/Modal';
+import { toast } from '@/shared/ui/Toast';
+import { notify } from '@/shared/lib/notify';
+import { activarNotificaciones, estadoPermisoNotif, emitirWebPush, type ModuloNotifKey } from '@/shared/lib/webpush';
+import {
+  CONFIG_DEFECTO_JORNADA,
+  evaluarRecordatorioJornada,
+  formatearHora12,
+  guardarConfigRecordatorio,
+  guardarEstadoDia,
+  instanteEnCaracas,
+  leerConfigRecordatorio,
+  leerEstadoDia,
+  limpiarEstadoDia,
+  type ConfigRecordatorioJornada,
+  type ModuloReporteDiario,
+} from '@/shared/lib/recordatorioJornada';
+import './whatsappEjecutivoModal.css';
+
+const LABEL_MODULO: Record<ModuloReporteDiario, { titulo: string; link: string; notifModulo: ModuloNotifKey }> = {
+  retenciones: { titulo: 'Retenciones', link: '/app/retenciones', notifModulo: 'retenciones' },
+  administracion: { titulo: 'Administración', link: '/app/administracion', notifModulo: 'administracion' },
+  acopio: { titulo: 'Centro de Costo PERAMANAL', link: '/app/acopio', notifModulo: 'acopio' },
+};
+
+export interface EstadoHookRecordatorio {
+  avisoActivo: boolean;
+  mostrarBanner: boolean;
+  hitoAlcanzado: 0 | 1 | 2;
+  config: ConfigRecordatorioJornada;
+  actualizarConfig: (next: ConfigRecordatorioJornada) => void;
+  marcarEnviado: () => void;
+  posponerBannerHoy: () => void;
+  probarAvisoPush: () => Promise<void>;
+  reiniciarHoy: () => void;
+}
+
+export function useRecordatorioJornada({
+  modulo,
+  habilitado,
+}: {
+  modulo: ModuloReporteDiario;
+  habilitado: boolean;
+}): EstadoHookRecordatorio {
+  const [config, setConfig] = useState<ConfigRecordatorioJornada>(() => leerConfigRecordatorio(modulo));
+  const [, setTick] = useState(0);
+
+  const recargarTick = useCallback(() => setTick((t) => t + 1), []);
+
+  useEffect(() => {
+    setConfig(leerConfigRecordatorio(modulo));
+  }, [modulo]);
+
+  useEffect(() => {
+    if (!habilitado) return;
+    const id = window.setInterval(recargarTick, 15_000);
+    const onFocus = () => recargarTick();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [habilitado, recargarTick]);
+
+  const ahora = new Date();
+  const { fechaVe } = instanteEnCaracas(ahora);
+  const estadoDia = leerEstadoDia(modulo, fechaVe);
+  const evalRec = habilitado
+    ? evaluarRecordatorioJornada(ahora, config, estadoDia)
+    : {
+        fechaVe,
+        diaSemana: 1,
+        minutosActuales: 0,
+        esDiaHabil: false,
+        hitoAlcanzado: 0 as const,
+        avisoActivo: false,
+        mostrarBanner: false,
+        hitoANotificar: null,
+      };
+
+  // Emitir Push + toast cuando se alcanza un hito nuevo (4:00 PM o 4:30 PM)
+  useEffect(() => {
+    if (!habilitado || !evalRec.hitoANotificar) return;
+    const hito = evalRec.hitoANotificar;
+    const actual = leerEstadoDia(modulo, evalRec.fechaVe);
+    const next = {
+      ...actual,
+      hito1Notificado: actual.hito1Notificado || hito >= 1,
+      hito2Notificado: actual.hito2Notificado || hito === 2,
+    };
+    guardarEstadoDia(modulo, evalRec.fechaVe, next);
+
+    const meta = LABEL_MODULO[modulo];
+    const horaTexto = hito === 2 ? formatearHora12(config.hora2) : formatearHora12(config.hora1);
+    const titulo = `📲 ${meta.titulo} · Reporte del día (${horaTexto})`;
+    const detalle = hito === 2
+      ? 'Segundo recordatorio: recuerda enviar el reporte diario al grupo antes de finalizar la jornada.'
+      : 'Casi termina la jornada: recuerda generar y enviar el reporte del día al grupo de WhatsApp.';
+
+    notify(titulo, 'warning', {
+      persist: false,
+      push: true,
+      modulo: meta.notifModulo,
+      link: meta.link,
+      detail: detalle,
+    });
+    setTick((t) => t + 1);
+  }, [habilitado, evalRec.hitoANotificar, evalRec.fechaVe, modulo, config.hora1, config.hora2]);
+
+  const actualizarConfig = useCallback((next: ConfigRecordatorioJornada) => {
+    guardarConfigRecordatorio(modulo, next);
+    setConfig(next);
+    setTick((t) => t + 1);
+  }, [modulo]);
+
+  const marcarEnviado = useCallback(() => {
+    const f = instanteEnCaracas(new Date()).fechaVe;
+    const actual = leerEstadoDia(modulo, f);
+    guardarEstadoDia(modulo, f, { ...actual, enviado: true, hito1Notificado: true, hito2Notificado: true });
+    setTick((t) => t + 1);
+  }, [modulo]);
+
+  const posponerBannerHoy = useCallback(() => {
+    const f = instanteEnCaracas(new Date()).fechaVe;
+    const actual = leerEstadoDia(modulo, f);
+    const hito = evalRec.hitoAlcanzado === 2 ? 2 : 1;
+    guardarEstadoDia(modulo, f, { ...actual, pospuestoHito: hito });
+    setTick((t) => t + 1);
+  }, [modulo, evalRec.hitoAlcanzado]);
+
+  const reiniciarHoy = useCallback(() => {
+    const f = instanteEnCaracas(new Date()).fechaVe;
+    limpiarEstadoDia(modulo, f);
+    setTick((t) => t + 1);
+  }, [modulo]);
+
+  const probarAvisoPush = useCallback(async () => {
+    const f = instanteEnCaracas(new Date()).fechaVe;
+    limpiarEstadoDia(modulo, f);
+
+    if (estadoPermisoNotif() === 'default') {
+      const res = await activarNotificaciones();
+      if (!res.ok && res.motivo) toast(res.motivo, 'info');
+    }
+
+    const meta = LABEL_MODULO[modulo];
+    const okPush = await emitirWebPush({
+      titulo: `📲 Prueba · Reporte del día (${meta.titulo})`,
+      cuerpo: 'Así se verá y sonará el recordatorio de fin de jornada antes de salir.',
+      url: meta.link,
+      modulo: meta.notifModulo,
+      tag: `gt-prueba-jornada-${modulo}`,
+      vibrar: true,
+    });
+
+    toast(
+      okPush
+        ? 'Aviso de prueba activado y notificación Push enviada.'
+        : 'Aviso visual activado en pantalla (permiso Push del navegador no concedido o no soportado).',
+      okPush ? 'success' : 'info',
+    );
+    setTick((t) => t + 1);
+  }, [modulo]);
+
+  return {
+    avisoActivo: evalRec.avisoActivo,
+    mostrarBanner: evalRec.mostrarBanner,
+    hitoAlcanzado: evalRec.hitoAlcanzado,
+    config,
+    actualizarConfig,
+    marcarEnviado,
+    posponerBannerHoy,
+    probarAvisoPush,
+    reiniciarHoy,
+  };
+}
+
+export function BotonReporteDia({
+  avisoActivo,
+  onClick,
+  onConfigClick,
+  sizeClass = '',
+}: {
+  avisoActivo: boolean;
+  onClick: () => void;
+  onConfigClick?: () => void;
+  sizeClass?: '' | 'btn-sm' | 'btn-xs';
+}) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '.25rem' }}>
+      <button
+        type="button"
+        className={`btn btn-ghost ${sizeClass} btn-reporte-dia ${avisoActivo ? 'aviso-activo' : ''}`.trim()}
+        onClick={onClick}
+        title={
+          avisoActivo
+            ? 'Recordatorio de cierre de jornada activo: genera y envía el reporte del día'
+            : 'Generar Reporte del día para WhatsApp'
+        }
+      >
+        📲 Reporte del día
+      </button>
+      {onConfigClick && (
+        <button
+          type="button"
+          className={`btn btn-ghost ${sizeClass}`.trim()}
+          onClick={onConfigClick}
+          title="Configurar hora y probar aviso Push de fin de jornada"
+          aria-label="Configurar aviso de reporte diario"
+        >
+          ⚙
+        </button>
+      )}
+    </span>
+  );
+}
+
+export function BannerRecordatorioJornada({
+  moduloLabel,
+  rec,
+  onAbrirReporte,
+  onAbrirConfig,
+}: {
+  moduloLabel: string;
+  rec: EstadoHookRecordatorio;
+  onAbrirReporte: () => void;
+  onAbrirConfig: () => void;
+}) {
+  if (!rec.mostrarBanner) return null;
+  const esSegundo = rec.hitoAlcanzado === 2;
+  const horaLabel = esSegundo ? formatearHora12(rec.config.hora2) : formatearHora12(rec.config.hora1);
+
+  return (
+    <div className="banner-jornada" role="status">
+      <div className="banner-jornada-txt">
+        <span style={{ fontSize: '1.15rem' }} aria-hidden="true">{esSegundo ? '⏰' : '🔔'}</span>
+        <div>
+          <strong>{esSegundo ? 'Segundo aviso de jornada' : 'Recordatorio de fin de jornada'} ({horaLabel})</strong>
+          {' · '}
+          <span className="muted">
+            No olvides enviar el <strong>📲 Reporte del día</strong> de {moduloLabel} al grupo de WhatsApp antes de finalizar la jornada.
+          </span>
+        </div>
+      </div>
+      <div className="banner-jornada-actions">
+        <button type="button" className="btn btn-sm btn-wsp" onClick={onAbrirReporte}>
+          📲 Reporte del día
+        </button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={rec.marcarEnviado}>
+          ✓ Ya envié el reporte
+        </button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={rec.posponerBannerHoy} title="Ocultar aviso hasta el próximo hito">
+          Ocultar
+        </button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={onAbrirConfig} title="Configurar y probar aviso">
+          ⚙
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function ConfigRecordatorioJornadaModal({
+  modulo,
+  rec,
+  onClose,
+}: {
+  modulo: ModuloReporteDiario;
+  rec: EstadoHookRecordatorio;
+  onClose: () => void;
+}) {
+  const [hora1, setHora1] = useState(rec.config.hora1);
+  const [hora2, setHora2] = useState(rec.config.hora2);
+  const [incluirDomingo, setIncluirDomingo] = useState(rec.config.incluirDomingo);
+  const [probando, setProbando] = useState(false);
+
+  const permisoPush = estadoPermisoNotif();
+
+  function guardar() {
+    rec.actualizarConfig({ hora1, hora2, incluirDomingo });
+    toast('Horario de recordatorio actualizado', 'success');
+    onClose();
+  }
+
+  function restaurar() {
+    setHora1(CONFIG_DEFECTO_JORNADA.hora1);
+    setHora2(CONFIG_DEFECTO_JORNADA.hora2);
+    setIncluirDomingo(CONFIG_DEFECTO_JORNADA.incluirDomingo);
+    rec.actualizarConfig({ ...CONFIG_DEFECTO_JORNADA });
+    toast('Horario restaurado (4:00 p. m. y 4:30 p. m., Lun–Sáb)', 'info');
+  }
+
+  async function probarAhora() {
+    setProbando(true);
+    try {
+      // Ajusta temporalmente a 1 minuto atrás si quieres ver banner real al instante, además de disparar Push
+      const inst = instanteEnCaracas(new Date());
+      const minAhora = Math.max(0, inst.minutosActuales - 1);
+      const hh = String(Math.floor(minAhora / 60)).padStart(2, '0');
+      const mm = String(minAhora % 60).padStart(2, '0');
+      const horaPrueba = `${hh}:${mm}`;
+      setHora1(horaPrueba);
+      setIncluirDomingo(true);
+      rec.actualizarConfig({ hora1: horaPrueba, hora2, incluirDomingo: true });
+      await rec.probarAvisoPush();
+    } finally {
+      setProbando(false);
+    }
+  }
+
+  return (
+    <Modal
+      title={`⚙ Aviso de Reporte Diario · ${LABEL_MODULO[modulo].titulo}`}
+      compact
+      style={{ maxWidth: 520, width: '95vw' }}
+      onClose={onClose}
+      footer={
+        <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: '.5rem', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={restaurar}>
+            Restaurar 4:00 / 4:30 p. m.
+          </button>
+          <div style={{ display: 'flex', gap: '.4rem' }}>
+            <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>
+            <button type="button" className="btn btn-primary" onClick={guardar}>Guardar horario</button>
+          </div>
+        </div>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '.85rem' }}>
+        <p className="muted" style={{ margin: 0, fontSize: '.83rem' }}>
+          Configura las horas de aviso (hora Venezuela) para recordar el envío del <strong>📲 Reporte del día</strong> y realiza pruebas de banner y notificación Push.
+        </p>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.75rem' }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '.25rem', fontSize: '.82rem' }}>
+            <span>1er aviso (ideal 4:00 p. m.)</span>
+            <input type="time" className="input" value={hora1} onChange={(e) => setHora1(e.target.value)} />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '.25rem', fontSize: '.82rem' }}>
+            <span>2do aviso (ideal 4:30 p. m.)</span>
+            <input type="time" className="input" value={hora2} onChange={(e) => setHora2(e.target.value)} />
+          </label>
+        </div>
+
+        <label style={{ display: 'flex', alignItems: 'center', gap: '.45rem', fontSize: '.82rem', cursor: 'pointer' }}>
+          <input type="checkbox" checked={incluirDomingo} onChange={(e) => setIncluirDomingo(e.target.checked)} />
+          <span>Incluir domingos (activar solo para pruebas en domingo)</span>
+        </label>
+
+        <div className="card" style={{ padding: '.75rem', background: 'var(--surface-2)', display: 'flex', flexDirection: 'column', gap: '.55rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: '.84rem' }}>🧪 Zona de pruebas (aviso + contorno + Push)</strong>
+            <span className="badge" style={{ fontSize: '.72rem' }}>
+              Push: {permisoPush === 'granted' ? '✅ Permitido' : permisoPush === 'denied' ? '⛔ Bloqueado' : permisoPush === 'default' ? '⚠ Sin pedir' : 'No soportado'}
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-sm btn-wsp" disabled={probando} onClick={() => void probarAhora()}>
+              {probando ? 'Probando…' : '🔔 Probar aviso + Push ahora'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => {
+                rec.reiniciarHoy();
+                toast('Estado de hoy reiniciado', 'info');
+              }}
+            >
+              ↺ Reiniciar estado de hoy
+            </button>
+          </div>
+          <small className="muted" style={{ fontSize: '.75rem' }}>
+            «Probar aviso + Push ahora» ajusta temporalmente el 1er aviso a tu hora actual, muestra el banner, resalta el botón y envía una notificación Push nativa. Al terminar, usa «Restaurar 4:00 / 4:30 p. m.».
+          </small>
+        </div>
+      </div>
+    </Modal>
+  );
+}

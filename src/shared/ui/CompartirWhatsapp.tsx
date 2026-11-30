@@ -41,7 +41,15 @@ function descargarFotos(fotos: File[]) {
 
 const SIN_FOTOS: File[] = [];
 
-export function CompartirWhatsapp({ texto, fotos = SIN_FOTOS }: { texto: string; fotos?: File[] }) {
+export function CompartirWhatsapp({
+  texto,
+  fotos = SIN_FOTOS,
+  onAccion,
+}: {
+  texto: string;
+  fotos?: File[];
+  onAccion?: () => void;
+}) {
   const [copiado, setCopiado] = useState(false);
   // El menú de compartir del teléfono. En una PC no existe y se cae al enlace.
   const puedeCompartir = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
@@ -54,6 +62,7 @@ export function CompartirWhatsapp({ texto, fotos = SIN_FOTOS }: { texto: string;
   useEffect(() => () => { previas.forEach((u) => URL.revokeObjectURL(u)); }, [previas]);
 
   async function compartir(e: MouseEvent<HTMLAnchorElement>) {
+    onAccion?.();
     if (fotos.length && !puedeConFotos) {
       // Sigue el href (WhatsApp con el texto) y las fotos se bajan para adjuntarlas.
       descargarFotos(fotos);
@@ -101,6 +110,7 @@ export function CompartirWhatsapp({ texto, fotos = SIN_FOTOS }: { texto: string;
 
     if (copiadoOk) {
       setCopiado(true);
+      onAccion?.();
       toast('Mensaje copiado al portapapeles', 'success');
       setTimeout(() => setCopiado(false), 2500);
     } else {

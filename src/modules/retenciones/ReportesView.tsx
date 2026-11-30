@@ -23,6 +23,7 @@ import { descargarCsv, lineaTotales, reporteExcel, reportePdf, type CabeceraRepo
 import { armarTxtIva, filasTxtIva, type PeriodoCampo2 } from './txtSeniatIva';
 import { armarXmlIslr, bytesIso88591, filasXmlIslr } from './xmlSeniatIslr';
 import { ReporteEstatusGeneralEmpresas } from './ReporteEstatusGeneralEmpresas';
+import { BotonReporteDia } from '@/shared/ui/RecordatorioJornada';
 
 interface PlantillaReporte { id: string; nombre: string; titulo: string }
 
@@ -68,6 +69,9 @@ export function ReportesView({
   practicaClaves = null,
   esEspecial,
   onCambiarEmpresa,
+  avisoReporteActivo = false,
+  onAbrirReporteDia,
+  onAbrirConfigAviso,
 }: {
   actor: string;
   /** Multi-empresa: los reportes salen de ESA empresa. null = single-empresa (todo, como hoy). */
@@ -79,6 +83,9 @@ export function ReportesView({
   practicaClaves?: ReadonlySet<string> | null;
   esEspecial?: boolean;
   onCambiarEmpresa?: (empresaId: string) => void;
+  avisoReporteActivo?: boolean;
+  onAbrirReporteDia?: () => void;
+  onAbrirConfigAviso?: () => void;
 }) {
   const hoy = diaVE(new Date().toISOString()) || new Date().toISOString().slice(0, 10);
 
@@ -340,7 +347,21 @@ export function ReportesView({
   const visibles = tabla ? tabla.filas.slice(0, MAX_VISTA) : [];
 
   return (
-    <div className="lfv8-rep-layout">
+    <div>
+      {onAbrirReporteDia && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap', marginBottom: '.65rem' }}>
+          <span className="muted" style={{ fontSize: '.8rem' }}>
+            Reportes fiscales, consolidados multi-empresa y resumen diario para WhatsApp.
+          </span>
+          <BotonReporteDia
+            avisoActivo={avisoReporteActivo}
+            onClick={onAbrirReporteDia}
+            onConfigClick={onAbrirConfigAviso}
+            sizeClass="btn-sm"
+          />
+        </div>
+      )}
+      <div className="lfv8-rep-layout">
       {/* ── Sidebar: plantillas ── */}
       <aside className="lfv8-rep-plantillas" aria-label="Plantillas de reporte">
         <h4>Plantillas del sistema</h4>
@@ -706,6 +727,7 @@ export function ReportesView({
         </div>
       </section>
       )}
+      </div>
     </div>
   );
 }

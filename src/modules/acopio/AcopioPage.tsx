@@ -38,6 +38,13 @@ import { listEntrantesPorConfirmar } from '@/modules/tesoreria/transferenciasInt
 import { descargarRecepcionPdf } from './acopioPdf';
 import { listContratos } from '@/modules/produccion/contratos.repository';
 import type { CajaCierre, TransferenciaInter, ContratoAcopio } from '@/shared/lib/types';
+import {
+  BannerRecordatorioJornada,
+  BotonReporteDia,
+  ConfigRecordatorioJornadaModal,
+  useRecordatorioJornada,
+} from '@/shared/ui/RecordatorioJornada';
+import { ReporteDiarioAcopioModal } from './ReporteDiarioAcopioModal';
 
 const ESTADO_LABEL: Record<string, string> = {
   abierta: '● Abierta', cerrada: '✔ Cerrada', anulada: '✖ Anulada',
@@ -68,6 +75,9 @@ export function AcopioPage() {
   const [historico, setHistorico] = useState(false);
   const [confirmarCierre, setConfirmarCierre] = useState(false);
   const [cerrando, setCerrando] = useState(false);
+  const [verReporteDia, setVerReporteDia] = useState(false);
+  const [verConfigAviso, setVerConfigAviso] = useState(false);
+  const recJornada = useRecordatorioJornada({ modulo: 'acopio', habilitado: canWrite });
   // Número de la caja NUEVA que se abre al cerrar: se indica la primera vez y luego
   // se prellena incremental. Al abrir el modal se sugiere el próximo correlativo.
   const [numeroCierre, setNumeroCierre] = useState('');
@@ -169,6 +179,14 @@ export function AcopioPage() {
 
   return (
     <div>
+      {canWrite && (
+        <BannerRecordatorioJornada
+          moduloLabel="Centro de Costo PERAMANAL"
+          rec={recJornada}
+          onAbrirReporte={() => setVerReporteDia(true)}
+          onAbrirConfig={() => setVerConfigAviso(true)}
+        />
+      )}
       <div className="page-head">
         <div>
           <h1>📦 Centro de Costo PERAMANAL</h1>
@@ -180,6 +198,11 @@ export function AcopioPage() {
           <button className="btn btn-ghost" onClick={() => setMartillos(true)}>🔨 Consumo Martillos</button>
           <button className="btn btn-ghost" onClick={() => setAceite(true)}>🛢 Consumo Aceite</button>
           <button className="btn btn-ghost" onClick={() => setCategorias(true)}>🏷 Categorías</button>
+          <BotonReporteDia
+            avisoActivo={recJornada.avisoActivo}
+            onClick={() => setVerReporteDia(true)}
+            onConfigClick={() => setVerConfigAviso(true)}
+          />
           {canWrite && <button className="btn btn-ghost" onClick={() => { proximoNumeroCaja().then(setNumeroCierre).catch(() => setNumeroCierre('')); setConfirmarCierre(true); }} title="Cierra la caja actual y abre una nueva con el saldo acumulado">🔒 Cerrar caja</button>}
           <label className="switch-inline" title="Mostrar u ocultar la lista de movimientos del centro de acopio">
             <span className="switch">
@@ -241,6 +264,24 @@ export function AcopioPage() {
       {aceite && <ConsumoAceiteModal onClose={() => setAceite(false)} />}
 
       {historico && <HistoricoCajasModal canWrite={canWrite} actor={actor} actorName={actorName} onClose={() => setHistorico(false)} onEditada={() => { void reload(); }} />}
+
+      {verReporteDia && (
+        <ReporteDiarioAcopioModal
+          cajaActual={cajaActual}
+          saldosActuales={{ saldoUsd: resumen.saldoUsd, saldoKg: resumen.saldoKg, tasa: resumen.tasa }}
+          onAccionWhatsapp={recJornada.marcarEnviado}
+          onAbrirConfig={() => setVerConfigAviso(true)}
+          onClose={() => setVerReporteDia(false)}
+        />
+      )}
+
+      {verConfigAviso && (
+        <ConfigRecordatorioJornadaModal
+          modulo="acopio"
+          rec={recJornada}
+          onClose={() => setVerConfigAviso(false)}
+        />
+      )}
 
       {confirmarCierre && (
         <Modal

@@ -1,4 +1,10 @@
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
+import {
+  BannerRecordatorioJornada,
+  ConfigRecordatorioJornadaModal,
+  useRecordatorioJornada,
+} from '@/shared/ui/RecordatorioJornada';
+import { ReporteDiarioRetencionesModal } from './ReporteDiarioRetencionesModal';
 import { mensajeRetencion } from '@/modules/retenciones/mensajeRetencion';
 import { skuVisible } from '@/modules/pedidos/nombresGenericos';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -168,6 +174,9 @@ export function RetencionesPage() {
   const [registrar, setRegistrar] = useState<SemillaRetencion | null>(null);
   // P03: registrar el documento fiscal desde un archivo de factura que subió Compras.
   const [registrarFactura, setRegistrarFactura] = useState<SemillaFactura | null>(null);
+  const [verReporteDia, setVerReporteDia] = useState(false);
+  const [verConfigAviso, setVerConfigAviso] = useState(false);
+  const recJornada = useRecordatorioJornada({ modulo: 'retenciones', habilitado: canWrite });
   // «Ver en libro» de la cola: foco contextual para que el libro abra filtrado
   // por esa factura (y, si está pendiente, por el listado de facturas por registrar).
   const [focoLibro, setFocoLibro] = useState<FocoLibro | null>(null);
@@ -517,6 +526,14 @@ export function RetencionesPage() {
 
   return (
     <div>
+      {canWrite && (
+        <BannerRecordatorioJornada
+          moduloLabel="Retenciones"
+          rec={recJornada}
+          onAbrirReporte={() => setVerReporteDia(true)}
+          onAbrirConfig={() => setVerConfigAviso(true)}
+        />
+      )}
       {/* ── Cabecera v8 ── */}
       <header style={{ marginBottom: '.75rem' }}>
         {multiempresa && (
@@ -600,6 +617,9 @@ export function RetencionesPage() {
           practicaClaves={practicaClaves}
           esEspecial={esGt ? (configFiscal.esContribuyenteEspecial === true) : Boolean(empresaActual?.esContribuyenteEspecial)}
           onCambiarEmpresa={setEmpresaId}
+          avisoReporteActivo={recJornada.avisoActivo}
+          onAbrirReporteDia={() => setVerReporteDia(true)}
+          onAbrirConfigAviso={() => setVerConfigAviso(true)}
         />
       )}
 
@@ -729,6 +749,20 @@ export function RetencionesPage() {
           tieneResueltosEnLibro={Boolean(registradas.get(sel.orden.id)?.size) || impuestosPendientesDeOrden(sel.orden, registradas, practica, configFiscal, impuestosActivos).length === 0}
           onClose={() => setSel(null)}
           onSaved={async () => { setSel(null); await reload(); }}
+        />
+      )}
+      {verReporteDia && (
+        <ReporteDiarioRetencionesModal
+          onAccionWhatsapp={recJornada.marcarEnviado}
+          onAbrirConfig={() => setVerConfigAviso(true)}
+          onClose={() => setVerReporteDia(false)}
+        />
+      )}
+      {verConfigAviso && (
+        <ConfigRecordatorioJornadaModal
+          modulo="retenciones"
+          rec={recJornada}
+          onClose={() => setVerConfigAviso(false)}
         />
       )}
       {parametros && (

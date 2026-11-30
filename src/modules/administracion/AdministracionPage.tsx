@@ -26,6 +26,11 @@ import { TableroModuloTab } from './TableroModuloTab';
 import { AuditoriaTab } from './AuditoriaTab';
 import { NotificacionesAdminModal } from './NotificacionesAdminModal';
 import {
+  BannerRecordatorioJornada,
+  ConfigRecordatorioJornadaModal,
+  useRecordatorioJornada,
+} from '@/shared/ui/RecordatorioJornada';
+import {
   evaluarAlertasDocumentos,
   emitirNotificacionPushNativa,
   dispararSonidoAlertaAdmin,
@@ -64,8 +69,11 @@ export function AdministracionPage({ repo: repoDado, prefs: prefsDadas, aviso, p
   const [tab, setTab] = useState<TabAdmin>(() => prefs.leerTab());
   const [gestionar, setGestionar] = useState(false);
   const [verNotificaciones, setVerNotificaciones] = useState(false);
+  const [verConfigAviso, setVerConfigAviso] = useState(false);
+  const [abrirReporteDiaSeq, setAbrirReporteDiaSeq] = useState(0);
   const [todosLosDocs, setTodosLosDocs] = useState<DocumentoEmpresa[]>([]);
   const { isInstallable, promptInstall } = usePwaInstall();
+  const recJornada = useRecordatorioJornada({ modulo: 'administracion', habilitado: puedeEscribir });
 
   const cargarEmpresas = useCallback(async () => {
     setError(null);
@@ -139,6 +147,17 @@ export function AdministracionPage({ repo: repoDado, prefs: prefsDadas, aviso, p
   return (
     <div>
       {aviso}
+      {puedeEscribir && (
+        <BannerRecordatorioJornada
+          moduloLabel="Administración"
+          rec={recJornada}
+          onAbrirReporte={() => {
+            elegirTab('reporte');
+            setAbrirReporteDiaSeq((n) => n + 1);
+          }}
+          onAbrirConfig={() => setVerConfigAviso(true)}
+        />
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
         <div>
           <h1 style={{ margin: 0 }}>💼 Administración</h1>
@@ -221,7 +240,17 @@ export function AdministracionPage({ repo: repoDado, prefs: prefsDadas, aviso, p
       {tab === 'documentos' && <DocumentosTab repo={repo} empresaClave={empresaClave} empresas={empresas} puedeEscribir={puedeEscribir} />}
       {tab === 'agenda' && <AgendaTab repo={repo} empresaClave={empresaClave} empresas={empresas} />}
       {tab === 'responsabilidad' && <ResponsabilidadTab repo={repo} empresaClave={empresaClave} empresas={empresas} puedeEscribir={puedeEscribir} />}
-      {tab === 'reporte' && <ReporteTab repo={repo} empresaClave={empresaClave} empresas={empresas} />}
+      {tab === 'reporte' && (
+        <ReporteTab
+          repo={repo}
+          empresaClave={empresaClave}
+          empresas={empresas}
+          avisoReporteActivo={recJornada.avisoActivo}
+          abrirReporteDiaSeq={abrirReporteDiaSeq}
+          onAccionWhatsapp={recJornada.marcarEnviado}
+          onAbrirConfigAviso={() => setVerConfigAviso(true)}
+        />
+      )}
       {tab === 'auditoria' && <AuditoriaTab documentos={todosLosDocs} empresas={empresas} empresaClave={empresaClave} />}
       {tab === 'config' && <ConfiguracionTab repo={repo} empresas={empresas} puedeFull={puedeFull} puedeEscribir={puedeEscribir} onGestionarEmpresas={() => setGestionar(true)} />}
 
@@ -238,6 +267,13 @@ export function AdministracionPage({ repo: repoDado, prefs: prefsDadas, aviso, p
           onVerDocumento={() => {
             setTab('documentos');
           }}
+        />
+      )}
+      {verConfigAviso && (
+        <ConfigRecordatorioJornadaModal
+          modulo="administracion"
+          rec={recJornada}
+          onClose={() => setVerConfigAviso(false)}
         />
       )}
     </div>

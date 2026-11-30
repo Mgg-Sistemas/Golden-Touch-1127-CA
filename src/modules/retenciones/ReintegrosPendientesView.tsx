@@ -163,6 +163,56 @@ const CUENTAS_RECEPTORAS = [
   'Otra Cuenta Bancaria',
 ];
 
+export interface ReintegroPendienteResumen {
+  empresaId: string;
+  montoBs: number;
+  montoUsd: number;
+}
+
+/** Carga el resumen cuantitativo de todos los reintegros aún en estado 'esperando_reintegro'
+ *  combinando órdenes de Conciliación (GT) y registros manuales (multi-empresa). */
+export async function cargarResumenReintegrosPendientes(): Promise<ReintegroPendienteResumen[]> {
+  const locales = leerReintegrosLocales();
+  const localesSet = new Set<string>();
+  for (const loc of locales) {
+    if (loc.ordenId) localesSet.add(`id:${loc.ordenId}`);
+    if (loc.codigoOc) localesSet.add(`oc:${loc.codigoOc.trim().toUpperCase()}`);
+    localesSet.add(loc.id);
+  }
+
+  const ordenesEspera = await cargarOrdenesEsperandoReintegro().catch(() => [] as FilaConciliacionEntrada[]);
+  const out: ReintegroPendienteResumen[] = [];
+
+  for (const oe of ordenesEspera) {
+    const claveId = oe.ordenId ? `id:${oe.ordenId}` : '';
+    const claveOc = oe.codigoOc ? `oc:${oe.codigoOc.trim().toUpperCase()}` : '';
+    const yaReintegrado = Boolean(
+      (claveId && localesSet.has(claveId))
+      || (claveOc && localesSet.has(claveOc))
+      || localesSet.has(oe.id)
+      || oe.estado === 'reintegrado',
+    );
+    if (yaReintegrado) continue;
+    out.push({
+      empresaId: 'empresa-golden-touch',
+      montoBs: Number(oe.montoRetenidoBs ?? oe.montoBs ?? 0) || 0,
+      montoUsd: Number(oe.montoRetenidoUsd ?? oe.montoUsd ?? 0) || 0,
+    });
+  }
+
+  for (const m of leerReintegrosManuales()) {
+    if (m.estado !== 'esperando_reintegro') continue;
+    const emp = !m.empresaId || m.empresaId === 'golden_touch' ? 'empresa-golden-touch' : m.empresaId;
+    out.push({
+      empresaId: emp,
+      montoBs: Number(m.montoBs ?? 0) || 0,
+      montoUsd: Number(m.montoUsd ?? 0) || 0,
+    });
+  }
+
+  return out;
+}
+
 export function ReintegrosPendientesView({
   empresaId,
   empresaNombre,

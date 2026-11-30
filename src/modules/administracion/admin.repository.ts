@@ -232,6 +232,7 @@ export interface Gestion {
   /** Fase 3 (aditivos): prioridad del analista y aviso configurable. */
   prioridad?: Prioridad | null;
   avisoDias?: number | null;
+  createdAt?: string | null;
 }
 export type GestionInput = Omit<Gestion, 'id'>;
 
@@ -861,7 +862,7 @@ interface RowGestion {
   centro_acopio_id: string | null; documento_id: string | null; concepto: string;
   costo_total: number | string | null; moneda: string | null; tasa_ref: number | string | null;
   fecha: string; fecha_pactada: string | null; estado: string | null; nota_acuerdo: string | null;
-  prioridad?: string | null; aviso_dias?: number | null;
+  prioridad?: string | null; aviso_dias?: number | null; created_at?: string | null;
 }
 function aGestion(r: RowGestion): Gestion {
   return {
@@ -877,6 +878,7 @@ function aGestion(r: RowGestion): Gestion {
     notaAcuerdo: r.nota_acuerdo ?? null,
     prioridad: (r.prioridad as Prioridad) ?? null,
     avisoDias: r.aviso_dias ?? null,
+    createdAt: r.created_at ?? null,
   };
 }
 function deGestion(g: Partial<GestionInput>): Record<string, unknown> {

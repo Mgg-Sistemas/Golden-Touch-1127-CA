@@ -66,7 +66,8 @@ export type ModuloNotifKey =
   | 'tesoreria'
   | 'cocina'
   | 'compras'
-  | 'retenciones';
+  | 'retenciones'
+  | 'acopio';
 
 export interface ModuloNotifConfig {
   key: ModuloNotifKey;
@@ -76,7 +77,7 @@ export interface ModuloNotifConfig {
 }
 
 export const MODULOS_NOTIFICACION: readonly ModuloNotifConfig[] = [
-  { key: 'administracion', label: 'Administración', icono: '💼', hint: 'Vencimientos de documentos, licencias y permisos' },
+  { key: 'administracion', label: 'Administración', icono: '💼', hint: 'Vencimientos de documentos, licencias, permisos y reporte diario' },
   { key: 'contabilidad', label: 'Contabilidad', icono: '📒', hint: 'Comprobantes, cierres de mes y estados financieros' },
   { key: 'delivery', label: 'Delivery / Carga', icono: '🛵', hint: 'Nuevos pedidos por tomar, asignaciones y traslados' },
   { key: 'inventario', label: 'Almacén / Solicitudes', icono: '📦', hint: 'Solicitudes de pedido por revisar y stock mínimo' },
@@ -85,7 +86,8 @@ export const MODULOS_NOTIFICACION: readonly ModuloNotifConfig[] = [
   { key: 'tesoreria', label: 'Tesorería', icono: '🏦', hint: 'Cuentas por pagar, aprobaciones y movimientos' },
   { key: 'cocina', label: 'Cocina / Comidas', icono: '🍽️', hint: 'Reposición de mercado y comensales' },
   { key: 'compras', label: 'Compras / Pedidos', icono: '🛒', hint: 'Órdenes de compra nuevas y cotizaciones' },
-  { key: 'retenciones', label: 'Retenciones / Facturas', icono: '🧾', hint: 'Facturas recibidas en buzón móvil y retenciones pendientes' },
+  { key: 'retenciones', label: 'Retenciones / Facturas', icono: '🧾', hint: 'Facturas en buzón móvil, retenciones pendientes y reporte diario' },
+  { key: 'acopio', label: 'Centro de Costo PERAMANAL', icono: '🪨', hint: 'Movimientos de caja, recepciones y reporte diario de jornada' },
 ];
 
 const STORAGE_KEY_MODULOS_NOTIF = 'gt.notif_modulos_activos';
@@ -100,6 +102,7 @@ const MODULOS_DEFECTO: Record<ModuloNotifKey, boolean> = {
   cocina: true,
   compras: true,
   retenciones: true,
+  acopio: true,
 };
 
 let _modulosMemoria: Record<ModuloNotifKey, boolean> = { ...MODULOS_DEFECTO };
