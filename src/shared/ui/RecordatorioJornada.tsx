@@ -106,8 +106,7 @@ export function useRecordatorioJornada({
       : 'Casi termina la jornada: recuerda generar y enviar el reporte del día al grupo de WhatsApp.';
 
     notify(titulo, 'warning', {
-      persist: true,
-      dedup_key: `reporte-diario-${modulo}-${evalRec.fechaVe}-h${hito}`,
+      persist: false,
       push: true,
       modulo: meta.notifModulo,
       link: meta.link,
@@ -360,6 +359,9 @@ export function ConfigRecordatorioJornadaModal({
         <p className="muted" style={{ margin: 0, fontSize: '.83rem' }}>
           Configura las horas de aviso (hora Venezuela) para recordar el envío del <strong>📲 Reporte del día</strong> y realiza pruebas de banner y notificación Push.
         </p>
+        <div className="muted" style={{ fontSize: '.76rem', padding: '.35rem .55rem', borderRadius: 'var(--r-sm)', background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+          👥 Destinatarios del aviso: <strong>Dpto. ARCHIVO E IMPUESTOS</strong> y <strong>Administradores del sistema</strong>.
+        </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.75rem' }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: '.25rem', fontSize: '.82rem' }}>

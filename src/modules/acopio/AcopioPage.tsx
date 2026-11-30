@@ -44,6 +44,7 @@ import {
   ConfigRecordatorioJornadaModal,
   useRecordatorioJornada,
 } from '@/shared/ui/RecordatorioJornada';
+import { esDestinatarioReporteJornada } from '@/shared/lib/recordatorioJornada';
 import { ReporteDiarioAcopioModal } from './ReporteDiarioAcopioModal';
 
 const ESTADO_LABEL: Record<string, string> = {
@@ -54,8 +55,13 @@ const FILAS_DEFAULT = 25;
 
 export function AcopioPage() {
   const { user } = useSession();
-  const { can, appUser } = usePermissions();
+  const { can, appUser, isAdmin } = usePermissions();
   const canWrite = can('acopio', 'escritura');
+  const esDestinatarioAviso = esDestinatarioReporteJornada({
+    tieneEscritura: canWrite,
+    isAdmin,
+    departamento: appUser?.departamento,
+  });
   const actor = user?.email ?? 'sistema';
   const actorName = appUser?.nombre?.trim() || user?.email || null;
 
@@ -77,7 +83,7 @@ export function AcopioPage() {
   const [cerrando, setCerrando] = useState(false);
   const [verReporteDia, setVerReporteDia] = useState(false);
   const [verConfigAviso, setVerConfigAviso] = useState(false);
-  const recJornada = useRecordatorioJornada({ modulo: 'acopio', habilitado: canWrite });
+  const recJornada = useRecordatorioJornada({ modulo: 'acopio', habilitado: esDestinatarioAviso });
   // Número de la caja NUEVA que se abre al cerrar: se indica la primera vez y luego
   // se prellena incremental. Al abrir el modal se sugiere el próximo correlativo.
   const [numeroCierre, setNumeroCierre] = useState('');
@@ -179,7 +185,7 @@ export function AcopioPage() {
 
   return (
     <div>
-      {canWrite && (
+      {esDestinatarioAviso && (
         <BannerRecordatorioJornada
           moduloLabel="Centro de Costo PERAMANAL"
           rec={recJornada}
@@ -201,7 +207,7 @@ export function AcopioPage() {
           <BotonReporteDia
             avisoActivo={recJornada.avisoActivo}
             onClick={() => setVerReporteDia(true)}
-            onConfigClick={() => setVerConfigAviso(true)}
+            onConfigClick={esDestinatarioAviso ? () => setVerConfigAviso(true) : undefined}
           />
           {canWrite && <button className="btn btn-ghost" onClick={() => { proximoNumeroCaja().then(setNumeroCierre).catch(() => setNumeroCierre('')); setConfirmarCierre(true); }} title="Cierra la caja actual y abre una nueva con el saldo acumulado">🔒 Cerrar caja</button>}
           <label className="switch-inline" title="Mostrar u ocultar la lista de movimientos del centro de acopio">
@@ -270,7 +276,7 @@ export function AcopioPage() {
           cajaActual={cajaActual}
           saldosActuales={{ saldoUsd: resumen.saldoUsd, saldoKg: resumen.saldoKg, tasa: resumen.tasa }}
           onAccionWhatsapp={recJornada.marcarEnviado}
-          onAbrirConfig={() => setVerConfigAviso(true)}
+          onAbrirConfig={esDestinatarioAviso ? () => setVerConfigAviso(true) : undefined}
           onClose={() => setVerReporteDia(false)}
         />
       )}

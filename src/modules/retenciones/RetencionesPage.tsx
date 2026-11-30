@@ -4,6 +4,7 @@ import {
   ConfigRecordatorioJornadaModal,
   useRecordatorioJornada,
 } from '@/shared/ui/RecordatorioJornada';
+import { esDestinatarioReporteJornada } from '@/shared/lib/recordatorioJornada';
 import { ReporteDiarioRetencionesModal } from './ReporteDiarioRetencionesModal';
 import { mensajeRetencion } from '@/modules/retenciones/mensajeRetencion';
 import { skuVisible } from '@/modules/pedidos/nombresGenericos';
@@ -176,7 +177,12 @@ export function RetencionesPage() {
   const [registrarFactura, setRegistrarFactura] = useState<SemillaFactura | null>(null);
   const [verReporteDia, setVerReporteDia] = useState(false);
   const [verConfigAviso, setVerConfigAviso] = useState(false);
-  const recJornada = useRecordatorioJornada({ modulo: 'retenciones', habilitado: canWrite });
+  const esDestinatarioAviso = esDestinatarioReporteJornada({
+    tieneEscritura: canWrite,
+    isAdmin,
+    departamento: appUser?.departamento,
+  });
+  const recJornada = useRecordatorioJornada({ modulo: 'retenciones', habilitado: esDestinatarioAviso });
   // «Ver en libro» de la cola: foco contextual para que el libro abra filtrado
   // por esa factura (y, si está pendiente, por el listado de facturas por registrar).
   const [focoLibro, setFocoLibro] = useState<FocoLibro | null>(null);
@@ -526,7 +532,7 @@ export function RetencionesPage() {
 
   return (
     <div>
-      {canWrite && (
+      {esDestinatarioAviso && (
         <BannerRecordatorioJornada
           moduloLabel="Retenciones"
           rec={recJornada}
@@ -619,7 +625,7 @@ export function RetencionesPage() {
           onCambiarEmpresa={setEmpresaId}
           avisoReporteActivo={recJornada.avisoActivo}
           onAbrirReporteDia={() => setVerReporteDia(true)}
-          onAbrirConfigAviso={() => setVerConfigAviso(true)}
+          onAbrirConfigAviso={esDestinatarioAviso ? () => setVerConfigAviso(true) : undefined}
         />
       )}
 
@@ -754,7 +760,7 @@ export function RetencionesPage() {
       {verReporteDia && (
         <ReporteDiarioRetencionesModal
           onAccionWhatsapp={recJornada.marcarEnviado}
-          onAbrirConfig={() => setVerConfigAviso(true)}
+          onAbrirConfig={esDestinatarioAviso ? () => setVerConfigAviso(true) : undefined}
           onClose={() => setVerReporteDia(false)}
         />
       )}

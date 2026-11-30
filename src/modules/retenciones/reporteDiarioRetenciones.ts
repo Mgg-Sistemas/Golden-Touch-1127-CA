@@ -195,10 +195,45 @@ export function armarReporteDiarioRetenciones({
     }
   }
 
+  if (elegidas.length === 1) {
+    L.push(`🏢 Empresa: *${elegidas[0].nombre.toUpperCase()}*`);
+    L.push('');
+    if (retsElegidas.length === 0) {
+      L.push('ℹ️ Sin retenciones cargadas ni actualizadas hoy');
+    } else {
+      L.push(`🧾 Retenciones hechas hoy: *${retsElegidas.length}*`);
+      for (const [k, st] of impGlobal) {
+        L.push(`  🔹 ${k}: *${st.count}* · *${bsTxt(st.bs)}* (${usdTxt(st.usd)})`);
+      }
+      L.push(`💰 Total retenido hoy: *${bsTxt(totalBs)}* · *${usdTxt(totalUsd)}*`);
+    }
+    L.push(
+      totalReintCount > 0
+        ? `🔄 Reintegros pendientes: *${totalReintCount}* (*${bsTxt(totalReintBs)}* · *${usdTxt(totalReintUsd)}*)`
+        : '✅ Reintegros pendientes: *0*',
+    );
+
+    if (usuariosGlobal.size > 0) {
+      L.push('');
+      L.push('👥 *Quién retuvo hoy*');
+      const ordenados = [...usuariosGlobal.entries()].sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0], 'es'));
+      for (const [nombre, info] of ordenados) {
+        const tipos = [...info.porTipo.entries()].map(([t, c]) => `${t}: ${c}`).join(', ');
+        L.push(`👤 ${nombre}: *${info.total} ${info.total === 1 ? 'retención' : 'retenciones'}* (${tipos})`);
+      }
+    }
+
+    return {
+      texto: L.join('\n'),
+      totalRetencionesHoy: retsElegidas.length,
+      totalReintegrosPendientes: totalReintCount,
+    };
+  }
+
   L.push('');
   const alcanceLabel = elegidas.length === empresasLista.length && elegidas.length > 2
     ? `Todas · ${elegidas.length} empresas`
-    : `${elegidas.length} ${elegidas.length === 1 ? 'empresa seleccionada' : 'empresas seleccionadas'}`;
+    : `${elegidas.length} empresas seleccionadas`;
   L.push(`📊 *Resumen general (${alcanceLabel})*`);
   if (retsElegidas.length === 0) {
     L.push('ℹ️ Sin retenciones cargadas ni actualizadas hoy');

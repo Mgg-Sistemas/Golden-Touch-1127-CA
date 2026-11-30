@@ -6,6 +6,33 @@
 
 export type ModuloReporteDiario = 'retenciones' | 'administracion' | 'acopio';
 
+export const DEPARTAMENTO_REPORTE_JORNADA = 'ARCHIVO E IMPUESTOS';
+
+function normalizarTexto(s?: string | null): string {
+  return (s ?? '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+/** Solo reciben el aviso de fin de jornada los administradores del sistema o los
+ *  usuarios del departamento "ARCHIVO E IMPUESTOS" con permiso de escritura. */
+export function esDestinatarioReporteJornada({
+  tieneEscritura,
+  isAdmin,
+  departamento,
+}: {
+  tieneEscritura: boolean;
+  isAdmin: boolean;
+  departamento?: string | null;
+}): boolean {
+  if (!tieneEscritura) return false;
+  if (isAdmin) return true;
+  return normalizarTexto(departamento) === normalizarTexto(DEPARTAMENTO_REPORTE_JORNADA);
+}
+
 export interface ConfigRecordatorioJornada {
   /** Hora primer aviso en formato HH:MM (24h). Defecto: '16:00' (4:00 PM). */
   hora1: string;

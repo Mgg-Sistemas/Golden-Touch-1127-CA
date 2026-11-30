@@ -93,17 +93,19 @@ describe('reporteDiarioRetenciones', () => {
 
     expect(res.totalRetencionesHoy).toBe(2);
     expect(res.totalReintegrosPendientes).toBe(1);
+    expect(res.texto).toContain('🏢 Empresa: *GOLDEN TOUCH 1127, C.A.*');
     expect(res.texto).toContain('Retenciones hechas hoy: *2*');
     expect(res.texto).toContain('ISLR: *1*');
     expect(res.texto).toContain('ISAE (Municipal): *1*');
     expect(res.texto).toContain('María Pérez: *1 retención*');
     expect(res.texto).toContain('Carlos Gómez: *1 retención*');
-    expect(res.texto).toContain('Reintegros pendientes totales: *1* (*Bs 162,44*');
+    expect(res.texto).toContain('🔄 Reintegros pendientes: *1* (*Bs 162,44*');
+    expect(res.texto).not.toContain('Resumen general');
     expect(res.texto).not.toContain('MINERAL GROUP GUAYANA');
     expect(res.texto).not.toContain('•');
   });
 
-  it('cuando no hay cargas hoy anuncia sin retenciones pero mantiene reintegros pendientes', () => {
+  it('cuando no hay cargas hoy anuncia sin retenciones sin duplicar bloque de empresa única', () => {
     const res = armarReporteDiarioRetenciones({
       fechaVe: '2026-11-30',
       empresas: [empGt],
@@ -113,7 +115,26 @@ describe('reporteDiarioRetenciones', () => {
     });
 
     expect(res.totalRetencionesHoy).toBe(0);
+    expect(res.texto).toContain('🏢 Empresa: *GOLDEN TOUCH 1127, C.A.*');
     expect(res.texto).toContain('Sin retenciones cargadas ni actualizadas hoy');
-    expect(res.texto).toContain('Reintegros pendientes totales: *1*');
+    expect(res.texto).toContain('🔄 Reintegros pendientes: *1*');
+    expect(res.texto).not.toContain('Resumen general');
+  });
+
+  it('cuando hay múltiples empresas muestra resumen general y detalle solo de las activas', () => {
+    const res = armarReporteDiarioRetenciones({
+      fechaVe: '2026-11-30',
+      empresas: [empGt, empMgg],
+      empresasSeleccionadas: new Set(['empresa-golden-touch', 'emp-mgg']),
+      retenciones: [
+        makeRet({ id: '1', tipo: 'islr', montoRetenido: 500, montoBs: 500, actorName: 'María Pérez' }),
+      ],
+      reintegrosPendientes: [],
+    });
+
+    expect(res.texto).toContain('📊 *Resumen general (2 empresas seleccionadas)*');
+    expect(res.texto).toContain('🏢 *GOLDEN TOUCH 1127, C.A.*');
+    expect(res.texto).not.toContain('🏢 *MINERAL GROUP GUAYANA, C.A.*');
+    expect(res.texto).toContain('Sin movimiento hoy ni reintegros pendientes: *1 empresa*');
   });
 });

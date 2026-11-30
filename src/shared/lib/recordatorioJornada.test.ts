@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CONFIG_DEFECTO_JORNADA,
   ESTADO_VACIO_DIA,
+  esDestinatarioReporteJornada,
   evaluarRecordatorioJornada,
   fechaEnCaracas,
   formatearHora12,
@@ -88,5 +89,13 @@ describe('recordatorioJornada', () => {
     expect(parseHoraAMinutos('16:30', 0)).toBe(990);
     expect(formatearHora12('16:00')).toBe('4:00 p. m.');
     expect(formatearHora12('16:30')).toBe('4:30 p. m.');
+  });
+
+  it('filtra destinatarios del aviso: solo administradores o dpto ARCHIVO E IMPUESTOS con escritura', () => {
+    expect(esDestinatarioReporteJornada({ tieneEscritura: true, isAdmin: true, departamento: 'Sistemas' })).toBe(true);
+    expect(esDestinatarioReporteJornada({ tieneEscritura: true, isAdmin: false, departamento: 'ARCHIVO E IMPUESTOS' })).toBe(true);
+    expect(esDestinatarioReporteJornada({ tieneEscritura: true, isAdmin: false, departamento: '  archivo e   impuestos ' })).toBe(true);
+    expect(esDestinatarioReporteJornada({ tieneEscritura: true, isAdmin: false, departamento: 'Operaciones' })).toBe(false);
+    expect(esDestinatarioReporteJornada({ tieneEscritura: false, isAdmin: false, departamento: 'ARCHIVO E IMPUESTOS' })).toBe(false);
   });
 });
