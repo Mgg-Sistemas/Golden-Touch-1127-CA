@@ -13,6 +13,7 @@ export interface AppUser {
   role: Role;
   ci?: string | null;
   estado?: string | null;
+  departamento?: string | null;
 }
 
 export function useSession() {
@@ -116,7 +117,7 @@ export async function signOut(opts?: { scope?: 'global' | 'local' | 'others' }) 
 export async function getAppUser(user: User): Promise<AppUser | null> {
   const { data, error } = await supabase
     .from('usuarios')
-    .select('id, email, nombre, apellido, role, ci, estado')
+    .select('id, email, nombre, apellido, role, ci, estado, departamento')
     .eq('id', user.id)
     .single();
 

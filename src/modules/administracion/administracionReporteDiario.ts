@@ -271,16 +271,6 @@ export function armarReporteDiarioAdmin(o: OpcionesReporteDiarioAdmin): Resultad
     let renovaciones = 0;
     let cambiosEstado = 0;
     let ediciones = 0;
-    const porActor = new Map<string, { count: number; detalles: string[] }>();
-
-    L.push(`📁 *Documentos actualizados hoy (${docsUnicos})*`);
-    const partesAccion: string[] = [];
-    if (creaciones > 0) partesAccion.push(`📝 Creaciones: *${creaciones}*`);
-    if (renovaciones > 0) partesAccion.push(`🔄 Renovaciones: *${renovaciones}*`);
-    if (cambiosEstado > 0) partesAccion.push(`🏷️ Estado: *${cambiosEstado}*`);
-    if (ediciones > 0) partesAccion.push(`✏️ Ediciones: *${ediciones}*`);
-    if (partesAccion.length > 0) L.push(partesAccion.join(' | '));
-    L.push('👥 *Quién actualizó:*');
 
     interface EmpresaDocResumen {
       count: number;
@@ -294,6 +284,11 @@ export function armarReporteDiarioAdmin(o: OpcionesReporteDiarioAdmin): Resultad
     }>();
 
     for (const ev of eventosDocs) {
+      if (ev.accion === 'creacion') creaciones += 1;
+      else if (ev.accion === 'renovacion') renovaciones += 1;
+      else if (ev.accion === 'cambio_status') cambiosEstado += 1;
+      else ediciones += 1;
+
       const actor = nombreActorLimpio(ev.actor, o.resolverActor);
       let st = porActorEmp.get(actor);
       if (!st) {
@@ -314,6 +309,15 @@ export function armarReporteDiarioAdmin(o: OpcionesReporteDiarioAdmin): Resultad
       empSt.carpetas.set(ev.carpeta, (empSt.carpetas.get(ev.carpeta) ?? 0) + 1);
       if (!empSt.nombres.includes(ev.docNombre)) empSt.nombres.push(ev.docNombre);
     }
+
+    L.push(`📁 *Documentos actualizados hoy (${docsUnicos})*`);
+    const partesAccion: string[] = [];
+    if (creaciones > 0) partesAccion.push(`📝 Creaciones: *${creaciones}*`);
+    if (renovaciones > 0) partesAccion.push(`🔄 Renovaciones: *${renovaciones}*`);
+    if (cambiosEstado > 0) partesAccion.push(`🏷️ Estado: *${cambiosEstado}*`);
+    if (ediciones > 0) partesAccion.push(`✏️ Ediciones: *${ediciones}*`);
+    if (partesAccion.length > 0) L.push(partesAccion.join(' | '));
+    L.push('👥 *Quién actualizó:*');
 
     const actoresOrd = [...porActorEmp.entries()].sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0], 'es'));
     for (const [actor, info] of actoresOrd) {

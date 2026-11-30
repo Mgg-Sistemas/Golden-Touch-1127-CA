@@ -40,12 +40,12 @@ describe('Inventario · varios productos en una salida o un traslado del teléfo
     expect(t).toContain('❌ *Retorna:* NO');
   });
 
-  it('el traslado de varios productos dice cómo queda cada uno en los dos almacenes', () => {
+  it('el traslado de varios productos indica origen y destino sin mostrar existencias', () => {
     const t = mensajeTraslados([traslado(), traslado({ codigo: 'TRA-0008', nombre: 'GRASA', unidad: 'kg', cantidad: 1, stock_origen: 2, stock_destino: 1, creado_en_destino: true })], 'Ana López');
     expect(t).toContain('🔖 *N°:* TRA-0007, TRA-0008');
     expect(t).toContain('📦 *Productos (2):*');
     expect(t).toContain('2. GRASA — *1 kg* · nuevo en ese almacén');
-    expect(t).toContain('📊 Queda: Inventario General 7 lt · Depósito Mina 3 lt');
+    expect(t).not.toContain('📊');
   });
 
   it('un solo PDF con un renglón por producto', () => {

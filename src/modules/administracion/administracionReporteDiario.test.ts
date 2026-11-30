@@ -137,7 +137,7 @@ describe('administracionReporteDiario', () => {
       tamano: 100,
       fechaEmision: null,
       fechaVencimiento: null,
-      statusVencimiento: 'sin_vencimiento',
+      statusVencimiento: 'no_vence',
       socioNombre: null,
       entidadEmisora: null,
       numeroRegistro: null,
