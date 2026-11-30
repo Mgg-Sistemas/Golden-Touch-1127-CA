@@ -91,7 +91,8 @@ export function getSupabase(): SupabaseClient {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: true,
+        detectSessionInUrl: false,
+        storage: typeof window !== 'undefined' ? window.localStorage : undefined,
         ...(tieneWebLocks ? {} : { lock: localStorageLock }),
       },
     });

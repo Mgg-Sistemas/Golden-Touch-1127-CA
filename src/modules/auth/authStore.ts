@@ -25,12 +25,18 @@ export function useSession() {
       return;
     }
 
+    let mounted = true;
+
     supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
+      if (!mounted) return;
+      if (data?.session) setSession(data.session);
       setLoading(false);
+    }).catch(() => {
+      if (mounted) setLoading(false);
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      if (!mounted) return;
       // Al cambiar de pestaña y volver, Supabase refresca el token y emite eventos
       // (TOKEN_REFRESHED / SIGNED_IN) con un objeto `session` NUEVO del MISMO usuario.
       // Si cambiáramos la referencia, todo el árbol re-renderiza (y según el consumidor
@@ -38,17 +44,21 @@ export function useSession() {
       //  · SIGNED_OUT → null (cierre real de sesión).
       //  · sesión nula que NO es signout → la ignoramos (null transitorio del refresh):
       //    así ProtectedRoute no redirige a /login y no se desmonta /app.
-      //  · mismo usuario → mantenemos la referencia previa (sin re-render).
-      //  · usuario distinto / primer login → actualizamos.
+      //  · mismo usuario con mismo access_token → mantenemos la referencia previa (sin re-render).
+      //  · token refrescado / usuario distinto / primer login → actualizamos.
       setSession((prev) => {
         if (event === 'SIGNED_OUT') return null;
         if (!s) return prev;
-        if (prev && prev.user?.id === s.user?.id) return prev;
+        if (prev && prev.user?.id === s.user?.id && prev.access_token === s.access_token) return prev;
         return s;
       });
+      if (s || event === 'SIGNED_OUT') setLoading(false);
     });
 
-    return () => sub.subscription.unsubscribe();
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   return { session, loading, user: session?.user ?? null };

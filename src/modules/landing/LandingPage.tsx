@@ -1,6 +1,19 @@
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
+import { useSession } from '@/modules/auth/authStore';
+import { isSupabaseConfigured } from '@/shared/lib/supabase';
 
 export function LandingPage() {
+  const { session, loading } = useSession();
+
+  // Si ya hay sesión activa en el navegador, se redirige directo a la aplicación
+  // (permanece iniciada hasta que el usuario decida «Cerrar sesión»).
+  if (isSupabaseConfigured && loading) {
+    return <div className="p-8 muted" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }}>Cargando…</div>;
+  }
+  if (session) {
+    return <Navigate to="/app" replace />;
+  }
+
   return (
     <div className="landing">
       <header className="landing-nav">
