@@ -6,9 +6,22 @@
 
 export type ModuloReporteDiario = 'retenciones' | 'administracion' | 'acopio';
 
-export const DEPARTAMENTO_REPORTE_JORNADA = 'ARCHIVO E IMPUESTOS';
+export interface ConfigDestinatariosModulo {
+  /** Nombres de departamentos autorizados a recibir el aviso de fin de jornada. */
+  departamentos: string[];
+  /** Si los administradores del sistema también reciben el aviso. */
+  incluirAdmins: boolean;
+}
 
-function normalizarTexto(s?: string | null): string {
+export type MapaDestinatariosJornada = Record<ModuloReporteDiario, ConfigDestinatariosModulo>;
+
+export const DESTINATARIOS_DEFECTO_JORNADA: MapaDestinatariosJornada = {
+  retenciones: { departamentos: ['ARCHIVO E IMPUESTOS'], incluirAdmins: true },
+  administracion: { departamentos: ['ARCHIVO E IMPUESTOS'], incluirAdmins: true },
+  acopio: { departamentos: ['LABORATORIO'], incluirAdmins: true },
+};
+
+export function normalizarTextoDepto(s?: string | null): string {
   return (s ?? '')
     .trim()
     .toLowerCase()
@@ -17,20 +30,93 @@ function normalizarTexto(s?: string | null): string {
     .replace(/\s+/g, ' ');
 }
 
-/** Solo reciben el aviso de fin de jornada los administradores del sistema o los
- *  usuarios del departamento "ARCHIVO E IMPUESTOS" con permiso de escritura. */
+function clonarDefectoModulo(m: ModuloReporteDiario): ConfigDestinatariosModulo {
+  return {
+    departamentos: [...DESTINATARIOS_DEFECTO_JORNADA[m].departamentos],
+    incluirAdmins: DESTINATARIOS_DEFECTO_JORNADA[m].incluirAdmins,
+  };
+}
+
+export function normalizarDestinatariosMapa(raw: unknown): MapaDestinatariosJornada {
+  const base: MapaDestinatariosJornada = {
+    retenciones: clonarDefectoModulo('retenciones'),
+    administracion: clonarDefectoModulo('administracion'),
+    acopio: clonarDefectoModulo('acopio'),
+  };
+  if (!raw || typeof raw !== 'object') return base;
+  const obj = raw as Record<string, unknown>;
+  for (const mod of ['retenciones', 'administracion', 'acopio'] as const) {
+    const val = obj[mod];
+    if (!val || typeof val !== 'object') continue;
+    const item = val as { departamentos?: unknown; incluirAdmins?: unknown };
+    const deptos = Array.isArray(item.departamentos)
+      ? item.departamentos
+          .filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
+          .map((d) => d.trim())
+      : base[mod].departamentos;
+    base[mod] = {
+      departamentos: Array.from(new Set(deptos)),
+      incluirAdmins: typeof item.incluirAdmins === 'boolean' ? item.incluirAdmins : true,
+    };
+  }
+  return base;
+}
+
+/** Reemplaza en cascada un departamento renombrado dentro del mapa de destinatarios. */
+export function reemplazarDepartamentoEnMapa(
+  mapa: MapaDestinatariosJornada,
+  oldNombre: string,
+  newNombre: string,
+): { mapa: MapaDestinatariosJornada; cambio: boolean } {
+  const oldNorm = normalizarTextoDepto(oldNombre);
+  const newClean = newNombre.trim();
+  if (!oldNorm || !newClean) return { mapa, cambio: false };
+
+  let cambio = false;
+  const out = { ...mapa };
+  for (const mod of ['retenciones', 'administracion', 'acopio'] as const) {
+    const lista = mapa[mod].departamentos;
+    const nuevaLista: string[] = [];
+    let modCambio = false;
+    for (const d of lista) {
+      if (normalizarTextoDepto(d) === oldNorm) {
+        if (!nuevaLista.some((x) => normalizarTextoDepto(x) === normalizarTextoDepto(newClean))) {
+          nuevaLista.push(newClean);
+        }
+        modCambio = true;
+      } else {
+        nuevaLista.push(d);
+      }
+    }
+    if (modCambio) {
+      cambio = true;
+      out[mod] = { ...mapa[mod], departamentos: nuevaLista };
+    }
+  }
+  return { mapa: out, cambio };
+}
+
+/** Solo reciben el aviso de fin de jornada los usuarios con permiso de escritura que
+ *  pertenezcan a alguno de los departamentos configurados para ese módulo o sean admins. */
 export function esDestinatarioReporteJornada({
+  modulo = 'retenciones',
   tieneEscritura,
   isAdmin,
   departamento,
+  destinatarios = DESTINATARIOS_DEFECTO_JORNADA,
 }: {
+  modulo?: ModuloReporteDiario;
   tieneEscritura: boolean;
   isAdmin: boolean;
   departamento?: string | null;
+  destinatarios?: MapaDestinatariosJornada;
 }): boolean {
   if (!tieneEscritura) return false;
-  if (isAdmin) return true;
-  return normalizarTexto(departamento) === normalizarTexto(DEPARTAMENTO_REPORTE_JORNADA);
+  const regla = destinatarios[modulo] ?? DESTINATARIOS_DEFECTO_JORNADA[modulo];
+  if (regla.incluirAdmins && isAdmin) return true;
+  const depNorm = normalizarTextoDepto(departamento);
+  if (!depNorm) return false;
+  return regla.departamentos.some((d) => normalizarTextoDepto(d) === depNorm);
 }
 
 export interface ConfigRecordatorioJornada {

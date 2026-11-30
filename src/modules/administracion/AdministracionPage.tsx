@@ -30,7 +30,6 @@ import {
   ConfigRecordatorioJornadaModal,
   useRecordatorioJornada,
 } from '@/shared/ui/RecordatorioJornada';
-import { esDestinatarioReporteJornada } from '@/shared/lib/recordatorioJornada';
 import {
   evaluarAlertasDocumentos,
   emitirNotificacionPushNativa,
@@ -51,7 +50,7 @@ const PESTANAS: { id: TabAdmin; label: string }[] = [
   { id: 'config', label: '⚙ Configuración' },
 ];
 
-export function AdministracionPage({ repo: repoDado, prefs: prefsDadas, aviso, puedeEscribir = true, puedeFull = true, esDestinatarioAviso = true }: {
+export function AdministracionPage({ repo: repoDado, prefs: prefsDadas, aviso, puedeEscribir = true, puedeFull = true, isAdmin = false, departamento = null }: {
   repo?: AdminRepo;
   prefs?: PreferenciasAdmin;
   /** Franja arriba de todo (la demo avisa que es de prueba). */
@@ -60,8 +59,8 @@ export function AdministracionPage({ repo: repoDado, prefs: prefsDadas, aviso, p
   puedeEscribir?: boolean;
   /** Full control: además gestiona la lista de empresas (admin_empresas). */
   puedeFull?: boolean;
-  /** Si el usuario actual debe recibir el aviso de reporte diario (Dpto. ARCHIVO E IMPUESTOS o admin). */
-  esDestinatarioAviso?: boolean;
+  isAdmin?: boolean;
+  departamento?: string | null;
 } = {}) {
   const repo = useMemo(() => repoDado ?? crearRepoSupabase(), [repoDado]);
   const prefs = useMemo(() => prefsDadas ?? crearPreferenciasAdmin(), [prefsDadas]);
@@ -76,8 +75,14 @@ export function AdministracionPage({ repo: repoDado, prefs: prefsDadas, aviso, p
   const [abrirReporteDiaSeq, setAbrirReporteDiaSeq] = useState(0);
   const [todosLosDocs, setTodosLosDocs] = useState<DocumentoEmpresa[]>([]);
   const { isInstallable, promptInstall } = usePwaInstall();
-  const avisoHabilitado = puedeEscribir && esDestinatarioAviso;
-  const recJornada = useRecordatorioJornada({ modulo: 'administracion', habilitado: avisoHabilitado });
+  const recJornada = useRecordatorioJornada({
+    modulo: 'administracion',
+    tieneEscritura: puedeEscribir,
+    isAdmin,
+    departamento,
+    esDemo: Boolean(repoDado),
+  });
+  const avisoHabilitado = recJornada.habilitadoAviso;
 
   const cargarEmpresas = useCallback(async () => {
     setError(null);
@@ -288,16 +293,12 @@ export function AdministracionPage({ repo: repoDado, prefs: prefsDadas, aviso, p
  *  (La demo DEV usa `AdministracionPage` directo, fuera del PermissionsProvider.) */
 export function AdministracionPageApp() {
   const { can, isAdmin, appUser } = usePermissions();
-  const esDestinatarioAviso = esDestinatarioReporteJornada({
-    tieneEscritura: can('administracion', 'escritura'),
-    isAdmin,
-    departamento: appUser?.departamento,
-  });
   return (
     <AdministracionPage
       puedeEscribir={can('administracion', 'escritura')}
       puedeFull={can('administracion', 'full')}
-      esDestinatarioAviso={esDestinatarioAviso}
+      isAdmin={isAdmin}
+      departamento={appUser?.departamento}
     />
   );
 }

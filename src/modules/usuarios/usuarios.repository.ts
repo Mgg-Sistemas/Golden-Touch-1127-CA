@@ -3,6 +3,7 @@ import { supabase } from '@/shared/lib/supabase';
 import type { Role, Usuario } from '@/shared/lib/types';
 import { listRoles, type CustomRole } from './roles.repository';
 import { addTaxonomia, deleteTaxonomia, listTaxonomia, renameTaxonomia } from '@/shared/lib/taxonomias';
+import { renombrarDepartamentoEnDestinatarios } from '@/shared/lib/recordatorioJornada.repo';
 import { mensajeClaveEnEspanol } from './mensajesClave';
 
 const TABLE = 'usuarios';
@@ -126,6 +127,7 @@ export async function renombrarDepartamento(oldNombre: string, newNombre: string
     .eq('departamento', oldClean)
     .select('id');
   if (error) throw error;
+  await renombrarDepartamentoEnDestinatarios(oldClean, newClean, actorEmail).catch(() => {});
   return (data ?? []).length;
 }
 

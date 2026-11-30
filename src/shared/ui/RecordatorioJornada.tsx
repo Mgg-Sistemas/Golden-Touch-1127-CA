@@ -2,16 +2,21 @@
    Golden Touch · UI y Hook de Recordatorio de Jornada
    - Botón unificado: "📲 Reporte del día" (con realce de contorno
      cuando el aviso está activo y no se ha enviado hoy).
-   - Banner superior para usuarios con permiso de escritura (4:00 PM y 4:30 PM Lun–Sáb).
-   - Modal de configuración/pruebas de horario y Push nativo.
+   - Banner superior para usuarios destinatarios del módulo
+     (4:00 PM y 4:30 PM Lun–Sáb por defecto, hora Venezuela).
+   - Modal de configuración/pruebas de horario, Push nativo y
+     selección dinámica de departamentos por módulo.
    ============================================================ */
 import { useCallback, useEffect, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
 import { notify } from '@/shared/lib/notify';
+import { useRealtime } from '@/shared/lib/useRealtime';
 import { activarNotificaciones, estadoPermisoNotif, emitirWebPush, type ModuloNotifKey } from '@/shared/lib/webpush';
 import {
   CONFIG_DEFECTO_JORNADA,
+  DESTINATARIOS_DEFECTO_JORNADA,
+  esDestinatarioReporteJornada,
   evaluarRecordatorioJornada,
   formatearHora12,
   guardarConfigRecordatorio,
@@ -20,9 +25,14 @@ import {
   leerConfigRecordatorio,
   leerEstadoDia,
   limpiarEstadoDia,
+  normalizarTextoDepto,
+  type ConfigDestinatariosModulo,
   type ConfigRecordatorioJornada,
+  type MapaDestinatariosJornada,
   type ModuloReporteDiario,
 } from '@/shared/lib/recordatorioJornada';
+import { cargarDestinatariosJornada, guardarDestinatariosModulo } from '@/shared/lib/recordatorioJornada.repo';
+import { getDepartamentos, listUsuarios } from '@/modules/usuarios/usuarios.repository';
 import './whatsappEjecutivoModal.css';
 
 const LABEL_MODULO: Record<ModuloReporteDiario, { titulo: string; link: string; notifModulo: ModuloNotifKey }> = {
@@ -32,11 +42,15 @@ const LABEL_MODULO: Record<ModuloReporteDiario, { titulo: string; link: string; 
 };
 
 export interface EstadoHookRecordatorio {
+  habilitadoAviso: boolean;
   avisoActivo: boolean;
   mostrarBanner: boolean;
   hitoAlcanzado: 0 | 1 | 2;
   config: ConfigRecordatorioJornada;
+  destinatariosModulo: ConfigDestinatariosModulo;
+  puedeEditarDestinatarios: boolean;
   actualizarConfig: (next: ConfigRecordatorioJornada, opts?: { reiniciarEstadoHoy?: boolean }) => void;
+  guardarDestinatarios: (next: ConfigDestinatariosModulo, actorEmail?: string | null) => Promise<void>;
   marcarEnviado: () => void;
   posponerBannerHoy: () => void;
   probarAvisoPush: () => Promise<void>;
@@ -45,19 +59,50 @@ export interface EstadoHookRecordatorio {
 
 export function useRecordatorioJornada({
   modulo,
-  habilitado,
+  tieneEscritura,
+  isAdmin = false,
+  departamento = null,
+  esDemo = false,
 }: {
   modulo: ModuloReporteDiario;
-  habilitado: boolean;
+  tieneEscritura: boolean;
+  isAdmin?: boolean;
+  departamento?: string | null;
+  esDemo?: boolean;
 }): EstadoHookRecordatorio {
   const [config, setConfig] = useState<ConfigRecordatorioJornada>(() => leerConfigRecordatorio(modulo));
+  const [mapaDest, setMapaDest] = useState<MapaDestinatariosJornada>(() => DESTINATARIOS_DEFECTO_JORNADA);
   const [, setTick] = useState(0);
 
   const recargarTick = useCallback(() => setTick((t) => t + 1), []);
 
+  const recargarDestinatarios = useCallback(async () => {
+    if (esDemo) return;
+    const m = await cargarDestinatariosJornada();
+    setMapaDest(m);
+  }, [esDemo]);
+
   useEffect(() => {
     setConfig(leerConfigRecordatorio(modulo));
   }, [modulo]);
+
+  useEffect(() => {
+    void recargarDestinatarios();
+  }, [recargarDestinatarios]);
+
+  useRealtime(['config', 'usuarios'], () => {
+    void recargarDestinatarios();
+  }, { enabled: !esDemo });
+
+  const habilitado = esDemo
+    ? tieneEscritura
+    : esDestinatarioReporteJornada({
+        modulo,
+        tieneEscritura,
+        isAdmin,
+        departamento,
+        destinatarios: mapaDest,
+      });
 
   useEffect(() => {
     if (!habilitado) return;
@@ -86,7 +131,7 @@ export function useRecordatorioJornada({
         hitoANotificar: null,
       };
 
-  // Emitir Push + toast cuando se alcanza un hito nuevo (4:00 PM o 4:30 PM)
+  // Emitir Push + toast local solo para el destinatario de este módulo cuando llega el hito
   useEffect(() => {
     if (!habilitado || !evalRec.hitoANotificar) return;
     const hito = evalRec.hitoANotificar;
@@ -122,6 +167,12 @@ export function useRecordatorioJornada({
       limpiarEstadoDia(modulo, f);
     }
     setConfig(next);
+    setTick((t) => t + 1);
+  }, [modulo]);
+
+  const guardarDestinatarios = useCallback(async (next: ConfigDestinatariosModulo, actorEmail?: string | null) => {
+    const actualizado = await guardarDestinatariosModulo(modulo, next, actorEmail);
+    setMapaDest(actualizado);
     setTick((t) => t + 1);
   }, [modulo]);
 
@@ -175,11 +226,15 @@ export function useRecordatorioJornada({
   }, [modulo]);
 
   return {
+    habilitadoAviso: habilitado,
     avisoActivo: evalRec.avisoActivo,
     mostrarBanner: evalRec.mostrarBanner,
     hitoAlcanzado: evalRec.hitoAlcanzado,
     config,
+    destinatariosModulo: mapaDest[modulo] ?? DESTINATARIOS_DEFECTO_JORNADA[modulo],
+    puedeEditarDestinatarios: isAdmin && !esDemo,
     actualizarConfig,
+    guardarDestinatarios,
     marcarEnviado,
     posponerBannerHoy,
     probarAvisoPush,
@@ -218,7 +273,7 @@ export function BotonReporteDia({
           type="button"
           className={`btn btn-ghost ${sizeClass}`.trim()}
           onClick={onConfigClick}
-          title="Configurar hora y probar aviso Push de fin de jornada"
+          title="Configurar hora, departamentos y probar aviso Push de fin de jornada"
           aria-label="Configurar aviso de reporte diario"
         >
           ⚙
@@ -286,21 +341,67 @@ export function ConfigRecordatorioJornadaModal({
   const [hora2, setHora2] = useState(rec.config.hora2);
   const [incluirDomingo, setIncluirDomingo] = useState(rec.config.incluirDomingo);
   const [probando, setProbando] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+
+  const [deptosDisponibles, setDeptosDisponibles] = useState<string[]>([]);
+  const [deptosSel, setDeptosSel] = useState<string[]>(rec.destinatariosModulo.departamentos);
+  const [incluirAdmins, setIncluirAdmins] = useState(rec.destinatariosModulo.incluirAdmins);
 
   const [permisoPush, setPermisoPush] = useState(() => estadoPermisoNotif());
   const fechaHoy = instanteEnCaracas(new Date()).fechaVe;
   const estadoHoy = leerEstadoDia(modulo, fechaHoy);
 
-  function guardar() {
-    const cambioHorario = hora1 !== rec.config.hora1 || hora2 !== rec.config.hora2 || incluirDomingo !== rec.config.incluirDomingo;
-    rec.actualizarConfig({ hora1, hora2, incluirDomingo }, { reiniciarEstadoHoy: cambioHorario || estadoHoy.enviado });
-    toast(
-      cambioHorario || estadoHoy.enviado
-        ? 'Horario guardado y aviso de hoy reactivado para disparar a la hora indicada'
-        : 'Horario de recordatorio actualizado',
-      'success',
-    );
-    onClose();
+  useEffect(() => {
+    setDeptosSel(rec.destinatariosModulo.departamentos);
+    setIncluirAdmins(rec.destinatariosModulo.incluirAdmins);
+  }, [rec.destinatariosModulo]);
+
+  useEffect(() => {
+    if (!rec.puedeEditarDestinatarios) return;
+    let cancel = false;
+    void (async () => {
+      try {
+        const usrs = await listUsuarios().catch(() => []);
+        const lista = await getDepartamentos(usrs);
+        if (!cancel) setDeptosDisponibles(lista);
+      } catch { /* ignore */ }
+    })();
+    return () => { cancel = true; };
+  }, [rec.puedeEditarDestinatarios]);
+
+  const todosDeptos = Array.from(new Set([...deptosDisponibles, ...deptosSel])).sort((a, b) => a.localeCompare(b, 'es-VE'));
+
+  function toggleDepto(d: string) {
+    const dNorm = normalizarTextoDepto(d);
+    setDeptosSel((prev) => {
+      const existe = prev.some((x) => normalizarTextoDepto(x) === dNorm);
+      if (existe) return prev.filter((x) => normalizarTextoDepto(x) !== dNorm);
+      return [...prev, d];
+    });
+  }
+
+  async function guardar() {
+    setGuardando(true);
+    try {
+      const cambioHorario = hora1 !== rec.config.hora1 || hora2 !== rec.config.hora2 || incluirDomingo !== rec.config.incluirDomingo;
+      rec.actualizarConfig({ hora1, hora2, incluirDomingo }, { reiniciarEstadoHoy: cambioHorario || estadoHoy.enviado });
+
+      if (rec.puedeEditarDestinatarios) {
+        await rec.guardarDestinatarios({ departamentos: deptosSel, incluirAdmins });
+      }
+
+      toast(
+        cambioHorario || estadoHoy.enviado
+          ? 'Configuración guardada y aviso de hoy reactivado'
+          : 'Configuración de recordatorio guardada',
+        'success',
+      );
+      onClose();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'No se pudo guardar la configuración de destinatarios.', 'error');
+    } finally {
+      setGuardando(false);
+    }
   }
 
   function restaurar() {
@@ -321,7 +422,6 @@ export function ConfigRecordatorioJornadaModal({
   async function probarAhora() {
     setProbando(true);
     try {
-      // Ajusta temporalmente a 1 minuto atrás si quieres ver banner real al instante, además de disparar Push
       const inst = instanteEnCaracas(new Date());
       const minAhora = Math.max(0, inst.minutosActuales - 1);
       const hh = String(Math.floor(minAhora / 60)).padStart(2, '0');
@@ -337,11 +437,16 @@ export function ConfigRecordatorioJornadaModal({
     }
   }
 
+  const resumenDestinatarios = [
+    ...(deptosSel.length ? deptosSel : ['Ningún departamento']),
+    ...(incluirAdmins ? ['Administradores'] : []),
+  ].join(' · ');
+
   return (
     <Modal
       title={`⚙ Aviso de Reporte Diario · ${LABEL_MODULO[modulo].titulo}`}
       compact
-      style={{ maxWidth: 520, width: '95vw' }}
+      style={{ maxWidth: 560, width: '95vw' }}
       onClose={onClose}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: '.5rem', flexWrap: 'wrap' }}>
@@ -350,18 +455,47 @@ export function ConfigRecordatorioJornadaModal({
           </button>
           <div style={{ display: 'flex', gap: '.4rem' }}>
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>
-            <button type="button" className="btn btn-primary" onClick={guardar}>Guardar horario</button>
+            <button type="button" className="btn btn-primary" disabled={guardando} onClick={() => void guardar()}>
+              {guardando ? 'Guardando…' : 'Guardar configuración'}
+            </button>
           </div>
         </div>
       }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '.85rem' }}>
         <p className="muted" style={{ margin: 0, fontSize: '.83rem' }}>
-          Configura las horas de aviso (hora Venezuela) para recordar el envío del <strong>📲 Reporte del día</strong> y realiza pruebas de banner y notificación Push.
+          Configura los horarios de aviso (hora Venezuela) para recordar el envío del <strong>📲 Reporte del día</strong> y realiza pruebas de banner y notificación Push.
         </p>
-        <div className="muted" style={{ fontSize: '.76rem', padding: '.35rem .55rem', borderRadius: 'var(--r-sm)', background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
-          👥 Destinatarios del aviso: <strong>Dpto. ARCHIVO E IMPUESTOS</strong> y <strong>Administradores del sistema</strong>.
-        </div>
+
+        {rec.puedeEditarDestinatarios ? (
+          <div className="card" style={{ padding: '.7rem', background: 'var(--surface-2)', display: 'flex', flexDirection: 'column', gap: '.5rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.4rem', flexWrap: 'wrap' }}>
+              <strong style={{ fontSize: '.83rem' }}>👥 Departamentos que reciben este aviso (sincronizado en vivo)</strong>
+            </div>
+            <div className="wsp-empresas-grid">
+              {todosDeptos.map((d) => {
+                const checked = deptosSel.some((x) => normalizarTextoDepto(x) === normalizarTextoDepto(d));
+                return (
+                  <label key={d} className={`wsp-emp-chip ${checked ? 'checked' : ''}`}>
+                    <input type="checkbox" checked={checked} onChange={() => toggleDepto(d)} />
+                    <span>{d}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '.45rem', fontSize: '.8rem', cursor: 'pointer', marginTop: '.15rem' }}>
+              <input type="checkbox" checked={incluirAdmins} onChange={(e) => setIncluirAdmins(e.target.checked)} />
+              <span>Incluir también a los <strong>Administradores del sistema</strong></span>
+            </label>
+            <small className="muted" style={{ fontSize: '.74rem' }}>
+              Si renombras un departamento en Usuarios, esta regla se actualiza automáticamente.
+            </small>
+          </div>
+        ) : (
+          <div className="muted" style={{ fontSize: '.76rem', padding: '.35rem .55rem', borderRadius: 'var(--r-sm)', background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+            👥 Destinatarios actuales del aviso: <strong>{resumenDestinatarios}</strong>
+          </div>
+        )}
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.75rem' }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: '.25rem', fontSize: '.82rem' }}>

@@ -4,7 +4,6 @@ import {
   ConfigRecordatorioJornadaModal,
   useRecordatorioJornada,
 } from '@/shared/ui/RecordatorioJornada';
-import { esDestinatarioReporteJornada } from '@/shared/lib/recordatorioJornada';
 import { ReporteDiarioRetencionesModal } from './ReporteDiarioRetencionesModal';
 import { mensajeRetencion } from '@/modules/retenciones/mensajeRetencion';
 import { skuVisible } from '@/modules/pedidos/nombresGenericos';
@@ -177,12 +176,13 @@ export function RetencionesPage() {
   const [registrarFactura, setRegistrarFactura] = useState<SemillaFactura | null>(null);
   const [verReporteDia, setVerReporteDia] = useState(false);
   const [verConfigAviso, setVerConfigAviso] = useState(false);
-  const esDestinatarioAviso = esDestinatarioReporteJornada({
+  const recJornada = useRecordatorioJornada({
+    modulo: 'retenciones',
     tieneEscritura: canWrite,
     isAdmin,
     departamento: appUser?.departamento,
   });
-  const recJornada = useRecordatorioJornada({ modulo: 'retenciones', habilitado: esDestinatarioAviso });
+  const esDestinatarioAviso = recJornada.habilitadoAviso;
   // «Ver en libro» de la cola: foco contextual para que el libro abra filtrado
   // por esa factura (y, si está pendiente, por el listado de facturas por registrar).
   const [focoLibro, setFocoLibro] = useState<FocoLibro | null>(null);

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONFIG_DEFECTO_JORNADA,
+  DESTINATARIOS_DEFECTO_JORNADA,
   ESTADO_VACIO_DIA,
   esDestinatarioReporteJornada,
   evaluarRecordatorioJornada,
   fechaEnCaracas,
   formatearHora12,
+  normalizarDestinatariosMapa,
   parseHoraAMinutos,
+  reemplazarDepartamentoEnMapa,
 } from './recordatorioJornada';
 
 describe('recordatorioJornada', () => {
@@ -91,11 +94,27 @@ describe('recordatorioJornada', () => {
     expect(formatearHora12('16:30')).toBe('4:30 p. m.');
   });
 
-  it('filtra destinatarios del aviso: solo administradores o dpto ARCHIVO E IMPUESTOS con escritura', () => {
-    expect(esDestinatarioReporteJornada({ tieneEscritura: true, isAdmin: true, departamento: 'Sistemas' })).toBe(true);
-    expect(esDestinatarioReporteJornada({ tieneEscritura: true, isAdmin: false, departamento: 'ARCHIVO E IMPUESTOS' })).toBe(true);
-    expect(esDestinatarioReporteJornada({ tieneEscritura: true, isAdmin: false, departamento: '  archivo e   impuestos ' })).toBe(true);
-    expect(esDestinatarioReporteJornada({ tieneEscritura: true, isAdmin: false, departamento: 'Operaciones' })).toBe(false);
-    expect(esDestinatarioReporteJornada({ tieneEscritura: false, isAdmin: false, departamento: 'ARCHIVO E IMPUESTOS' })).toBe(false);
+  it('filtra destinatarios por módulo: ARCHIVO E IMPUESTOS en retenciones/admin, LABORATORIO en acopio, más admins', () => {
+    expect(esDestinatarioReporteJornada({ modulo: 'retenciones', tieneEscritura: true, isAdmin: true, departamento: 'Sistemas' })).toBe(true);
+    expect(esDestinatarioReporteJornada({ modulo: 'retenciones', tieneEscritura: true, isAdmin: false, departamento: 'ARCHIVO E IMPUESTOS' })).toBe(true);
+    expect(esDestinatarioReporteJornada({ modulo: 'administracion', tieneEscritura: true, isAdmin: false, departamento: '  archivo e   impuestos ' })).toBe(true);
+    expect(esDestinatarioReporteJornada({ modulo: 'acopio', tieneEscritura: true, isAdmin: false, departamento: 'ARCHIVO E IMPUESTOS' })).toBe(false);
+    expect(esDestinatarioReporteJornada({ modulo: 'acopio', tieneEscritura: true, isAdmin: false, departamento: 'LABORATORIO' })).toBe(true);
+    expect(esDestinatarioReporteJornada({ modulo: 'acopio', tieneEscritura: false, isAdmin: false, departamento: 'LABORATORIO' })).toBe(false);
+  });
+
+  it('actualiza en cascada el mapa de destinatarios al renombrar un departamento', () => {
+    const base = normalizarDestinatariosMapa(DESTINATARIOS_DEFECTO_JORNADA);
+    const { mapa, cambio } = reemplazarDepartamentoEnMapa(base, 'LABORATORIO', 'CONTROL DE CALIDAD');
+    expect(cambio).toBe(true);
+    expect(mapa.acopio.departamentos).toEqual(['CONTROL DE CALIDAD']);
+    expect(mapa.retenciones.departamentos).toEqual(['ARCHIVO E IMPUESTOS']);
+    expect(esDestinatarioReporteJornada({
+      modulo: 'acopio',
+      tieneEscritura: true,
+      isAdmin: false,
+      departamento: 'Control de Calidad',
+      destinatarios: mapa,
+    })).toBe(true);
   });
 });
