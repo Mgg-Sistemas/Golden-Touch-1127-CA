@@ -88,8 +88,19 @@ describe('textoOrdenPagar', () => {
     } as unknown as Orden;
     const txt = textoOrdenPagar(partida, proveedor);
     expect(txt).toContain('💳 *Divisas en efectivo:* USD 100,00');
-    expect(txt).toContain('💳 *Pago móvil:* Bs 6,00');
+    expect(txt).toContain('💳 *Pago móvil:* $6,00 a pagar en Bs a tasa BCV');
     expect(txt).toContain('* Banco: Banesco (0134)');
+  });
+
+  it('convierte a BCV solo el tramo en Bs de la OC-2026-0312', () => {
+    const partida = { ...ordenBase, total: 7652.31, metodo_pago: [
+      { metodo: 'binance_usdt', moneda: 'USDT', monto: 6596.82 },
+      { metodo: 'transferencia', moneda: 'Bs', monto: 1055.49 },
+    ] };
+    const txt = textoOrdenPagar(partida, proveedor, undefined, 928.55);
+    expect(txt).toContain('💳 *Binance / USDT:* USDT 6.596,82');
+    expect(txt).toContain('💳 *Transferencia:* Bs 980.075,24 ($1.055,49 a tasa BCV 928,55)');
+    expect(txt).not.toContain('Monto en Bs');
   });
 
   it('lleva la nota cuando la orden la tiene, debajo del detalle', () => {

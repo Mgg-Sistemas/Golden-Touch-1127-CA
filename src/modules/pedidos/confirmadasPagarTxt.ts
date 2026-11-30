@@ -45,9 +45,16 @@ function monto(n: number | null | undefined, moneda?: string | null): string {
   return `${moneda} ${num(n)}`;
 }
 
-/** Monto de una pata del pago: aquí la moneda se nombra (USD, Bs, USDT). */
-function montoPata(m: PagoMetodo): string {
-  return `${m.moneda || 'USD'} ${num(m.monto)}`;
+/** Compras guarda el reparto en dólares y registra aparte la moneda de pago. */
+function montoPata(m: PagoMetodo, tasaUsd: number): string {
+  const importe = Number(m.monto);
+  if (!(importe > 0)) return '';
+  if (m.moneda === 'Bs') {
+    return tasaUsd > 0 && Number.isFinite(tasaUsd)
+      ? `Bs ${num(Math.round(importe * tasaUsd * 100) / 100)} ($${num(importe)} a tasa BCV ${numTasa(tasaUsd)})`
+      : `$${num(importe)} a pagar en Bs a tasa BCV`;
+  }
+  return `${m.moneda || 'USD'} ${num(importe)}`;
 }
 
 /**
@@ -294,7 +301,8 @@ export function textoOrdenPagar(
     : ret && !esCredito && ret.momento === 'antes_de_pagar' ? netoAPagarCompras(totalOrden, ret.total)
     : totalOrden;
   const lineaBs = lineaMontoBs(aPagar, moneda, tasaUsd);
-  if (lineaBs) L.push(lineaBs);
+  const metodos = (o.metodo_pago ?? []) as PagoMetodo[];
+  if (lineaBs && (esCredito || metodos.length <= 1)) L.push(lineaBs);
 
   // A CRÉDITO: el total no es lo que hay que pagar hoy. Una cuenta abierta se salda
   // por abonos, así que mandar solo el total es mandar el número equivocado: quien
@@ -312,7 +320,6 @@ export function textoOrdenPagar(
       L.push('🧾 *A crédito:* cuenta abierta, sin abonos todavía');
     }
   } else {
-    const metodos = (o.metodo_pago ?? []) as PagoMetodo[];
     if (!metodos.length) {
       L.push('💳 *Método de pago:* (sin indicar)');
     } else {
@@ -320,7 +327,8 @@ export function textoOrdenPagar(
       // varias hace falta: es lo que dice cuánto va por cada lado.
       const partido = metodos.length > 1;
       for (const m of metodos) {
-        L.push(`💳 *${labelMetodoPago(m.metodo)}:*${partido ? ` ${montoPata(m)}` : ''}`);
+        const importe = partido ? montoPata(m, tNum) : '';
+        L.push(`💳 *${labelMetodoPago(m.metodo)}:*${importe ? ` ${importe}` : ''}`);
         L.push(...lineasDatosPago(m.metodo, m.datos, proveedor?.rif));
       }
     }
