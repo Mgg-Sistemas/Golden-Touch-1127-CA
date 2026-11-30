@@ -292,7 +292,7 @@ export function BannerRecordatorioJornada({
   moduloLabel: string;
   rec: EstadoHookRecordatorio;
   onAbrirReporte: () => void;
-  onAbrirConfig: () => void;
+  onAbrirConfig?: () => void;
 }) {
   if (!rec.mostrarBanner) return null;
   const esSegundo = rec.hitoAlcanzado === 2;
@@ -320,9 +320,11 @@ export function BannerRecordatorioJornada({
         <button type="button" className="btn btn-sm btn-ghost" onClick={rec.posponerBannerHoy} title="Ocultar aviso hasta el próximo hito">
           Ocultar
         </button>
-        <button type="button" className="btn btn-sm btn-ghost" onClick={onAbrirConfig} title="Configurar y probar aviso">
-          ⚙
-        </button>
+        {onAbrirConfig && (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={onAbrirConfig} title="Configurar y probar aviso">
+            ⚙
+          </button>
+        )}
       </div>
     </div>
   );

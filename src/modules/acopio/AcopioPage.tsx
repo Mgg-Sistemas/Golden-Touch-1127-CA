@@ -190,7 +190,7 @@ export function AcopioPage() {
           moduloLabel="Centro de Costo PERAMANAL"
           rec={recJornada}
           onAbrirReporte={() => setVerReporteDia(true)}
-          onAbrirConfig={() => setVerConfigAviso(true)}
+          onAbrirConfig={isAdmin ? () => setVerConfigAviso(true) : undefined}
         />
       )}
       <div className="page-head">
@@ -207,7 +207,7 @@ export function AcopioPage() {
           <BotonReporteDia
             avisoActivo={recJornada.avisoActivo}
             onClick={() => setVerReporteDia(true)}
-            onConfigClick={esDestinatarioAviso ? () => setVerConfigAviso(true) : undefined}
+            onConfigClick={isAdmin ? () => setVerConfigAviso(true) : undefined}
           />
           {canWrite && <button className="btn btn-ghost" onClick={() => { proximoNumeroCaja().then(setNumeroCierre).catch(() => setNumeroCierre('')); setConfirmarCierre(true); }} title="Cierra la caja actual y abre una nueva con el saldo acumulado">🔒 Cerrar caja</button>}
           <label className="switch-inline" title="Mostrar u ocultar la lista de movimientos del centro de acopio">
@@ -276,12 +276,12 @@ export function AcopioPage() {
           cajaActual={cajaActual}
           saldosActuales={{ saldoUsd: resumen.saldoUsd, saldoKg: resumen.saldoKg, tasa: resumen.tasa }}
           onAccionWhatsapp={recJornada.marcarEnviado}
-          onAbrirConfig={esDestinatarioAviso ? () => setVerConfigAviso(true) : undefined}
+          onAbrirConfig={isAdmin ? () => setVerConfigAviso(true) : undefined}
           onClose={() => setVerReporteDia(false)}
         />
       )}
 
-      {verConfigAviso && (
+      {verConfigAviso && isAdmin && (
         <ConfigRecordatorioJornadaModal
           modulo="acopio"
           rec={recJornada}

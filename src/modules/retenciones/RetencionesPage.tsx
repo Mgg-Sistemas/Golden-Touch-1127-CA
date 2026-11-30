@@ -1,6 +1,7 @@
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
 import {
   BannerRecordatorioJornada,
+  BotonReporteDia,
   ConfigRecordatorioJornadaModal,
   useRecordatorioJornada,
 } from '@/shared/ui/RecordatorioJornada';
@@ -537,7 +538,7 @@ export function RetencionesPage() {
           moduloLabel="Retenciones"
           rec={recJornada}
           onAbrirReporte={() => setVerReporteDia(true)}
-          onAbrirConfig={() => setVerConfigAviso(true)}
+          onAbrirConfig={isAdmin ? () => setVerConfigAviso(true) : undefined}
         />
       )}
       {/* ── Cabecera v8 ── */}
@@ -553,6 +554,11 @@ export function RetencionesPage() {
         )}
         <div className="lfv8-cabeza-acciones">
           <button className="btn btn-ghost" onClick={() => setParametros(true)}>⚙ Parámetros</button>
+          <BotonReporteDia
+            avisoActivo={recJornada.avisoActivo}
+            onClick={() => setVerReporteDia(true)}
+            onConfigClick={isAdmin ? () => setVerConfigAviso(true) : undefined}
+          />
           {buzonVisible && puedeVista('retenciones') && (
             <Link to="/app/retenciones/telefono" className="btn btn-ghost" style={{ textDecoration: 'none', position: 'relative' }} title={buzonNuevas > 0 ? `${buzonNuevas} factura(s) nueva(s) en el buzón` : 'Abrir vista móvil de facturas'} onClick={marcarBuzonVisto}>
               📱 Teléfono
@@ -625,7 +631,7 @@ export function RetencionesPage() {
           onCambiarEmpresa={setEmpresaId}
           avisoReporteActivo={recJornada.avisoActivo}
           onAbrirReporteDia={() => setVerReporteDia(true)}
-          onAbrirConfigAviso={esDestinatarioAviso ? () => setVerConfigAviso(true) : undefined}
+          onAbrirConfigAviso={isAdmin ? () => setVerConfigAviso(true) : undefined}
         />
       )}
 
@@ -760,11 +766,11 @@ export function RetencionesPage() {
       {verReporteDia && (
         <ReporteDiarioRetencionesModal
           onAccionWhatsapp={recJornada.marcarEnviado}
-          onAbrirConfig={esDestinatarioAviso ? () => setVerConfigAviso(true) : undefined}
+          onAbrirConfig={isAdmin ? () => setVerConfigAviso(true) : undefined}
           onClose={() => setVerReporteDia(false)}
         />
       )}
-      {verConfigAviso && (
+      {verConfigAviso && isAdmin && (
         <ConfigRecordatorioJornadaModal
           modulo="retenciones"
           rec={recJornada}
