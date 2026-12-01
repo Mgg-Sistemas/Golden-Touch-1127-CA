@@ -8,7 +8,7 @@
      - Saldos actuales al cierre del día (caja USD, Kg y tasa).
    ============================================================ */
 import { fechaEnCaracas, formatoFechaCorta } from '@/shared/lib/recordatorioJornada';
-import type { CajaMovimiento, RecepcionAcopio } from '@/shared/lib/types';
+import type { CajaCierre, CajaMovimiento, RecepcionAcopio } from '@/shared/lib/types';
 import { resolverActorVisible } from '@/modules/administracion/admin.repository';
 import { grupoLabel, type ResumenCajaAcopio } from './caja.repository';
 import type { MartilloMovimiento } from './martillos.repository';
@@ -32,6 +32,8 @@ export interface OpcionesReporteDiarioAcopio {
   martillos: readonly MartilloMovimiento[];
   aceite: readonly AceiteMovimiento[];
   saldosActuales: SaldosCierreAcopio;
+  /** Persona o Administrador del Sistema que realizó la última actualización de la caja. */
+  actualizadaPor?: string | null;
   resolverActor?: (raw?: string | null) => string;
 }
 
@@ -79,6 +81,45 @@ function montoPrincipalMov(m: CajaMovimiento): number {
     + numV(m.traslado)
     + numV(m.inversion)
   );
+}
+
+/**
+ * Determina quién realizó la última actualización de la caja:
+ *  - Si la caja tiene sello explícito (`actualizada_por` / `actualizada_en`, por ej.
+ *    «ADMINISTRADOR DEL SISTEMA (ANGELICA SOLIS)» tras un cuadre de Excel, o el
+ *    nombre estampado por el trigger al editar/crear/eliminar un movimiento) y es
+ *    más reciente o igual que el último movimiento, se usa ese sello.
+ *  - Si existe un movimiento posterior cargado por otra persona, sale el nombre
+ *    de esa persona.
+ */
+export function resolverActualizadoPorCaja(
+  cajaActual: Pick<CajaCierre, 'actualizada_por' | 'actualizada_en'> | null | undefined,
+  movimientosCaja: readonly CajaMovimiento[],
+  resolverActor?: (raw?: string | null) => string,
+): string | null {
+  let ultimoTs = -1;
+  let ultimoNombre: string | null = null;
+
+  for (const m of movimientosCaja) {
+    const nombre = actorVisible(m.actor_name, m.created_by, resolverActor);
+    if (!nombre || nombre.toLowerCase() === 'sistema') continue;
+    const tsRaw = m.updated_at || m.created_at;
+    const ts = tsRaw ? Date.parse(tsRaw) : Number.NaN;
+    if (Number.isFinite(ts) && ts > ultimoTs) {
+      ultimoTs = ts;
+      ultimoNombre = nombre;
+    }
+  }
+
+  const selloNombre = cajaActual?.actualizada_por?.trim() || null;
+  const selloTs = cajaActual?.actualizada_en ? Date.parse(cajaActual.actualizada_en) : Number.NaN;
+
+  if (selloNombre) {
+    if (ultimoTs < 0 || !Number.isFinite(selloTs) || selloTs >= ultimoTs) {
+      return selloNombre.toUpperCase();
+    }
+  }
+  return ultimoNombre ? ultimoNombre.toUpperCase() : null;
 }
 
 /** Genera el mensaje diario de Centro de Costo PERAMANAL para grupo de WhatsApp. */
@@ -197,6 +238,12 @@ export function armarReporteDiarioAcopio(o: OpcionesReporteDiarioAcopio): Result
   L.push(`⚖️ Saldo en Kg (casiterita): *${fmt0(o.saldosActuales.saldoKg)} Kg*`);
   L.push(`📈 Tasa actual: *${usd(o.saldosActuales.tasa)} /Kg*`);
 
+  const quienAct = o.actualizadaPor?.trim();
+  if (quienAct) {
+    L.push('');
+    L.push(`*CAJA ACTUALIZADA POR ${quienAct.toUpperCase()}*`);
+  }
+
   return {
     texto: L.join('\n'),
     movimientosHoy: movsHoy.length,
@@ -207,15 +254,20 @@ export function armarReporteDiarioAcopio(o: OpcionesReporteDiarioAcopio): Result
 }
 
 /** Versión WhatsApp ejecutiva del Resumen de Caja de Peramanal. */
-export function armarResumenCajaAcopioWhatsapp(resumen: ResumenCajaAcopio, saldos: SaldosCierreAcopio): string {
+export function armarResumenCajaAcopioWhatsapp(
+  resumen: ResumenCajaAcopio,
+  saldos: SaldosCierreAcopio,
+  actualizadaPor?: string | null,
+): string {
+  const pctTxt = (v: number) => `${(v * 100).toFixed(1)}%`;
   const L: string[] = [];
   L.push('📊 *RESUMEN DE CAJA · CENTRO DE COSTO PERAMANAL*');
   L.push(`📅 Corte: *${formatoFechaCorta(resumen.fechaActualizacion)}* (${resumen.dias} días acumulados)`);
   L.push('');
   L.push(`💵 USD entregados: *${usd(resumen.totalEntregado)}*`);
   L.push(`🧾 Facturados: *${usd(resumen.totalFacturado)}*`);
-  L.push(`💸 Gastos Caja: *${usd(resumen.totalGastos)}* (${resumen.pctGastos.toFixed(1)}%)`);
-  L.push(`👷 Nómina: *${usd(resumen.totalNominas)}* (${resumen.pctNomina.toFixed(1)}%)`);
+  L.push(`💸 Gastos Caja: *${usd(resumen.totalGastos)}* (${pctTxt(resumen.pctGastos)})`);
+  L.push(`👷 Nómina: *${usd(resumen.totalNominas)}* (${pctTxt(resumen.pctNomina)})`);
   if (resumen.totalTraslado > 0) L.push(`🚚 Traslado: *${usd(resumen.totalTraslado)}*`);
   if (resumen.totalInversion > 0) L.push(`🏗️ Inversión: *${usd(resumen.totalInversion)}*`);
 
@@ -223,7 +275,7 @@ export function armarResumenCajaAcopioWhatsapp(resumen: ResumenCajaAcopio, saldo
     L.push('');
     L.push('📂 *Top categorías de gasto*');
     for (const c of resumen.gastosPorCategoria.slice(0, 6)) {
-      L.push(`  🔹 ${c.valor}: *${usd(c.monto)}* (${c.pct.toFixed(1)}%)`);
+      L.push(`  🔹 ${c.valor}: *${usd(c.monto)}* (${pctTxt(c.pct)})`);
     }
   }
 
@@ -232,5 +284,11 @@ export function armarResumenCajaAcopioWhatsapp(resumen: ResumenCajaAcopio, saldo
   L.push(`💼 Saldo de caja: *${usd(saldos.saldoUsd)}*`);
   L.push(`⚖️ Saldo en Kg: *${fmt0(saldos.saldoKg)} Kg*`);
   L.push(`📈 Tasa actual: *${usd(saldos.tasa)} /Kg*`);
+
+  const quienAct = actualizadaPor?.trim();
+  if (quienAct) {
+    L.push('');
+    L.push(`*CAJA ACTUALIZADA POR ${quienAct.toUpperCase()}*`);
+  }
   return L.join('\n');
 }

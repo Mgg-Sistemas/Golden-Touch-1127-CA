@@ -188,18 +188,48 @@ export async function resumenCajaAcopio(
   cajaId?: string,
   rango?: { desde?: string | null; hasta?: string | null },
 ): Promise<ResumenCajaAcopio> {
-  const todos = await listCajaMovimientos(cajaId);
+  const [todosMovs, contratos, caja] = await Promise.all([
+    listCajaMovimientos(),
+    listContratosParaCierre().catch(() => [] as ContratoAcopio[]),
+    cajaId
+      ? supabase.from('acopio_cajas').select('*').eq('id', cajaId).maybeSingle().then((r) => (r.data as CajaCierre | null) ?? null)
+      : Promise.resolve(null),
+  ]);
+  const esHistorico = caja?.estado === 'cerrada';
+  const movsCaja = todosMovs.filter((m) => {
+    if (!cajaId) return true;
+    if (esHistorico) return m.caja_id === cajaId;
+    return m.caja_id === cajaId || m.caja_id == null;
+  });
   // Filtro opcional por rango de fechas (inclusive). Las fechas son 'YYYY-MM-DD',
   // así que la comparación lexicográfica equivale a la cronológica.
-  const movs = todos.filter((m) => {
+  const movs = movsCaja.filter((m) => {
     const f = m.fecha ?? '';
     if (rango?.desde && f < rango.desde) return false;
     if (rango?.hasta && f > rango.hasta) return false;
     return true;
   });
+  const ctrs = contratos.filter((c) => {
+    if (c.estado !== 'cerrado') return false;
+    const f = c.fecha ?? '';
+    if (caja?.fecha_inicio && f < caja.fecha_inicio) return false;
+    if (esHistorico && caja?.fecha_fin && f > caja.fecha_fin) return false;
+    if (rango?.desde && f < rango.desde) return false;
+    if (rango?.hasta && f > rango.hasta) return false;
+    return true;
+  });
+
   const sum = (f: (m: CajaMovimiento) => unknown) => movs.reduce((a, m) => a + num(f(m)), 0);
+  const kgContratos = ctrs.reduce((a, c) => a + num(c.kg_seco_limpio), 0);
+  const facturadoContratos = ctrs.reduce((a, c) => {
+    if ((c.tipo ?? '') !== 'minero') return a;
+    const kg = num(c.kg_seco_limpio);
+    const t = num(c.tasa);
+    return a + (t > 0 ? Math.round(kg * t * 100) / 100 : 0);
+  }, 0);
+
   const totalEntregado = sum((m) => m.usd_entregado);
-  const totalFacturado = sum((m) => m.facturados);
+  const totalFacturado = sum((m) => m.facturados) + facturadoContratos;
   const totalGastos = sum((m) => m.gastos);
   const totalNominas = sum((m) => m.nominas);
   const totalTraslado = sum((m) => m.traslado);
@@ -208,7 +238,7 @@ export async function resumenCajaAcopio(
   // Redondeo a centavos y normalización del «-0» (evita mostrar «$ -0,00»).
   const round2 = (n: number) => { const v = Math.round(n * 100) / 100; return v === 0 ? 0 : v; };
   const saldoUsd = round2(totalEntregado - totalFacturado - totalGastos - totalNominas - totalTraslado - totalInversion);
-  const kgProduccion = sum((m) => m.kg_cerrados);
+  const kgProduccion = sum((m) => m.kg_cerrados) + kgContratos;
   const kgEnviados = sum((m) => m.kg_recibidos);
 
   // Distribución por categoría. La base del % es el total de ESA tabla, así cada
@@ -226,13 +256,14 @@ export async function resumenCajaAcopio(
   };
 
   const fechas = movs.map((m) => m.fecha).filter(Boolean).sort();
-  const fechaInicio = fechas[0] ?? null;
+  const hayRango = !!(rango?.desde || rango?.hasta);
+  const fechaInicio = (!hayRango && caja?.fecha_inicio) ? caja.fecha_inicio : (fechas[0] ?? null);
   const fechaActualizacion = hoyVE();
   const dias = fechaInicio ? Math.max(0, Math.round((Date.parse(fechaActualizacion) - Date.parse(fechaInicio)) / 86400000)) : 0;
 
   return {
     centro: 'PERAMANAL GT',
-    fechaInicio, fechaActualizacion, dias, movimientos: movs.length,
+    fechaInicio, fechaActualizacion, dias, movimientos: movs.length + ctrs.length,
     totalEntregado, totalFacturado, totalGastos, totalNominas, totalTraslado, totalInversion, totalGastado, saldoUsd,
     pctGastos: totalGastado > 0 ? totalGastos / totalGastado : 0,
     pctNomina: totalGastado > 0 ? totalNominas / totalGastado : 0,

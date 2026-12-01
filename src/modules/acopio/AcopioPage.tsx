@@ -264,7 +264,7 @@ export function AcopioPage() {
 
       {categorias && <CategoriasModal canWrite={canWrite} onClose={() => setCategorias(false)} />}
 
-      {resumenCaja && <ResumenCajaModal defaultEmail={user?.email ?? ''} onClose={() => setResumenCaja(false)} />}
+      {resumenCaja && <ResumenCajaModal cajaId={cajaActual?.id} defaultEmail={user?.email ?? ''} onClose={() => setResumenCaja(false)} />}
 
       {martillos && <ConsumoMartillosModal onClose={() => setMartillos(false)} />}
       {aceite && <ConsumoAceiteModal onClose={() => setAceite(false)} />}
@@ -507,7 +507,7 @@ function AgregarMovimientoModal({ cajaActual, actor, actorName, onClose, onSaved
 
 /* ───────────── Resumen de Caja (réplica de la hoja «RESUMEN CAJA PERAMANAL GT») ───────────── */
 
-function ResumenCajaModal({ defaultEmail, onClose }: { defaultEmail: string; onClose: () => void }) {
+function ResumenCajaModal({ cajaId, defaultEmail, onClose }: { cajaId?: string; defaultEmail: string; onClose: () => void }) {
   const [r, setR] = useState<ResumenCajaAcopio | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [bajando, setBajando] = useState(false);
@@ -521,9 +521,9 @@ function ResumenCajaModal({ defaultEmail, onClose }: { defaultEmail: string; onC
 
   // Se recalcula desde los movimientos; en vivo cuando entra/cambia alguno (Realtime).
   const cargar = useCallback(() => {
-    resumenCajaAcopio(undefined, { desde: desde || null, hasta: hasta || null })
+    resumenCajaAcopio(cajaId, { desde: desde || null, hasta: hasta || null })
       .then(setR).catch((e) => setError(e instanceof Error ? e.message : 'No se pudo cargar el resumen'));
-  }, [desde, hasta]);
+  }, [cajaId, desde, hasta]);
   useEffect(() => { cargar(); }, [cargar]);
   useRealtime(['acopio_caja_movimientos', 'acopio_contratos'], cargar);
 

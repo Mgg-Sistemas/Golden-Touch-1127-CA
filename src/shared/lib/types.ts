@@ -814,6 +814,9 @@ export interface CajaCierre {
   ediciones?: EdicionCajaCerrada[] | null;
   cerrada_por?: string | null;
   cerrada_en?: string | null;
+  /** Última persona (o Administrador del Sistema) que actualizó la caja. */
+  actualizada_por?: string | null;
+  actualizada_en?: string | null;
   created_by?: string | null;
   created_at: string;
   updated_at?: string | null;

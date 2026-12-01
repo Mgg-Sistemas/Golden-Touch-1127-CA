@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { CajaMovimiento, RecepcionAcopio } from '@/shared/lib/types';
-import { armarReporteDiarioAcopio } from './reporteDiarioAcopio';
+import {
+  armarReporteDiarioAcopio,
+  armarResumenCajaAcopioWhatsapp,
+  resolverActualizadoPorCaja,
+} from './reporteDiarioAcopio';
 
 describe('reporteDiarioAcopio', () => {
   it('resume caja por categoría y usuario, recepciones, consumos y saldos actuales sin viñetas •', () => {
@@ -109,5 +113,92 @@ describe('reporteDiarioAcopio', () => {
     expect(res.hayActividadHoy).toBe(false);
     expect(res.texto).toContain('Sin cargas ni actualizaciones registradas hoy');
     expect(res.texto).toContain('Saldo de caja: *$ 100,00*');
+  });
+
+  it('incluye en negrita quién actualizó la caja (admin tras Excel o persona que editó después)', () => {
+    const movAnterior: CajaMovimiento = {
+      id: 'm-old',
+      fecha: '2026-11-21',
+      descripcion: 'Gasto',
+      usd_entregado: 0,
+      kg_cerrados: 0,
+      facturados: 0,
+      gastos: 50,
+      nominas: 0,
+      traslado: 0,
+      inversion: 0,
+      kg_recibidos: 0,
+      orden: 1,
+      actor_name: 'Hector',
+      created_at: '2026-11-21T10:00:00-04:00',
+    };
+    const quienAdmin = resolverActualizadoPorCaja(
+      {
+        actualizada_por: 'ADMINISTRADOR DEL SISTEMA (ANGELICA SOLIS)',
+        actualizada_en: '2026-12-01T09:00:00-04:00',
+      },
+      [movAnterior],
+    );
+    expect(quienAdmin).toBe('ADMINISTRADOR DEL SISTEMA (ANGELICA SOLIS)');
+
+    const diario = armarReporteDiarioAcopio({
+      fechaVe: '2026-12-01',
+      movimientosCaja: [movAnterior],
+      recepciones: [],
+      martillos: [],
+      aceite: [],
+      saldosActuales: { saldoUsd: 0, saldoKg: 2985.9, tasa: 92.62 },
+      actualizadaPor: quienAdmin,
+    });
+    expect(diario.texto).toContain('*CAJA ACTUALIZADA POR ADMINISTRADOR DEL SISTEMA (ANGELICA SOLIS)*');
+
+    const resumenWs = armarResumenCajaAcopioWhatsapp(
+      {
+        centro: 'PERAMANAL GT',
+        fechaInicio: '2026-06-27',
+        fechaActualizacion: '2026-12-01',
+        dias: 157,
+        movimientos: 593,
+        totalEntregado: 376567.68,
+        totalFacturado: 18045.7,
+        totalGastos: 171467.31,
+        totalNominas: 87054.67,
+        totalTraslado: 0,
+        totalInversion: 100000,
+        totalGastado: 258521.98,
+        saldoUsd: 0,
+        pctGastos: 0.66326,
+        pctNomina: 0.33674,
+        gastosPorCategoria: [{ valor: 'GASOIL', monto: 50000, pct: 0.1934 }],
+        nominaPorCategoria: [],
+        kgProduccion: 2985.9,
+        kgEnviados: 0,
+        diferenciaKg: -2985.9,
+        tasaMaterial: 92.62,
+      },
+      { saldoUsd: 0, saldoKg: 2985.9, tasa: 92.62 },
+      quienAdmin,
+    );
+    expect(resumenWs).toContain('(66.3%)');
+    expect(resumenWs).toContain('(33.7%)');
+    expect(resumenWs).toContain('(19.3%)');
+    expect(resumenWs).toContain('*CAJA ACTUALIZADA POR ADMINISTRADOR DEL SISTEMA (ANGELICA SOLIS)*');
+
+    // Si después actualiza otra persona, debe salir el nombre de esa persona
+    const movPosterior: CajaMovimiento = {
+      ...movAnterior,
+      id: 'm-new',
+      fecha: '2026-12-01',
+      actor_name: 'Hector',
+      created_at: '2026-12-01T14:30:00-04:00',
+    };
+    const quienOtro = resolverActualizadoPorCaja(
+      {
+        actualizada_por: 'ADMINISTRADOR DEL SISTEMA (ANGELICA SOLIS)',
+        actualizada_en: '2026-12-01T09:00:00-04:00',
+      },
+      [movAnterior, movPosterior],
+    );
+    expect(quienOtro).toBe('HECTOR');
   });
 });

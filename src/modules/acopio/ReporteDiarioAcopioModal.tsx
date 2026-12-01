@@ -14,7 +14,12 @@ import { listRecepciones } from './acopio.repository';
 import { listCajaMovimientos, resumenCajaAcopio, type ResumenCajaAcopio } from './caja.repository';
 import { listMovimientosMartillos, type MartilloMovimiento } from './martillos.repository';
 import { listMovimientosAceite, type AceiteMovimiento } from './aceite.repository';
-import { armarReporteDiarioAcopio, armarResumenCajaAcopioWhatsapp, type SaldosCierreAcopio } from './reporteDiarioAcopio';
+import {
+  armarReporteDiarioAcopio,
+  armarResumenCajaAcopioWhatsapp,
+  resolverActualizadoPorCaja,
+  type SaldosCierreAcopio,
+} from './reporteDiarioAcopio';
 
 const OPCIONES_ACOPIO: OpcionReporteWhatsapp[] = [
   { id: 'diario', label: '📲 Reporte del día', title: 'Cargas de caja, recepciones y consumos de hoy más saldos' },
@@ -71,6 +76,11 @@ export function ReporteDiarioAcopioModal({
     void cargar();
   }, [cargar]);
 
+  const actualizadaPor = useMemo(
+    () => resolverActualizadoPorCaja(cajaActual, movsCaja, quien),
+    [cajaActual, movsCaja, quien],
+  );
+
   const resultadoDiario = useMemo(
     () => armarReporteDiarioAcopio({
       fechaVe,
@@ -79,17 +89,18 @@ export function ReporteDiarioAcopioModal({
       martillos,
       aceite,
       saldosActuales,
+      actualizadaPor,
       resolverActor: quien,
     }),
-    [fechaVe, movsCaja, recepciones, martillos, aceite, saldosActuales, quien],
+    [fechaVe, movsCaja, recepciones, martillos, aceite, saldosActuales, actualizadaPor, quien],
   );
 
   const textoFinal = useMemo(() => {
     if (vista === 'resumen_caja' && resumenCaja) {
-      return armarResumenCajaAcopioWhatsapp(resumenCaja, saldosActuales);
+      return armarResumenCajaAcopioWhatsapp(resumenCaja, saldosActuales, actualizadaPor);
     }
     return resultadoDiario.texto;
-  }, [vista, resumenCaja, saldosActuales, resultadoDiario.texto]);
+  }, [vista, resumenCaja, saldosActuales, actualizadaPor, resultadoDiario.texto]);
 
   const controles = vista === 'diario' ? (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap' }}>
