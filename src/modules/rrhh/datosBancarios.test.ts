@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { cuentaValida, direccionTronValida, errorCuenta, leerCuentas, telefonoValido, textoCuenta } from './datosBancarios';
+import {
+  cuentaValida,
+  datosDeCuenta,
+  direccionTronValida,
+  errorCuenta,
+  extraerDatosBinance,
+  leerCuentas,
+  leerDatosBinanceCuenta,
+  telefonoValido,
+  textoCuenta,
+  tieneDatosBinance,
+} from './datosBancarios';
 
 describe('datos bancarios del trabajador', () => {
   it('teléfono de pago móvil 04xx', () => {
@@ -39,5 +50,42 @@ describe('datos bancarios del trabajador', () => {
     expect(t).toContain('Pago móvil (Bs)');
     expect(t).toContain('Banco: 0134 · Banesco');
     expect(t).toContain('Teléfono: 0414-1234567');
+  });
+
+  it('soporta los 5 campos estructurados de Binance y mantiene compatibilidad con usuario legado', () => {
+    const binanceFull = {
+      id: 'b1',
+      tipo: 'binance' as const,
+      binance_nombre: 'Juan Pérez',
+      binance_correo: 'juan@gmail.com',
+      binance_alias: 'juanp',
+      binance_id: '1246752119',
+      trc20: 'TJYeasTPa6gpEEfYqNnAXTqKMJdkzYvZPh',
+    };
+    expect(errorCuenta(binanceFull)).toBeNull();
+    expect(errorCuenta({ ...binanceFull, trc20: 'invalida' })).toMatch(/TRC20/);
+    expect(datosDeCuenta(binanceFull)).toEqual([
+      { etiqueta: 'Nombre', valor: 'Juan Pérez' },
+      { etiqueta: 'Correo', valor: 'juan@gmail.com' },
+      { etiqueta: 'Alias', valor: 'juanp' },
+      { etiqueta: 'ID', valor: '1246752119' },
+      { etiqueta: 'TRC20', valor: 'TJYeasTPa6gpEEfYqNnAXTqKMJdkzYvZPh' },
+    ]);
+
+    // Compatibilidad con registros anteriores que solo tenían `usuario` y/o cuenta TRC20 aparte
+    expect(leerDatosBinanceCuenta({ id: 'l1', tipo: 'binance', usuario: 'ana@gmail.com' }).correo).toBe('ana@gmail.com');
+    expect(leerDatosBinanceCuenta({ id: 'l2', tipo: 'binance', usuario: '1246752119' }).id).toBe('1246752119');
+    expect(leerDatosBinanceCuenta({ id: 'l3', tipo: 'binance', usuario: 'mi_alias' }).alias).toBe('mi_alias');
+
+    const consolidado = extraerDatosBinance({
+      cuentas: [
+        { id: 'c1', tipo: 'binance', usuario: 'ana@gmail.com' },
+        { id: 'c2', tipo: 'trc20', direccion: 'TJYeasTPa6gpEEfYqNnAXTqKMJdkzYvZPh' },
+      ],
+    });
+    expect(consolidado.correo).toBe('ana@gmail.com');
+    expect(consolidado.trc20).toBe('TJYeasTPa6gpEEfYqNnAXTqKMJdkzYvZPh');
+    expect(tieneDatosBinance({ cuentas: [{ id: 'c1', tipo: 'pago_movil', banco: '0134' }] })).toBe(false);
+    expect(tieneDatosBinance({ cuentas: [{ id: 'c1', tipo: 'binance', binance_id: '998877' }] })).toBe(true);
   });
 });

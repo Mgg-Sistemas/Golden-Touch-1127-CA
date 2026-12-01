@@ -13,6 +13,7 @@ import { previewExcelArchivo, previewPdf } from '@/shared/lib/reportePreview';
 import { pdfSafe } from '@/shared/lib/pdfSafe';
 import { labelEmpresa, ESTADOS_CIVILES, GENEROS, PARENTESCOS, edad } from './fichaPersonal';
 import { GRADOS } from './instruccionYTrabajo';
+import { extraerDatosBinance } from './datosBancarios';
 
 export interface CampoPersonal {
   clave: string;
@@ -58,6 +59,11 @@ export const CAMPOS_PERSONAL: CampoPersonal[] = [
   { clave: 'parentesco_emergencia', etiqueta: 'Parentesco', ancho: 10, valor: (p) => de(PARENTESCOS, p.contacto_emergencia_parentesco) },
   { clave: 'telefono_emergencia', etiqueta: 'Teléfono de emergencia', ancho: 14, valor: (p) => txt(p.telefono_emergencia) },
   { clave: 'sueldo_base', etiqueta: 'Sueldo base (USD)', ancho: 12, valor: (p) => Number(p.sueldo_base) || 0 },
+  { clave: 'binance_nombre', etiqueta: 'Nombre (Binance)', ancho: 22, valor: (p) => extraerDatosBinance(p.datos_pago).nombre },
+  { clave: 'binance_correo', etiqueta: 'Correo (Binance)', ancho: 26, valor: (p) => extraerDatosBinance(p.datos_pago).correo },
+  { clave: 'binance_alias', etiqueta: 'Alias (Binance)', ancho: 18, valor: (p) => extraerDatosBinance(p.datos_pago).alias },
+  { clave: 'binance_id', etiqueta: 'ID (Binance)', ancho: 16, valor: (p) => extraerDatosBinance(p.datos_pago).id },
+  { clave: 'binance_trc20', etiqueta: 'TRC20', ancho: 36, valor: (p) => extraerDatosBinance(p.datos_pago).trc20 },
 ];
 
 /** Lo que viene marcado al abrir: lo del ejemplo del pedido. */

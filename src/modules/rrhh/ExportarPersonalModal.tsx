@@ -26,6 +26,8 @@ import { listTodosCambiosSueldo } from './sueldos.repository';
 import { listTodosCambiosCargo } from './cargos.repository';
 import { getTasaHoy } from '@/modules/tesoreria/tasas.repository';
 import {
+  CAMPOS_BINANCE_PERSONAL,
+  CAMPOS_DISPONIBLES_BINANCE,
   CAMPOS_POR_DEFECTO_POR_MODO,
   CAMPOS_POR_DEFECTO_POR_AMBITO,
   CAMPOS_PRINCIPALES_PERSONAL,
@@ -113,10 +115,12 @@ export function ExportarPersonalModal({
 }: Props) {
   const catalogoEmpresas = useEmpresasRrhh();
 
-  // Ámbito del reporte (Directorio, históricos operativos o Carga Masiva - Nómina)
+  // Ámbito del reporte (Directorio, Datos Binance, históricos operativos o Carga Masiva - Nómina)
   const [ambito, setAmbito] = useState<AmbitoReportePersonal>('directorio');
   const [pestanaActiva, setPestanaActiva] = useState<PestanaReporteRrhh>('directorio');
   const esCargaMasiva = pestanaActiva === 'carga_masiva_nomina';
+  const esDatosBinance = pestanaActiva === 'datos_binance';
+  const [soloConBinance, setSoloConBinance] = useState<boolean>(true);
 
   // Estado de datos base
   const [personalCompleto, setPersonalCompleto] = useState<Personal[]>(personasIniciales);
@@ -335,7 +339,9 @@ export function ExportarPersonalModal({
       if (!cambiosCargo) return [];
       base = normalizarHistoricoCargos(cambiosCargo, personasMap, familiaresMap);
     } else {
-      base = personalCompleto.map((p) => normalizarPersonal(p, familiaresMap, 'directorio'));
+      base = personalCompleto.map((p) =>
+        normalizarPersonal(p, familiaresMap, ambito === 'datos_binance' ? 'datos_binance' : 'directorio'),
+      );
     }
 
     return base.map((f) => {
@@ -360,8 +366,9 @@ export function ExportarPersonalModal({
       estadosSel,
       generosSel,
       hijosFiltro,
+      soloConBinance: esDatosBinance ? soloConBinance : false,
     });
-  }, [filasNormalizadas, empresasSel, departamentosSel, cargosSel, estadosSel, generosSel, hijosFiltro]);
+  }, [filasNormalizadas, empresasSel, departamentosSel, cargosSel, estadosSel, generosSel, hijosFiltro, esDatosBinance, soloConBinance]);
 
   // Procesamiento y KPIs
   const resultado = useMemo(() => {
@@ -455,7 +462,12 @@ export function ExportarPersonalModal({
         f.ficha_nro.toLowerCase().includes(q) ||
         f.correo.toLowerCase().includes(q) ||
         f.cargo.toLowerCase().includes(q) ||
-        f.departamento.toLowerCase().includes(q),
+        f.departamento.toLowerCase().includes(q) ||
+        f.binance_nombre.toLowerCase().includes(q) ||
+        f.binance_correo.toLowerCase().includes(q) ||
+        f.binance_alias.toLowerCase().includes(q) ||
+        f.binance_id.toLowerCase().includes(q) ||
+        f.binance_trc20.toLowerCase().includes(q),
     );
   }, [resultado.filasPlanasyOrdenadas, busquedaPrevia]);
 
@@ -479,6 +491,14 @@ export function ExportarPersonalModal({
   const cambiarAmbito = (nuevoAmbito: AmbitoReportePersonal) => {
     setPestanaActiva(nuevoAmbito);
     setAmbito(nuevoAmbito);
+    if (nuevoAmbito === 'datos_binance') {
+      setAgrupacion('detallado');
+      setFormatoPresentacion('tabla');
+      setSoloConBinance(true);
+      setMarcados([...CAMPOS_BINANCE_PERSONAL]);
+      if (orden === 'sueldo_desc' || orden === 'sueldo_asc') setOrden('alfabetico');
+      return;
+    }
     const sugeridas = CAMPOS_POR_DEFECTO_POR_AMBITO[nuevoAmbito];
     if (sugeridas && sugeridas.length > 0) {
       setMarcados(sugeridas);
@@ -610,12 +630,12 @@ export function ExportarPersonalModal({
 
       const meta: MetadatosExportacionPersonal = {
         ambito,
-        agrupacion,
-        formatoPresentacion,
+        agrupacion: esDatosBinance ? 'detallado' : agrupacion,
+        formatoPresentacion: esDatosBinance ? 'tabla' : formatoPresentacion,
         orientacion,
         empresaPrincipal: empresaUnica,
         subtituloFiltros: partesSubtitulo.join(' · ') || undefined,
-        incluirResumen,
+        incluirResumen: esDatosBinance ? false : incluirResumen,
       };
 
       const filasExportar = filasParaPreview;
@@ -701,9 +721,13 @@ export function ExportarPersonalModal({
         ) : (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: '.6rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontSize: '.84rem', color: 'var(--text-muted, #94a3b8)' }}>
-              <span>Registros: <strong>{filasFiltradas.length}</strong> de {personalCompleto.length}</span>
-              <span>·</span>
-              <span>Masa salarial: <strong style={{ color: '#22c55e' }}>${resultado.resumen.masaSalarialTotalUsd.toLocaleString('es-VE')}</strong></span>
+              <span>{esDatosBinance ? 'Registros Binance:' : 'Registros:'} <strong>{filasFiltradas.length}</strong> de {personalCompleto.length}</span>
+              {!esDatosBinance && (
+                <>
+                  <span>·</span>
+                  <span>Masa salarial: <strong style={{ color: '#22c55e' }}>${resultado.resumen.masaSalarialTotalUsd.toLocaleString('es-VE')}</strong></span>
+                </>
+              )}
             </div>
             <div style={{ display: 'flex', gap: '.45rem', flexWrap: 'wrap' }}>
               <button type="button" className="btn btn-ghost" onClick={onClose} disabled={!!ocupado}>
@@ -761,6 +785,14 @@ export function ExportarPersonalModal({
             </button>
             <button
               type="button"
+              className={`btn btn-xs ${esDatosBinance ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => cambiarAmbito('datos_binance')}
+              title="Imprime únicamente Datos Binance (Nombre, Correo, Alias, ID, TRC20) seleccionando con check cada campo"
+            >
+              🟡 Datos Binance
+            </button>
+            <button
+              type="button"
               className={`btn btn-xs ${pestanaActiva === 'historico_salarial' ? 'btn-primary' : 'btn-ghost'}`}
               onClick={() => cambiarAmbito('historico_salarial')}
               title="Histórico de aumentos, variaciones salariales y motivos"
@@ -792,14 +824,16 @@ export function ExportarPersonalModal({
           <span className="muted" style={{ fontSize: '.76rem' }}>
             {esCargaMasiva
               ? `${datosCargaMasiva.filasSeleccionadas.length} en lote bancario`
-              : pestanaActiva === 'directorio'
-                ? `${total} personas en catálogo`
-                : `${filasFiltradas.length} registros en historial`}
+              : esDatosBinance
+                ? `${filasFiltradas.length} persona(s) con datos Binance`
+                : pestanaActiva === 'directorio'
+                  ? `${total} personas en catálogo`
+                  : `${filasFiltradas.length} registros en historial`}
           </span>
         </div>
 
         {/* 2. SECCIÓN: Dimensión Principal (Agrupar por) */}
-        {!esCargaMasiva && (
+        {!esCargaMasiva && !esDatosBinance && (
         <div style={{ background: 'var(--surface-2, #182230)', border: '1px solid var(--border)', borderRadius: '8px', padding: '.65rem .8rem' }}>
           <div style={{ fontSize: '.84rem', fontWeight: 600, marginBottom: '.4rem', color: 'var(--text, #f1f5f9)' }}>
             🎯 Dimensión Principal (Agrupar por)
@@ -1152,23 +1186,50 @@ export function ExportarPersonalModal({
         <div style={{ background: 'var(--surface-2, #182230)', border: '1px solid var(--border)', borderRadius: '8px', padding: '.65rem .8rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '.4rem', marginBottom: '.4rem' }}>
             <span style={{ fontSize: '.84rem', fontWeight: 600, color: 'var(--text, #f1f5f9)' }}>
-              ☑️ Columnas y Datos a Mostrar ({marcados.length} seleccionadas)
+              {esDatosBinance
+                ? `🟡 Datos Binance a Imprimir (${marcados.length} seleccionados)`
+                : `☑️ Columnas y Datos a Mostrar (${marcados.length} seleccionadas)`}
             </span>
-            <div style={{ display: 'flex', gap: '.3rem' }}>
-              <button type="button" className="btn btn-ghost btn-xs" onClick={seleccionarPrincipalesColumnas}>Principales</button>
-              <button type="button" className="btn btn-ghost btn-xs" onClick={seleccionarTodasColumnas}>Todas</button>
-              <button type="button" className="btn btn-ghost btn-xs" onClick={limpiarColumnas}>Ninguna</button>
+            <div style={{ display: 'flex', gap: '.3rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              {esDatosBinance ? (
+                <>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '.35rem', fontSize: '.78rem', cursor: 'pointer', marginRight: '.4rem' }}>
+                    <input
+                      type="checkbox"
+                      checked={soloConBinance}
+                      onChange={(e) => setSoloConBinance(e.target.checked)}
+                    />
+                    <span>Solo personal con datos Binance</span>
+                  </label>
+                  <button type="button" className="btn btn-ghost btn-xs" onClick={() => setMarcados([...CAMPOS_BINANCE_PERSONAL])}>Solo Binance (5)</button>
+                  <button type="button" className="btn btn-ghost btn-xs" onClick={() => setMarcados(['nombre_completo', 'cedula', ...CAMPOS_BINANCE_PERSONAL])}>+ Nombre y Cédula</button>
+                  <button type="button" className="btn btn-ghost btn-xs" onClick={limpiarColumnas}>Ninguna</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="btn btn-ghost btn-xs" onClick={seleccionarPrincipalesColumnas}>Principales</button>
+                  <button type="button" className="btn btn-ghost btn-xs" onClick={seleccionarTodasColumnas}>Todas</button>
+                  <button type="button" className="btn btn-ghost btn-xs" onClick={limpiarColumnas}>Ninguna</button>
+                </>
+              )}
             </div>
           </div>
 
-          <div style={{ fontSize: '.72rem', color: 'var(--text-muted, #94a3b8)', marginBottom: '.4rem' }}>
-            {tasaBs && tasaBs > 0
-              ? `Sueldos en Bs a la tasa BCV del día${tasaBsFecha ? ` (${tasaBsFecha})` : ''}: ${formatearBs(tasaBs)} por USD.`
-              : 'Tasa BCV del día no disponible: los sueldos en Bs se mostrarán en 0 hasta que cargue.'}
-          </div>
+          {!esDatosBinance && (
+            <div style={{ fontSize: '.72rem', color: 'var(--text-muted, #94a3b8)', marginBottom: '.4rem' }}>
+              {tasaBs && tasaBs > 0
+                ? `Sueldos en Bs a la tasa BCV del día${tasaBsFecha ? ` (${tasaBsFecha})` : ''}: ${formatearBs(tasaBs)} por USD.`
+                : 'Tasa BCV del día no disponible: los sueldos en Bs se mostrarán en 0 hasta que cargue.'}
+            </div>
+          )}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '.3rem .6rem', maxHeight: '140px', overflowY: 'auto' }}>
-            {CAMPOS_REPORTE_PERSONAL.map((col) => {
+            {(esDatosBinance
+              ? CAMPOS_DISPONIBLES_BINANCE
+                  .map((k) => CAMPOS_REPORTE_PERSONAL.find((c) => c.clave === k))
+                  .filter((c): c is NonNullable<typeof c> => !!c)
+              : CAMPOS_REPORTE_PERSONAL
+            ).map((col) => {
               const estaMarcado = marcados.includes(col.clave);
               return (
                 <label
@@ -1196,6 +1257,7 @@ export function ExportarPersonalModal({
 
         {/* 5. SECCIÓN: Opciones de Formato, Presentación y Orientación */}
         <div style={{ background: 'var(--surface-2, #182230)', border: '1px solid var(--border)', borderRadius: '8px', padding: '.65rem .8rem', display: 'flex', flexDirection: 'column', gap: '.5rem' }}>
+          {!esDatosBinance && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '.6rem', borderBottom: '1px solid var(--border)', paddingBottom: '.5rem' }}>
 
             {/* Formato: Fichas vs Tabla */}
@@ -1240,6 +1302,7 @@ export function ExportarPersonalModal({
               </select>
             </div>
           </div>
+          )}
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '.6rem' }}>
             {/* Orientación */}
@@ -1262,19 +1325,21 @@ export function ExportarPersonalModal({
             </div>
 
             {/* Incluir resumen */}
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '.35rem', cursor: 'pointer', fontSize: '.78rem' }}>
-              <input
-                type="checkbox"
-                checked={incluirResumen}
-                onChange={(e) => setIncluirResumen(e.target.checked)}
-              />
-              <span>Incluir resumen en tarjetas (KPIs) en cabecera</span>
-            </label>
+            {!esDatosBinance && (
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '.35rem', cursor: 'pointer', fontSize: '.78rem' }}>
+                <input
+                  type="checkbox"
+                  checked={incluirResumen}
+                  onChange={(e) => setIncluirResumen(e.target.checked)}
+                />
+                <span>Incluir resumen en tarjetas (KPIs) en cabecera</span>
+              </label>
+            )}
           </div>
         </div>
 
         {/* 6. SECCIÓN: Banner de KPIs en Vivo (100% dinámico según checks) */}
-        {incluirResumen && (() => {
+        {incluirResumen && !esDatosBinance && (() => {
           const kpisDinamicos = calcularKpisCabeceraDinamicos(filasFiltradas, resultado.resumen, marcados, ambito);
           return (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '.6rem' }}>

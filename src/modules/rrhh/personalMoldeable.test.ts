@@ -393,3 +393,50 @@ describe('sueldos en Bs a la tasa del día', () => {
     expect(CAMPOS_REPORTE_PERSONAL.find((c) => c.clave === 'sueldo_bs_100')?.formato).toBe('moneda_bs');
   });
 });
+
+describe('datos_binance en reporte moldeable', () => {
+  it('extrae los 5 campos Binance, filtra soloConBinance y arma preset solo Binance', () => {
+    expect(CAMPOS_POR_DEFECTO_POR_AMBITO.datos_binance).toEqual([
+      'binance_nombre',
+      'binance_correo',
+      'binance_alias',
+      'binance_id',
+      'binance_trc20',
+    ]);
+
+    const conBinance: Personal = {
+      ...mockPersonal1,
+      datos_pago: {
+        cuentas: [
+          {
+            id: 'b1',
+            tipo: 'binance',
+            binance_nombre: 'Carlos Garcia',
+            binance_correo: 'carlos@gmail.com',
+            binance_alias: 'carlosg',
+            binance_id: '1246752119',
+            trc20: 'TJYeasTPa6gpEEfYqNnAXTqKMJdkzYvZPh',
+            principal: true,
+          },
+        ],
+      },
+    };
+    const sinBinance: Personal = { ...mockPersonal2, datos_pago: {} };
+
+    const filas = [
+      normalizarPersonal(conBinance, mockFamiliaresMap, 'datos_binance'),
+      normalizarPersonal(sinBinance, mockFamiliaresMap, 'datos_binance'),
+    ];
+    expect(filas[0].tiene_binance).toBe(true);
+    expect(filas[0].binance_nombre).toBe('Carlos Garcia');
+    expect(filas[0].binance_correo).toBe('carlos@gmail.com');
+    expect(filas[0].binance_alias).toBe('carlosg');
+    expect(filas[0].binance_id).toBe('1246752119');
+    expect(filas[0].binance_trc20).toBe('TJYeasTPa6gpEEfYqNnAXTqKMJdkzYvZPh');
+    expect(filas[1].tiene_binance).toBe(false);
+
+    const soloB = filtrarFilasPersonal(filas, { soloConBinance: true });
+    expect(soloB).toHaveLength(1);
+    expect(soloB[0].id).toBe('p1');
+  });
+});

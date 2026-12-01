@@ -27,15 +27,16 @@ import {
   labelGenero,
   labelParentesco,
 } from './fichaPersonal';
-import { datosDeCuenta, infoTipo, leerCuentas } from './datosBancarios';
+import { datosDeCuenta, extraerDatosBinance, infoTipo, leerCuentas, tieneDatosBinance } from './datosBancarios';
 import { GRADOS, normalizarTrabajo, resumenTrabajo } from './instruccionYTrabajo';
 import { textoCondicion } from './saludPersonal';
 
 /* ───────────── Tipos de configuración ───────────── */
 
-/** Ámbitos del reporte de personal (Directorio actual o históricos operativos). */
+/** Ámbitos del reporte de personal (Directorio actual, Datos Binance o históricos operativos). */
 export type AmbitoReportePersonal =
   | 'directorio'
+  | 'datos_binance'
   | 'historico_salarial'
   | 'historico_cargos';
 
@@ -83,6 +84,7 @@ export interface OpcionesReportePersonal {
   estadosSel?: string[]; // 'activos' | 'inactivos'
   generosSel?: string[];
   hijosFiltro?: FiltroTriestado;
+  soloConBinance?: boolean;
   incluirResumen: boolean;
 }
 
@@ -128,6 +130,14 @@ export interface FilaReportePersonal {
   tasa_bs?: number | null;
   tasa_bs_fecha?: string | null;
   datos_pago: string;
+
+  // Datos Binance estructurados
+  binance_nombre: string;
+  binance_correo: string;
+  binance_alias: string;
+  binance_id: string;
+  binance_trc20: string;
+  tiene_binance: boolean;
 
   // Carga familiar e hijos
   tiene_hijos: boolean;
@@ -280,6 +290,11 @@ export const CAMPOS_REPORTE_PERSONAL: CampoColumnaPersonal[] = [
   { clave: 'sueldo_bs_80', etiqueta: 'Sueldo 80% (Bs · tasa día)', categoria: 'remuneracion', anchoPdf: 26, anchoExcel: 17, alineacion: 'right', formato: 'moneda_bs', descripcion: '80 % del sueldo mensual convertido a Bs con la tasa BCV del día.' },
   { clave: 'sueldo_bs_100', etiqueta: 'Sueldo 100% (Bs · tasa día)', categoria: 'remuneracion', anchoPdf: 26, anchoExcel: 17, alineacion: 'right', formato: 'moneda_bs', descripcion: 'Sueldo mensual completo convertido a Bs con la tasa BCV del día.' },
   { clave: 'datos_pago', etiqueta: 'Método / Datos de Pago', categoria: 'remuneracion', anchoPdf: 44, anchoExcel: 32, alineacion: 'left', formato: 'texto' },
+  { clave: 'binance_nombre', etiqueta: 'Nombre (Binance)', categoria: 'remuneracion', anchoPdf: 34, anchoExcel: 24, alineacion: 'left', formato: 'texto' },
+  { clave: 'binance_correo', etiqueta: 'Correo (Binance)', categoria: 'remuneracion', anchoPdf: 40, anchoExcel: 28, alineacion: 'left', formato: 'texto' },
+  { clave: 'binance_alias', etiqueta: 'Alias (Binance)', categoria: 'remuneracion', anchoPdf: 26, anchoExcel: 18, alineacion: 'left', formato: 'texto' },
+  { clave: 'binance_id', etiqueta: 'ID (Binance)', categoria: 'remuneracion', anchoPdf: 24, anchoExcel: 16, alineacion: 'center', formato: 'texto' },
+  { clave: 'binance_trc20', etiqueta: 'TRC20', categoria: 'remuneracion', anchoPdf: 48, anchoExcel: 38, alineacion: 'left', formato: 'texto' },
 
   // Carga familiar e hijos
   { clave: 'hijos_texto', etiqueta: 'Hijos / Carga', categoria: 'familia', anchoPdf: 24, anchoExcel: 15, alineacion: 'center', formato: 'texto' },
@@ -335,9 +350,25 @@ export const CAMPOS_POR_DEFECTO_POR_MODO: Record<ModoAgrupacionPersonal, string[
   detallado: ['ficha_nro', 'nombre_completo', 'cedula', 'rif', 'departamento', 'cargo', 'empresa', 'sueldo_base', 'antiguedad_texto', 'hijos_texto', 'telefono', 'estado_texto'],
 };
 
+export const CAMPOS_BINANCE_PERSONAL: string[] = [
+  'binance_nombre',
+  'binance_correo',
+  'binance_alias',
+  'binance_id',
+  'binance_trc20',
+];
+
+export const CAMPOS_DISPONIBLES_BINANCE: string[] = [
+  ...CAMPOS_BINANCE_PERSONAL,
+  'nombre_completo',
+  'cedula',
+  'empresa',
+];
+
 /** Presets de columnas por defecto según el ámbito. */
 export const CAMPOS_POR_DEFECTO_POR_AMBITO: Record<AmbitoReportePersonal, string[]> = {
   directorio: ['nombre_completo', 'cedula', 'rif', 'cargo', 'departamento', 'empresa', 'sueldo_base', 'antiguedad_texto', 'hijos_texto', 'estado_texto'],
+  datos_binance: [...CAMPOS_BINANCE_PERSONAL],
   historico_salarial: ['nombre_completo', 'cargo', 'departamento', 'sueldo_anterior', 'sueldo_base', 'variacion_sueldo_usd', 'variacion_sueldo_pct', 'fecha_ultimo_aumento', 'motivo_ultimo_aumento', 'empresa'],
   historico_cargos: ['nombre_completo', 'cargo_anterior', 'cargo', 'departamento', 'fecha_cambio_cargo', 'motivo_cambio_cargo', 'actor_name', 'empresa'],
 };
@@ -495,6 +526,7 @@ export function normalizarPersonal(
   const parentescoEmergencia = parentescoRaw
     ? (PARENTESCOS.find((x) => x.valor === parentescoRaw)?.label ?? parentescoRaw)
     : '';
+  const binance = extraerDatosBinance(p.datos_pago);
 
   return {
     id: p.id,
@@ -527,6 +559,14 @@ export function normalizarPersonal(
     sueldo_base: sueldo,
     sueldo_base_formato: formatearUsd(sueldo),
     datos_pago: formatearDatosPagoPersonal(p.datos_pago),
+
+    // Datos Binance
+    binance_nombre: binance.nombre,
+    binance_correo: binance.correo,
+    binance_alias: binance.alias,
+    binance_id: binance.id,
+    binance_trc20: binance.trc20,
+    tiene_binance: tieneDatosBinance(p.datos_pago),
 
     // Carga familiar e hijos
     tiene_hijos: tieneHijos,
@@ -656,7 +696,7 @@ export function filtrarFilasPersonal(
   filas: FilaReportePersonal[],
   opciones: Pick<
     OpcionesReportePersonal,
-    'empresasSel' | 'departamentosSel' | 'cargosSel' | 'estadosSel' | 'generosSel' | 'hijosFiltro'
+    'empresasSel' | 'departamentosSel' | 'cargosSel' | 'estadosSel' | 'generosSel' | 'hijosFiltro' | 'soloConBinance'
   >,
 ): FilaReportePersonal[] {
   const empSet = opciones.empresasSel && opciones.empresasSel.length > 0 ? new Set(opciones.empresasSel) : null;
@@ -683,6 +723,7 @@ export function filtrarFilasPersonal(
 
     if (hijosFiltro === 'si' && !f.tiene_hijos) return false;
     if (hijosFiltro === 'no' && f.tiene_hijos) return false;
+    if (opciones.soloConBinance && !f.tiene_binance) return false;
 
     return true;
   });
@@ -1102,6 +1143,16 @@ export function obtenerMetricasFichaPersonal(
       colorRgb: f.datos_pago ? [16, 185, 129] : [148, 163, 184],
     });
   }
+  if (cols.has('binance_nombre') || cols.has('binance_correo') || cols.has('binance_alias') || cols.has('binance_id') || cols.has('binance_trc20')) {
+    metricas.push({
+      clave: 'binance',
+      etiqueta: 'DATOS BINANCE',
+      valor: f.binance_correo || f.binance_id || f.binance_alias || f.binance_nombre || 'Sin registro',
+      sub: f.binance_trc20 ? `TRC20: ${f.binance_trc20}` : (f.binance_id ? `ID: ${f.binance_id}` : 'Cuenta USDT'),
+      colorHex: f.tiene_binance ? '#eab308' : '#94a3b8',
+      colorRgb: f.tiene_binance ? [234, 179, 8] : [148, 163, 184],
+    });
+  }
   if (cols.has('trabajo_anterior')) {
     metricas.push({
       clave: 'trabajo_anterior',
@@ -1142,6 +1193,47 @@ export function calcularKpisCabeceraDinamicos(
 ): TarjetaKpiDinamica[] {
   const cols = new Set(columnasMarcadas);
   const tarjetas: TarjetaKpiDinamica[] = [];
+
+  // 0. Modo exclusivo Datos Binance: KPIs limpios sin sueldos
+  if (ambito === 'datos_binance') {
+    const conTrc = filas.filter((f) => !!f.binance_trc20).length;
+    const conId = filas.filter((f) => !!f.binance_id).length;
+    const conCorreo = filas.filter((f) => !!f.binance_correo).length;
+    return [
+      {
+        id: 'total_binance',
+        titulo: 'REGISTROS BINANCE',
+        valor: `${filas.length} pers.`,
+        sub: `${filas.filter((f) => f.tiene_binance).length} con datos cargados`,
+        colorHex: '#eab308',
+        colorRgb: [234, 179, 8],
+      },
+      {
+        id: 'con_correo',
+        titulo: 'CON CORREO',
+        valor: `${conCorreo}`,
+        sub: 'Correos Binance',
+        colorHex: '#0ea5e9',
+        colorRgb: [14, 165, 233],
+      },
+      {
+        id: 'con_id',
+        titulo: 'CON ID BINANCE',
+        valor: `${conId}`,
+        sub: 'IDs registrados',
+        colorHex: '#22c55e',
+        colorRgb: [34, 197, 94],
+      },
+      {
+        id: 'con_trc20',
+        titulo: 'CON TRC20',
+        valor: `${conTrc}`,
+        sub: 'Billeteras TRON',
+        colorHex: '#a855f7',
+        colorRgb: [168, 85, 247],
+      },
+    ];
+  }
 
   // 1. Conteo de filas (Siempre presente)
   if (ambito === 'historico_cargos') {

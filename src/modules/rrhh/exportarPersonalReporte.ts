@@ -92,12 +92,14 @@ export async function descargarPersonalExcel(
 
   const emp = identidadEmpresa(meta.empresaPrincipal || 'GT');
   const esMultiEmpresa = !meta.empresaPrincipal || meta.empresaPrincipal === 'TODAS';
+  const esBinance = meta.ambito === 'datos_binance';
 
   const columnas = columnasClaves
     .map((c) => CAMPOS_REPORTE_PERSONAL.find((col) => col.clave === c))
     .filter(Boolean) as CampoColumnaPersonal[];
 
-  /* ───── Hoja 1: Resumen Ejecutivo de RRHH ───── */
+  /* ───── Hoja 1: Resumen Ejecutivo de RRHH (omitida en Datos Binance) ───── */
+  if (!esBinance) {
   const wsRes = wb.addWorksheet('Resumen Ejecutivo', {
     views: [{ showGridLines: true }],
   });
@@ -171,22 +173,27 @@ export async function descargarPersonalExcel(
       c.border = { bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } } };
     });
   });
+  }
 
-  /* ───── Hoja 2: Listado Detallado de Personal ───── */
-  const wsDet = wb.addWorksheet('Directorio Personal', {
+  /* ───── Hoja 2: Listado Detallado de Personal (o Datos Binance) ───── */
+  const wsDet = wb.addWorksheet(esBinance ? 'Datos Binance' : 'Directorio Personal', {
     views: [{ showGridLines: true, state: 'frozen', ySplit: 5 }],
   });
 
   wsDet.mergeCells('B2:H2');
   const rTit = wsDet.getCell('B2');
-  rTit.value = esMultiEmpresa
-    ? 'DIRECTORIO DE PERSONAL · GRUPO GOLDEN TOUCH'
-    : `DIRECTORIO DE PERSONAL · ${emp.nombre}`;
+  rTit.value = esBinance
+    ? (esMultiEmpresa ? 'DATOS BINANCE · GRUPO GOLDEN TOUCH' : `DATOS BINANCE · ${emp.nombre}`)
+    : (esMultiEmpresa
+      ? 'DIRECTORIO DE PERSONAL · GRUPO GOLDEN TOUCH'
+      : `DIRECTORIO DE PERSONAL · ${emp.nombre}`);
   rTit.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFF8A00' } };
 
   wsDet.mergeCells('B3:H3');
   const rSub = wsDet.getCell('B3');
-  rSub.value = meta.subtituloFiltros || `Agrupado por: ${meta.agrupacion.toUpperCase()} · Registros: ${filas.length}`;
+  rSub.value = esBinance
+    ? (meta.subtituloFiltros ? `${meta.subtituloFiltros} · Registros: ${filas.length}` : `Registros: ${filas.length} · ${hoyStr()}`)
+    : (meta.subtituloFiltros || `Agrupado por: ${meta.agrupacion.toUpperCase()} · Registros: ${filas.length}`);
   rSub.font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF64748B' } };
 
   // Encabezados
@@ -247,7 +254,8 @@ export async function descargarPersonalExcel(
     });
   });
 
-  // Totales al pie
+  // Totales al pie (omitido en Datos Binance)
+  if (!esBinance) {
   const totRow = wsDet.getRow(6 + filas.length);
   totRow.height = 22;
   columnas.forEach((col, cIdx) => {
@@ -275,10 +283,12 @@ export async function descargarPersonalExcel(
       c.numFmt = '#,##0';
     }
   });
+  }
 
   const bytes = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
   const nombreSufijo = meta.empresaPrincipal ? `${meta.empresaPrincipal.toLowerCase()}-` : '';
-  await previewExcelArchivo(bytes, `rrhh-${nombreSufijo}${meta.agrupacion}-${hoyStr()}.xlsx`);
+  const nombreSegmento = esBinance ? 'datos-binance' : meta.agrupacion;
+  await previewExcelArchivo(bytes, `rrhh-${nombreSufijo}${nombreSegmento}-${hoyStr()}.xlsx`);
 }
 
 /* ============================================================
@@ -304,7 +314,8 @@ export async function descargarPersonalPdf(
   if (!columnas.length) throw new Error('Selecciona al menos una columna para exportar.');
   if (!filas.length) throw new Error('No hay personas para exportar con los filtros seleccionados.');
 
-  const esFichas = meta.formatoPresentacion === 'fichas';
+  const esBinance = meta.ambito === 'datos_binance';
+  const esFichas = !esBinance && meta.formatoPresentacion === 'fichas';
   const orient =
     meta.orientacion === 'horizontal' ||
     (esFichas && columnas.length > 5) ||
@@ -335,17 +346,23 @@ export async function descargarPersonalPdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
   doc.setTextColor(...NARANJA);
-  const tituloPdf = esMultiEmpresa
-    ? 'Reporte Consolidado de Personal'
-    : `Reporte de Personal · ${emp.nombre}`;
+  const tituloPdf = esBinance
+    ? 'Datos Binance'
+    : (esMultiEmpresa
+      ? 'Reporte Consolidado de Personal'
+      : `Reporte de Personal · ${emp.nombre}`);
   doc.text(pdfSafe(tituloPdf), tx, y + 14);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
-  const subtitulo = esMultiEmpresa
-    ? `GRUPO GOLDEN TOUCH · Generado el ${hoyStr()} · Agrupado por: ${meta.agrupacion.toUpperCase()} · ${filas.length} registros`
-    : `${emp.nombre} · RIF ${emp.rif} · Generado: ${hoyStr()} · Agrupado por: ${meta.agrupacion.toUpperCase()} · ${filas.length} registros`;
+  const subtitulo = esBinance
+    ? (esMultiEmpresa
+      ? `GRUPO GOLDEN TOUCH · Generado el ${hoyStr()} · ${filas.length} registros`
+      : `${emp.nombre} · RIF ${emp.rif} · Generado: ${hoyStr()} · ${filas.length} registros`)
+    : (esMultiEmpresa
+      ? `GRUPO GOLDEN TOUCH · Generado el ${hoyStr()} · Agrupado por: ${meta.agrupacion.toUpperCase()} · ${filas.length} registros`
+      : `${emp.nombre} · RIF ${emp.rif} · Generado: ${hoyStr()} · Agrupado por: ${meta.agrupacion.toUpperCase()} · ${filas.length} registros`);
   doc.text(pdfSafe(subtitulo), tx, y + 26);
 
   if (meta.subtituloFiltros) {
@@ -362,8 +379,8 @@ export async function descargarPersonalPdf(
   doc.line(M, y, W - M, y);
   y += 10;
 
-  // 2. Banner de KPIs (si está activado)
-  if (meta.incluirResumen) {
+  // 2. Banner de KPIs (si está activado y no es Datos Binance)
+  if (meta.incluirResumen && !esBinance) {
     const kpis = calcularKpisCabeceraDinamicos(filas, resumen, columnasClaves, meta.ambito);
     const cardGap = 8;
     const cardW = (UW - cardGap * (kpis.length - 1)) / Math.max(1, kpis.length);
@@ -632,7 +649,8 @@ export async function descargarPersonalPdf(
   }
 
   const nombreSufijo = meta.empresaPrincipal ? `${meta.empresaPrincipal.toLowerCase()}-` : '';
-  await previewPdf(doc, `rrhh-${nombreSufijo}${meta.agrupacion}-${hoyStr()}.pdf`);
+  const nombreSegmento = esBinance ? 'datos-binance' : meta.agrupacion;
+  await previewPdf(doc, `rrhh-${nombreSufijo}${nombreSegmento}-${hoyStr()}.pdf`);
 }
 
 /* ============================================================
@@ -676,7 +694,8 @@ export function descargarPersonalCsv(
   const a = document.createElement('a');
   a.href = url;
   const nombreSufijo = meta.empresaPrincipal ? `${meta.empresaPrincipal.toLowerCase()}-` : '';
-  a.download = `rrhh-${nombreSufijo}${meta.agrupacion}-${hoyStr()}.csv`;
+  const nombreSegmento = meta.ambito === 'datos_binance' ? 'datos-binance' : meta.agrupacion;
+  a.download = `rrhh-${nombreSufijo}${nombreSegmento}-${hoyStr()}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -718,7 +737,8 @@ export function descargarPersonalTxt(
   const a = document.createElement('a');
   a.href = url;
   const nombreSufijo = meta.empresaPrincipal ? `${meta.empresaPrincipal.toLowerCase()}-` : '';
-  a.download = `rrhh-${nombreSufijo}${meta.agrupacion}-${hoyStr()}.txt`;
+  const nombreSegmento = meta.ambito === 'datos_binance' ? 'datos-binance' : meta.agrupacion;
+  a.download = `rrhh-${nombreSufijo}${nombreSegmento}-${hoyStr()}.txt`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
