@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { avisoFueraDelCiclo, fueraDelCiclo, type VentanaMercado } from './fechaComida';
+import {
+  avisoFueraDelCiclo, fechaComidaEnCiclo, fueraDelCiclo, notaConFechaOriginal, type VentanaMercado,
+} from './fechaComida';
 
 const mercado: VentanaMercado = { numero: 'MK-2026-0002', inicio_at: '2026-09-15T12:47:21Z' };
 
@@ -42,5 +44,29 @@ describe('el aviso', () => {
   it('sin caso no hay texto', () => {
     expect(avisoFueraDelCiclo(null, mercado)).toBe('');
     expect(avisoFueraDelCiclo('antes', null)).toBe('');
+  });
+});
+
+describe('fechaComidaEnCiclo y notaConFechaOriginal', () => {
+  it('con forzarEnCiclo, una comida de día anterior al mercado abierto se ubica en inicio_at + 1s', () => {
+    expect(fechaComidaEnCiclo('2026-11-25T16:00:00.000Z', '2026-11-26T16:19:04.914Z', { forzarEnCiclo: true }))
+      .toBe('2026-11-26T16:19:05.914Z');
+    expect(fechaComidaEnCiclo('2026-11-27T16:00:00.000Z', '2026-11-26T16:19:04.914Z', { forzarEnCiclo: true }))
+      .toBe('2026-11-27T16:00:00.000Z');
+  });
+
+  it('sin forzarEnCiclo, respeta día anterior pero ajusta el mismo día antes de la apertura', () => {
+    expect(fechaComidaEnCiclo('2026-09-29T16:00:00.000Z', '2026-09-29T16:08:17.517Z'))
+      .toBe('2026-09-29T16:08:18.517Z');
+    expect(fechaComidaEnCiclo('2026-09-27T16:00:00.000Z', '2026-09-29T16:08:17.517Z'))
+      .toBe('2026-09-27T16:00:00.000Z');
+  });
+
+  it('anota la fecha original en la nota sin duplicarla', () => {
+    expect(notaConFechaOriginal(null, '2026-11-25T16:00:00.000Z', 'MK-2026-0007'))
+      .toBe('Fecha original 25/11/2026 · ubicada en el mercado MK-2026-0007');
+    const conTexto = notaConFechaOriginal('ENVIADO', '2026-11-24T16:00:00.000Z', 'MK-2026-0007');
+    expect(conTexto).toBe('ENVIADO (fecha original 24/11/2026 · ubicada en el mercado MK-2026-0007)');
+    expect(notaConFechaOriginal(conTexto, '2026-11-24T16:00:00.000Z', 'MK-2026-0007')).toBe(conTexto);
   });
 });

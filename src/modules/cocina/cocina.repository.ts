@@ -13,6 +13,7 @@ import { push } from '@/modules/notificaciones/notif.repository';
 import { adjuntosCocina, MODULO_ADJUNTO_COCINA } from './adjuntosCocina.repository';
 import { consumenDeMas, mensajeViveresInactivos } from './viveresActivos';
 import { disponibleParaConsumo, mensajeExcedeStock, primerExcesoDeStock, superaStock } from './consumoStock';
+import { fechaComidaEnCiclo, notaConFechaOriginal } from './fechaComida';
 
 const TABLE = 'cocina_movimientos';
 const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
@@ -322,15 +323,35 @@ export async function crearMovimientoCocina(input: CrearMovimientoCocinaInput): 
   // su `refId`/`refCodigo`, igual que ya hacía la edición.
   const valorTotal = round2(items.reduce((a, i) => a + Number(i.cantidad) * Number(i.precio), 0));
   const codigo = await nextCodigoCocina();
+  let atFinal = input.at ?? null;
+  let notaFinal = input.nota?.trim() || null;
+  if (atFinal) {
+    const { data: abierto } = await supabase.from('cocina_mercados')
+      .select('numero, inicio_at').eq('estado', 'abierto')
+      .order('inicio_at', { ascending: false }).limit(1).maybeSingle();
+    const mk = abierto as { numero?: string | null; inicio_at?: string | null } | null;
+    if (mk?.inicio_at) {
+      const ajustado = fechaComidaEnCiclo(atFinal, mk.inicio_at, { forzarEnCiclo: true });
+      if (ajustado !== atFinal) {
+        const aDia = new Date(atFinal);
+        const iDia = new Date(mk.inicio_at);
+        const mismoDia = aDia.getFullYear() === iDia.getFullYear()
+          && aDia.getMonth() === iDia.getMonth()
+          && aDia.getDate() === iDia.getDate();
+        if (!mismoDia) notaFinal = notaConFechaOriginal(notaFinal, atFinal, mk.numero ?? null);
+        atFinal = ajustado;
+      }
+    }
+  }
   const { data, error } = await supabase.from(TABLE).insert({
     codigo,
     tipo_comida: input.tipoComida,
     platos: Math.trunc(input.platos),
     items,
     valor_total: valorTotal,
-    nota: input.nota?.trim() || null,
-    // Fecha del servicio: si viene una fecha desfasada se guarda esa; si no, el default (now()).
-    ...(input.at ? { at: input.at } : {}),
+    nota: notaFinal,
+    // Fecha del servicio: si viene una fecha desfasada se guarda esa (dentro del ciclo abierto); si no, now().
+    ...(atFinal ? { at: atFinal } : {}),
     actor: input.actor,
     actor_name: input.actorName ?? null,
     origen: input.origen ?? 'pc',
@@ -475,7 +496,28 @@ export async function actualizarMovimientoCocina(id: string, input: ActualizarMo
     valor_total: valorTotal,
     nota: input.nota?.trim() || null,
   };
-  if (input.at) patch.at = input.at;
+  if (input.at) {
+    let atFinal = input.at;
+    const { data: abierto } = await supabase.from('cocina_mercados')
+      .select('numero, inicio_at').eq('estado', 'abierto')
+      .order('inicio_at', { ascending: false }).limit(1).maybeSingle();
+    const mk = abierto as { numero?: string | null; inicio_at?: string | null } | null;
+    if (mk?.inicio_at) {
+      // Solo forzamos dentro del ciclo abierto si el registro previo YA pertenecía al ciclo abierto.
+      const prevEnCiclo = !prev.at || Date.parse(prev.at) >= Date.parse(mk.inicio_at);
+      const ajustado = fechaComidaEnCiclo(atFinal, mk.inicio_at, { forzarEnCiclo: prevEnCiclo });
+      if (ajustado !== atFinal && prevEnCiclo) {
+        const aDia = new Date(atFinal);
+        const iDia = new Date(mk.inicio_at);
+        const mismoDia = aDia.getFullYear() === iDia.getFullYear()
+          && aDia.getMonth() === iDia.getMonth()
+          && aDia.getDate() === iDia.getDate();
+        if (!mismoDia) patch.nota = notaConFechaOriginal(patch.nota as string | null, atFinal, mk.numero ?? null);
+        atFinal = ajustado;
+      }
+    }
+    patch.at = atFinal;
+  }
   if (input.quitarVerificacion) { patch.verificado_at = null; patch.verificado_por = null; }
   const { data, error } = await supabase.from(TABLE).update(patch).eq('id', id).select('*').single();
   if (error) throw error;

@@ -68,3 +68,41 @@ export function avisoFueraDelCiclo(caso: FueraDelCiclo, mercado: VentanaMercado 
     + 'La comida va a descontar el inventario HOY. Si esos víveres ya se contaron en un '
     + 'CONTEO REAL, van a salir dos veces del inventario: revisa el stock después de guardar.';
 }
+
+/**
+ * Ubica una comida con fecha anterior a la apertura del mercado abierto dentro
+ * del ciclo (`inicio_at + 1s`), para que la fecha del registro de cocina coincida
+ * con el ciclo en el que cae su descuento de inventario.
+ */
+export function fechaComidaEnCiclo(
+  atIso: string,
+  inicioIso: string | null | undefined,
+  opciones?: { forzarEnCiclo?: boolean },
+): string {
+  if (!inicioIso) return atIso;
+  const a = new Date(atIso);
+  const i = new Date(inicioIso);
+  if (!Number.isFinite(a.getTime()) || !Number.isFinite(i.getTime()) || a.getTime() >= i.getTime()) return atIso;
+  if (opciones?.forzarEnCiclo) return new Date(i.getTime() + 1000).toISOString();
+  const mismoDia = a.getFullYear() === i.getFullYear() && a.getMonth() === i.getMonth() && a.getDate() === i.getDate();
+  return mismoDia ? new Date(i.getTime() + 1000).toISOString() : atIso;
+}
+
+/**
+ * Anota en `nota` la fecha original de una comida cargada con fecha anterior al
+ * inicio del mercado abierto, preservando trazabilidad sin duplicar si ya existe.
+ */
+export function notaConFechaOriginal(
+  nota: string | null | undefined,
+  fechaOriginalIso: string,
+  mercadoNumero?: string | null,
+): string {
+  const base = (nota ?? '').trim();
+  const fechaFmt = dia(fechaOriginalIso);
+  if (base.toLowerCase().includes(`fecha original ${fechaFmt.toLowerCase()}`)) return base;
+  const motivo = mercadoNumero
+    ? `fecha original ${fechaFmt} · ubicada en el mercado ${mercadoNumero}`
+    : `fecha original ${fechaFmt} · ubicada en el ciclo abierto`;
+  if (!base) return motivo.charAt(0).toUpperCase() + motivo.slice(1);
+  return `${base} (${motivo})`;
+}
