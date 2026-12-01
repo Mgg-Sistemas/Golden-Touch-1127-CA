@@ -4,7 +4,8 @@ import { date, money, num } from '@/shared/lib/format';
 import { toast } from '@/shared/ui/Toast';
 import { quienSync } from '@/shared/lib/directorioUsuarios';
 import {
-  listCajas, listCajaMovimientos, listClasificaciones, listCostoClases, recalcularCajaCerrada, MOTIVO_EDICION_MIN,
+  listCajas, listCajaMovimientos, listClasificaciones, listCostoClases,
+  recalcularCajaCerrada, agregarMovimientoCajaCerrada, resumirCaja, MOTIVO_EDICION_MIN,
 } from './caja.repository';
 import { MovimientoCajaModal } from './MovimientoCajaModal';
 import type { CajaCierre, CajaMovimiento, ClasificacionAcopio, CostoClase } from '@/shared/lib/types';
@@ -33,7 +34,9 @@ export function HistoricoCajasModal({ onClose, canWrite = false, actor = 'sistem
   const [clasif, setClasif] = useState<ClasificacionAcopio[]>([]);
   const [costos, setCostos] = useState<CostoClase[]>([]);
   const [editMov, setEditMov] = useState<CajaMovimiento | null>(null);
+  const [agregandoMov, setAgregandoMov] = useState(false);
   const [recalculando, setRecalculando] = useState(false);
+  const [cargandoMovs, setCargandoMovs] = useState(false);
 
   const cargarCajas = useCallback(async (mantenerId?: string) => {
     const cs = (await listCajas()).filter((c) => c.estado === 'cerrada');
@@ -44,8 +47,18 @@ export function HistoricoCajasModal({ onClose, canWrite = false, actor = 'sistem
     cargarCajas().catch((e) => setError(e instanceof Error ? e.message : 'No se pudo cargar el histórico'));
   }, [cargarCajas]);
 
-  // Al salir de una caja se termina la edición.
-  useEffect(() => { setMotivo(null); setPideMotivo(false); setMotivoStr(''); setMovs([]); }, [sel?.id]);
+  // Al cambiar de caja cerrada, terminamos edición previa y cargamos sus movimientos (para tarjetas/fallback).
+  useEffect(() => {
+    setMotivo(null); setPideMotivo(false); setMotivoStr(''); setEditMov(null); setAgregandoMov(false);
+    if (!sel?.id) { setMovs([]); return; }
+    let vivo = true;
+    setCargandoMovs(true);
+    listCajaMovimientos(sel.id)
+      .then((ms) => { if (vivo) setMovs(ms); })
+      .catch(() => { if (vivo) setMovs([]); })
+      .finally(() => { if (vivo) setCargandoMovs(false); });
+    return () => { vivo = false; };
+  }, [sel?.id]);
 
   async function empezarEdicion() {
     const m = motivoStr.trim();
@@ -76,8 +89,52 @@ export function HistoricoCajasModal({ onClose, canWrite = false, actor = 'sistem
     finally { setRecalculando(false); }
   }
 
+  async function trasAgregar(creado?: CajaMovimiento) {
+    if (!sel || !motivo) return;
+    setAgregandoMov(false);
+    setRecalculando(true);
+    try {
+      const desc = creado?.descripcion ? `«${creado.descripcion}»` : 'nuevo movimiento';
+      const fTxt = creado?.fecha ? ` del ${date(creado.fecha)}` : '';
+      const r = await recalcularCajaCerrada({
+        cajaId: sel.id, motivo, actor, actorName,
+        cambio: `Agregó ${desc}${fTxt}`,
+      });
+      toast(`${sel.numero} actualizada · saldo ${money(r.saldoAntes ?? 0)} → ${money(r.saldoDespues)}${r.arrastradas.length ? ` · también se corrigió ${r.arrastradas.join(', ')}` : ''}`, 'success');
+      setMovs(await listCajaMovimientos(sel.id));
+      await cargarCajas(sel.id);
+      onEditada?.();
+    } catch (e) { toast(e instanceof Error ? e.message : 'No se pudo rehacer el cierre', 'error'); }
+    finally { setRecalculando(false); }
+  }
+
   const snap = sel?.resumen_json ?? null;
   const filas = useMemo(() => snap?.filas ?? [], [snap]);
+  const resMovs = useMemo(() => resumirCaja(movs), [movs]);
+  const resumenTarjetas = useMemo(() => {
+    if (snap?.resumen) {
+      return {
+        tasa: snap.resumen.tasa,
+        usdEntregado: snap.resumen.usdEntregado,
+        facturado: snap.resumen.facturado ?? 0,
+        saldoUsd: snap.resumen.saldoUsd,
+        saldoKg: snap.resumen.saldoKg,
+        gastosTotal: (Number(snap.resumen.gastos) || 0) + (Number(snap.resumen.nominas) || 0),
+        traslado: Number(snap.resumen.traslado) || 0,
+        inversion: Number(snap.resumen.inversion) || 0,
+      };
+    }
+    return {
+      tasa: resMovs.tasa,
+      usdEntregado: resMovs.usdEntregado,
+      facturado: resMovs.facturados,
+      saldoUsd: movs.length ? resMovs.saldoUsd : Number(sel?.saldo_final ?? 0),
+      saldoKg: resMovs.saldoKg,
+      gastosTotal: (Number(resMovs.gastos) || 0) + (Number(resMovs.nominas) || 0),
+      traslado: Number(resMovs.traslado) || 0,
+      inversion: Number(resMovs.inversion) || 0,
+    };
+  }, [snap, resMovs, movs.length, sel?.saldo_final]);
 
   return (
     <Modal title="🗂 Histórico de cierres de caja · PERAMANAL GT" size="xl" onClose={onClose} footer={
@@ -144,10 +201,13 @@ export function HistoricoCajasModal({ onClose, canWrite = false, actor = 'sistem
             <div className="card" style={{ marginBottom: '.8rem', borderLeft: '3px solid var(--warning, #f59e0b)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
                 <div className="card-title" style={{ margin: 0 }}>✏️ Editando {sel.numero} · motivo: <span style={{ fontWeight: 400 }}>{motivo}</span></div>
-                <button className="btn btn-sm btn-ghost" onClick={() => setMotivo(null)} disabled={recalculando}>Terminar edición</button>
+                <div style={{ display: 'flex', gap: '.4rem', flexWrap: 'wrap' }}>
+                  <button className="btn btn-sm btn-primary" onClick={() => setAgregandoMov(true)} disabled={recalculando}>＋ Agregar movimiento</button>
+                  <button className="btn btn-sm btn-ghost" onClick={() => { setMotivo(null); setAgregandoMov(false); }} disabled={recalculando}>Terminar edición</button>
+                </div>
               </div>
               {recalculando && <p className="muted" style={{ fontSize: '.8rem' }}>Rehaciendo el cierre…</p>}
-              {!movs.length ? <p className="muted" style={{ fontSize: '.82rem' }}>Esta caja no tiene movimientos propios para editar (los contratos se corrigen en Contratos).</p> : (
+              {!movs.length ? <p className="muted" style={{ fontSize: '.82rem' }}>Esta caja no tiene movimientos propios todavía. Puedes añadir uno con «＋ Agregar movimiento» (los contratos se corrigen en Contratos).</p> : (
                 <div className="table-wrap" style={{ marginTop: '.4rem' }}>
                   <table className="table" style={{ fontSize: '.8rem' }}>
                     <thead><tr><th>Fecha</th><th>Descripción</th><th>$ entregado</th><th>Kg</th><th>Gastos</th><th>Facturados</th><th></th></tr></thead>
@@ -194,28 +254,103 @@ export function HistoricoCajasModal({ onClose, canWrite = false, actor = 'sistem
               costoClases={costos}
               actor={actor}
               actorName={actorName}
+              aviso={motivo ? <div className="card" style={{ marginBottom: '.65rem', borderLeft: '3px solid var(--warning, #f59e0b)', padding: '.45rem .65rem', fontSize: '.82rem' }}>🔒 Caja cerrada <strong>{sel.numero}</strong> · Motivo: {motivo}</div> : undefined}
               onClose={() => setEditMov(null)}
               onSaved={() => { void trasGuardar(editMov); }}
             />
           )}
 
+          {agregandoMov && motivo && (
+            <MovimientoCajaModal
+              mov={null}
+              cajaId={sel.id}
+              fechaDefault={(sel.fecha_fin || sel.fecha_inicio || undefined)?.slice(0, 10)}
+              clasificaciones={clasif}
+              costoClases={costos}
+              actor={actor}
+              actorName={actorName}
+              aviso={<div className="card" style={{ marginBottom: '.65rem', borderLeft: '3px solid var(--warning, #f59e0b)', padding: '.45rem .65rem', fontSize: '.82rem' }}>🔒 Agregando movimiento a caja cerrada <strong>{sel.numero}</strong> · Motivo: {motivo}</div>}
+              guardarNuevo={(input) => agregarMovimientoCajaCerrada(sel.id, input, motivo, actor, actorName)}
+              onClose={() => setAgregandoMov(false)}
+              onSaved={(creado) => { void trasAgregar(creado); }}
+            />
+          )}
+
+          {/* Tarjetas con las que cerró la caja (de la foto del cierre o calculadas de sus movimientos) */}
+          {!cargandoMovs && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))', gap: '.65rem', marginBottom: '1rem' }}>
+              <div className="card" style={{ margin: 0, padding: '.6rem .75rem', borderColor: 'var(--primary)', background: 'linear-gradient(135deg, var(--surface-2), var(--surface))' }}>
+                <div className="card-title" style={{ fontSize: '.74rem' }}><span>💲 Tasa del material</span></div>
+                <div className="mono" style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--primary-3)' }}>{money(resumenTarjetas.tasa)} <span style={{ fontSize: '.78rem', fontWeight: 500 }}>/Kg</span></div>
+              </div>
+              <div className="card" style={{ margin: 0, padding: '.6rem .75rem', borderColor: 'var(--success)' }}>
+                <div className="card-title" style={{ fontSize: '.74rem' }}><span>💵 USD entregados</span></div>
+                <div className="mono" style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--success)' }}>{money(resumenTarjetas.usdEntregado)}</div>
+              </div>
+              <div className="card" style={{ margin: 0, padding: '.6rem .75rem' }}>
+                <div className="card-title" style={{ fontSize: '.74rem' }}><span>$USD facturados</span></div>
+                <div className="mono" style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--primary-3)' }}>{money(resumenTarjetas.facturado)}</div>
+              </div>
+              <div className="card" style={{ margin: 0, padding: '.6rem .75rem', borderColor: resumenTarjetas.saldoUsd < 0 ? 'var(--danger)' : undefined }}>
+                <div className="card-title" style={{ fontSize: '.74rem' }}><span>Saldo de caja</span></div>
+                <div className="mono" style={{ fontSize: '1.2rem', fontWeight: 700, color: resumenTarjetas.saldoUsd < 0 ? 'var(--danger)' : undefined }}>{money(resumenTarjetas.saldoUsd)}</div>
+              </div>
+              <div className="card" style={{ margin: 0, padding: '.6rem .75rem' }}>
+                <div className="card-title" style={{ fontSize: '.74rem' }}><span>Saldo en Kg</span></div>
+                <div className="mono" style={{ fontSize: '1.2rem', fontWeight: 700, color: resumenTarjetas.saldoKg < 0 ? 'var(--danger)' : undefined }}>{num(resumenTarjetas.saldoKg)} Kg</div>
+              </div>
+              <div className="card" style={{ margin: 0, padding: '.6rem .75rem' }}>
+                <div className="card-title" style={{ fontSize: '.74rem' }}><span>Gastos</span></div>
+                <div className="mono" style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--danger)' }}>{money(resumenTarjetas.gastosTotal)}</div>
+                <div className="muted" style={{ fontSize: '.68rem' }}>incluye la nómina</div>
+              </div>
+              <div className="card" style={{ margin: 0, padding: '.6rem .75rem' }}>
+                <div className="card-title" style={{ fontSize: '.74rem' }}><span>Traspaso de caja</span></div>
+                <div className="mono" style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--primary-3)' }}>{money(resumenTarjetas.traslado)}</div>
+              </div>
+              {!!resumenTarjetas.inversion && (
+                <div className="card" style={{ margin: 0, padding: '.6rem .75rem' }}>
+                  <div className="card-title" style={{ fontSize: '.74rem' }}><span>Inversión</span></div>
+                  <div className="mono" style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--warning, #f59e0b)' }}>{money(resumenTarjetas.inversion)}</div>
+                </div>
+              )}
+            </div>
+          )}
+
           {!snap ? (
-            <p className="muted" style={{ margin: 0 }}>Este cierre no guardó foto de resumen (cierre anterior a esta función).</p>
+            movs.length > 0 ? (
+              <>
+                <div className="card-title" style={{ marginTop: '.4rem' }}><span>📋 Movimientos del período ({movs.length})</span></div>
+                <div className="table-wrap">
+                  <table className="table" style={{ fontSize: '.8rem' }}>
+                    <thead><tr>
+                      <th>Fecha</th><th>Descripción</th><th>$Usd entregado</th><th>Kg Cerrados</th>
+                      <th>Gastos</th><th>Saldo $ Usd</th><th>Saldo Kg</th>
+                    </tr></thead>
+                    <tbody>
+                      {movs.map((m) => (
+                        <tr key={m.id}>
+                          <td className="mono" style={{ whiteSpace: 'nowrap' }}>{date(m.fecha)}</td>
+                          <td style={{ fontWeight: 600 }}>{m.descripcion || '—'}</td>
+                          <td className="mono">{m.usd_entregado ? money(m.usd_entregado) : '—'}</td>
+                          <td className="mono" style={{ fontWeight: 700, color: 'var(--primary-3)' }}>{num(m.kg_cerrados || 0)}</td>
+                          <td className="mono">{((Number(m.gastos) || 0) + (Number(m.nominas) || 0)) ? money((Number(m.gastos) || 0) + (Number(m.nominas) || 0)) : '—'}</td>
+                          <td className="mono"><strong>{money(m.saldo_usd ?? 0)}</strong></td>
+                          <td className="mono" style={{ fontWeight: 700, color: (m.saldo_kg ?? 0) < 0 ? 'var(--danger)' : 'var(--success, #45c08a)' }}>{num(m.saldo_kg ?? 0)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            ) : (
+              <p className="muted" style={{ margin: 0 }}>Este cierre no guardó foto de resumen ni movimientos registrados.</p>
+            )
           ) : (
             <>
               <p className="muted" style={{ marginTop: 0, fontSize: '.82rem' }}>
                 Período <strong>{snap.fechaInicio ? date(snap.fechaInicio) : '—'}</strong> → <strong>{date(snap.fechaCierre)}</strong> · {snap.filas.length} movimiento(s).
               </p>
-
-              {/* Tarjetas congeladas del cierre */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '.75rem', marginBottom: '1rem' }}>
-                <div className="card"><div className="card-title"><span>💲 Tasa</span></div><div className="mono" style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--primary-3)' }}>{money(snap.resumen.tasa)} /Kg</div></div>
-                <div className="card"><div className="card-title"><span>💵 USD entregados</span></div><div className="mono" style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--success)' }}>{money(snap.resumen.usdEntregado)}</div></div>
-                <div className="card"><div className="card-title"><span>Saldo de caja</span></div><div className="mono" style={{ fontSize: '1.3rem', fontWeight: 700, color: snap.resumen.saldoUsd < 0 ? 'var(--danger)' : undefined }}>{money(snap.resumen.saldoUsd)}</div></div>
-                <div className="card"><div className="card-title"><span>Saldo en Kg</span></div><div className="mono" style={{ fontSize: '1.3rem', fontWeight: 700, color: snap.resumen.saldoKg < 0 ? 'var(--danger)' : undefined }}>{num(snap.resumen.saldoKg)} Kg</div></div>
-                <div className="card"><div className="card-title"><span>Gastos GT</span></div><div className="mono" style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--danger)' }}>{money(snap.resumen.gastos + snap.resumen.nominas)}</div></div>
-                {!!snap.resumen.inversion && <div className="card"><div className="card-title"><span>Inversión</span></div><div className="mono" style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--warning, #f59e0b)' }}>{money(snap.resumen.inversion)}</div></div>}
-              </div>
 
               {/* Tabla de movimientos congelada: todos los del período */}
               <div className="card-title" style={{ marginTop: '.4rem' }}><span>📋 Movimientos del período ({filas.length})</span></div>

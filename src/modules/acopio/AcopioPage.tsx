@@ -292,7 +292,7 @@ export function AcopioPage() {
       {confirmarCierre && (
         <Modal
           title="🔒 Cerrar caja"
-          compact
+          size="lg"
           onClose={() => { if (!cerrando) setConfirmarCierre(false); }}
           footer={
             <>
@@ -305,6 +305,36 @@ export function AcopioPage() {
             Se cerrará la caja actual (<strong>{cajaActual?.numero ?? '—'}</strong>) y se guardará en el histórico con sus movimientos y saldos. Se abrirá una caja nueva: el saldo <strong>{money(resumen.saldoUsd)}</strong> entra como «USD entregados». El Saldo en Kg (<strong>{num(resumen.saldoKg)} Kg</strong>) se REINICIA en 0 — todo el acumulado de casiterita se despacha a Recepción. La tasa y los gastos también se reinician.
             {contratosActivos.length ? ` Se incluirá${contratosActivos.length > 1 ? 'n' : ''} ${contratosActivos.length} contrato(s) activo(s) como referencia en la foto del cierre (no se cierran).` : ''}
           </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '.55rem', marginBottom: '.85rem' }}>
+            <div className="card" style={{ margin: 0, padding: '.55rem .7rem', borderColor: 'var(--primary)' }}>
+              <div className="card-title" style={{ fontSize: '.72rem' }}><span>💲 Tasa del material</span></div>
+              <div className="mono" style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary-3)' }}>{money(resumen.tasa)} <span style={{ fontSize: '.74rem', fontWeight: 500 }}>/Kg</span></div>
+            </div>
+            <div className="card" style={{ margin: 0, padding: '.55rem .7rem', borderColor: 'var(--success)' }}>
+              <div className="card-title" style={{ fontSize: '.72rem' }}><span>💵 USD entregados</span></div>
+              <div className="mono" style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--success)' }}>{money(resumen.usdEntregado)}</div>
+            </div>
+            <div className="card" style={{ margin: 0, padding: '.55rem .7rem' }}>
+              <div className="card-title" style={{ fontSize: '.72rem' }}><span>$USD facturados</span></div>
+              <div className="mono" style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--primary-3)' }}>{money(resumen.facturado)}</div>
+            </div>
+            <div className="card" style={{ margin: 0, padding: '.55rem .7rem', borderColor: resumen.saldoUsd < 0 ? 'var(--danger)' : undefined }}>
+              <div className="card-title" style={{ fontSize: '.72rem' }}><span>Saldo de caja</span></div>
+              <div className="mono" style={{ fontSize: '1.1rem', fontWeight: 700, color: resumen.saldoUsd < 0 ? 'var(--danger)' : undefined }}>{money(resumen.saldoUsd)}</div>
+            </div>
+            <div className="card" style={{ margin: 0, padding: '.55rem .7rem' }}>
+              <div className="card-title" style={{ fontSize: '.72rem' }}><span>Saldo en Kg</span></div>
+              <div className="mono" style={{ fontSize: '1.1rem', fontWeight: 700, color: resumen.saldoKg < 0 ? 'var(--danger)' : undefined }}>{num(resumen.saldoKg)} Kg</div>
+            </div>
+            <div className="card" style={{ margin: 0, padding: '.55rem .7rem' }}>
+              <div className="card-title" style={{ fontSize: '.72rem' }}><span>Gastos</span></div>
+              <div className="mono" style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--danger)' }}>{money((Number(resumen.gastos) || 0) + (Number(resumen.nominas) || 0))}</div>
+            </div>
+            <div className="card" style={{ margin: 0, padding: '.55rem .7rem' }}>
+              <div className="card-title" style={{ fontSize: '.72rem' }}><span>Traspaso de caja</span></div>
+              <div className="mono" style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--primary-3)' }}>{money(Number(resumen.traslado) || 0)}</div>
+            </div>
+          </div>
           <div className="form-row" style={{ marginBottom: 0 }}>
             <label>N° de la caja nueva</label>
             <input className="input" value={numeroCierre} onChange={(e) => setNumeroCierre(e.target.value)} placeholder="Ej. Caja 5" autoFocus />

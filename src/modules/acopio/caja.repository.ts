@@ -847,6 +847,50 @@ export async function cerrarYAbrirCaja(input: {
 export const MOTIVO_EDICION_MIN = 8;
 
 /**
+ * 01/12/2026 · Agrega un movimiento nuevo dentro de una caja YA CERRADA, con motivo.
+ * Pasa por la RPC `acopio_caja_cerrada_agregar` (habilita `gt.caja_cerrada_ok` dentro
+ * de la transacción, respetando RLS). Luego la app invoca `recalcularCajaCerrada`.
+ */
+export async function agregarMovimientoCajaCerrada(
+  cajaId: string,
+  input: CajaMovimientoInput,
+  motivo: string,
+  actor: string,
+  actorName?: string | null,
+): Promise<CajaMovimiento> {
+  const m = motivo.trim();
+  if (m.length < MOTIVO_EDICION_MIN) {
+    throw new Error('Escribe el motivo de la edición (al menos ' + MOTIVO_EDICION_MIN + ' letras).');
+  }
+  if (!input.fecha) throw new Error('Indica la fecha del movimiento.');
+  const { data, error } = await supabase.rpc('acopio_caja_cerrada_agregar', {
+    p_caja_id: cajaId,
+    p_mov: {
+      fecha: input.fecha,
+      descripcion: input.descripcion?.trim() || null,
+      usd_entregado: num(input.usd_entregado),
+      kg_cerrados: num(input.kg_cerrados),
+      facturados: num(input.facturados),
+      gastos: num(input.gastos),
+      nominas: num(input.nominas),
+      traslado: num(input.traslado),
+      inversion: num(input.inversion),
+      kg_recibidos: num(input.kg_recibidos),
+      clasif_grupo: input.clasif_grupo ?? null,
+      clasif_valor: input.clasif_valor?.trim() || null,
+      costo_clasificacion: input.costo_clasificacion?.trim() || null,
+      costo_subclasificacion: input.costo_subclasificacion?.trim() || null,
+      equipo: input.equipo?.trim() || null,
+      created_by: actor,
+      actor_name: actorName ?? null,
+    },
+    p_motivo: m,
+  });
+  if (error) throw error;
+  return data as CajaMovimiento;
+}
+
+/**
  * 11/11/2026 · Editar una caja YA CERRADA (Centro de Costo PERAMANAL) con motivo.
  * Después de editar o borrar un movimiento de la caja cerrada, se rehace su foto (misma
  * cuenta que al cerrar), se anota la edición con el motivo y el saldo antes → después, y

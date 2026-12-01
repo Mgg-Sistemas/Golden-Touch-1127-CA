@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
 import { SearchSelect } from '@/shared/ui/SearchSelect';
 import { toast } from '@/shared/ui/Toast';
@@ -17,7 +17,7 @@ import { mensajeError } from '@/shared/lib/errores';
  * clasificación de costo en 2 niveles, descripción y montos). Compartido entre la
  * vista de Caja y la lista de Movimientos del Centro de Acopio.
  */
-export function MovimientoCajaModal({ mov, cajaId, clasificaciones, costoClases, actor, actorName, onClose, onSaved }: {
+export function MovimientoCajaModal({ mov, cajaId, clasificaciones, costoClases, actor, actorName, onClose, onSaved, fechaDefault, aviso, guardarNuevo }: {
   mov: CajaMovimiento | null;
   cajaId: string | null;
   clasificaciones: ClasificacionAcopio[];
@@ -25,10 +25,13 @@ export function MovimientoCajaModal({ mov, cajaId, clasificaciones, costoClases,
   actor: string;
   actorName: string | null;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (creado?: CajaMovimiento) => void;
+  fechaDefault?: string;
+  aviso?: ReactNode;
+  guardarNuevo?: (input: CajaMovimientoInput) => Promise<CajaMovimiento | void>;
 }) {
   const esNuevo = !mov;
-  const [fecha, setFecha] = useState(mov?.fecha ?? new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState((mov?.fecha ?? fechaDefault ?? new Date().toISOString().slice(0, 10)).slice(0, 10));
   const [descripcion, setDescripcion] = useState(mov?.descripcion ?? '');
   const [grupo, setGrupo] = useState<GrupoClasificacion | ''>(mov?.clasif_grupo ?? '');
   const [valor, setValor] = useState(mov?.clasif_valor ?? '');
@@ -97,9 +100,22 @@ export function MovimientoCajaModal({ mov, cajaId, clasificaciones, costoClases,
   async function guardar() {
     setError(null); setSaving(true);
     try {
-      if (esNuevo) { await crearMovimientoCaja(buildInput(), actor, actorName); toast('Movimiento registrado', 'success'); }
-      else { await actualizarMovimientoCaja(mov!.id, buildInput()); toast('Movimiento actualizado', 'success'); }
-      onSaved();
+      const input = buildInput();
+      if (esNuevo) {
+        if (guardarNuevo) {
+          const creado = await guardarNuevo(input);
+          toast('Movimiento agregado a la caja cerrada', 'success');
+          onSaved(creado ?? undefined);
+          return;
+        }
+        const creado = await crearMovimientoCaja(input, actor, actorName);
+        toast('Movimiento registrado', 'success');
+        onSaved(creado);
+      } else {
+        await actualizarMovimientoCaja(mov!.id, input);
+        toast('Movimiento actualizado', 'success');
+        onSaved();
+      }
     } catch (e) {
       // Supabase no tira `Error`: con `instanceof` el motivo real se perdía y el
       // usuario veía «No se pudo guardar.» sin saber qué corregir. El candado que
@@ -128,6 +144,7 @@ export function MovimientoCajaModal({ mov, cajaId, clasificaciones, costoClases,
 
   return (
     <Modal title={esNuevo ? 'Nuevo movimiento de caja' : 'Editar movimiento de caja'} size="lg" onClose={onClose} footer={footer}>
+      {aviso}
       {error && <div className="card" style={{ borderColor: 'var(--danger)', marginBottom: '.75rem' }}><strong>Error:</strong> {error}</div>}
       <div className="form-grid">
         <div className="form-row"><label>Fecha</label><input className="input" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} /></div>
