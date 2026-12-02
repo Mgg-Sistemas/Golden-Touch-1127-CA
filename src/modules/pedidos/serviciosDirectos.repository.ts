@@ -1,3 +1,4 @@
+import { validarPagoTecnologico } from './serviciosTecnologicos';
 /* ============================================================
    Golden Touch · Servicio Directo (Supabase)
    Igual que la Compra Directa pero para SERVICIOS (mano de obra,
@@ -508,6 +509,7 @@ export interface PagarServicioInput {
  */
 export async function pagarServicioDirecto(input: PagarServicioInput): Promise<{ aviso?: string }> {
   const { servicio } = input;
+  validarPagoTecnologico(servicio, (input.legs ?? []).map((l) => l.moneda));
   if (servicio.estado === 'finalizada') throw new Error('Este servicio ya fue pagado.');
   if (!input.cajaId) throw new Error('Elige la caja de la que sale el dinero.');
   const items = (servicio.items ?? []).map((i) => ({ ...i, gasto: Math.max(0, Number(i.gasto) || 0) }));
@@ -658,6 +660,7 @@ export interface RegistrarAbonoServicioInput {
  */
 export async function registrarAbonoServicio(input: RegistrarAbonoServicioInput): Promise<void> {
   const { servicio } = input;
+  validarPagoTecnologico(servicio, [input.monedaPago ?? servicio.moneda]);
   if (servicio.estado === 'finalizada') throw new Error('Este servicio ya está pagado.');
   if (!input.cajaId) throw new Error('Elige la caja de la que sale el dinero.');
   const monto = Math.round((Number(input.monto) || 0) * 100) / 100;

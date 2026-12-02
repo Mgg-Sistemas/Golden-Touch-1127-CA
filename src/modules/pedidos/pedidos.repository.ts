@@ -1,3 +1,4 @@
+import { validarPagoTecnologico } from './serviciosTecnologicos';
 import { importeRecepcionComprada } from './recepcionExcedentes';
 import { supabase } from '@/shared/lib/supabase';
 import { quienSync } from '@/shared/lib/directorioUsuarios';
@@ -2567,6 +2568,7 @@ export interface PagarOcMultiInput {
  */
 export async function pagarOrdenCompraMulti(input: PagarOcMultiInput): Promise<Orden> {
   const { orden: o } = input;
+  validarPagoTecnologico(o, (input.legs ?? []).map((l) => l.moneda));
   if (o.estado !== 'oc_aprobada')
     throw new Error('Solo se pagan órdenes de compra confirmadas (aprobadas en lote).');
   if (!input.cajaId) throw new Error('Elige la caja con la que se paga.');
@@ -2691,6 +2693,7 @@ export interface PagarOcMultiCajasInput {
  */
 export async function pagarOrdenCompraMultiCajas(input: PagarOcMultiCajasInput): Promise<Orden> {
   const { orden: o } = input;
+  validarPagoTecnologico(o, (input.legs ?? []).map((l) => l.moneda));
   if (o.estado !== 'oc_aprobada' && o.estado !== 'confirmada_metodo')
     throw new Error('Solo se pagan órdenes de compra confirmadas (aprobadas en lote).');
   const legs = (input.legs ?? []).filter((l) => l.cajaId && l.moneda && (Number(l.monto) || 0) > 0);
@@ -3347,6 +3350,7 @@ export async function registrarAbono(
   actorName: string | null,
   factura?: File | null,
 ): Promise<{ orden: Orden; abono: AbonoCredito }> {
+  validarPagoTecnologico(o, [moneda]);
   if (o.estado !== 'cuenta_abierta') throw new Error('Solo se abonan órdenes a crédito con cuenta abierta.');
   if (!cajaId) throw new Error('Elige la caja del abono.');
   const m = Math.round((Number(monto) || 0) * 100) / 100;
@@ -3446,6 +3450,7 @@ export interface RegistrarAbonoMultiInput {
  */
 export async function registrarAbonoMulti(input: RegistrarAbonoMultiInput): Promise<{ orden: Orden; abono: AbonoCredito }> {
   const { orden: o } = input;
+  validarPagoTecnologico(o, (input.legs ?? []).map((l) => l.moneda));
   if (o.estado !== 'cuenta_abierta') throw new Error('Solo se abonan órdenes a crédito con cuenta abierta.');
   const legs = (input.legs ?? []).filter((l) => l.cajaId && l.moneda && (Number(l.monto) || 0) > 0);
   if (!legs.length) throw new Error('Indica al menos un monto a abonar.');
