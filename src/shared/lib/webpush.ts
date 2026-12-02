@@ -1,4 +1,5 @@
-import { rolPermitePush } from './pushRol';
+import { rolPermitePush, type ConfigPushRol } from './pushRol';
+import type { ModuleKey } from '@/modules/usuarios/permisos.repository';
 import { modulosDeNotificacion } from '@/modules/notificaciones/notifPermisos';
 /* ============================================================
    Golden Touch · Web Push (cliente) — BORRADOR
@@ -92,6 +93,14 @@ export const MODULOS_NOTIFICACION: readonly ModuloNotifConfig[] = [
   { key: 'acopio', label: 'Centro de Costo PERAMANAL', icono: '🪨', hint: 'Movimientos de caja, recepciones y reporte diario de jornada' },
 ];
 
+export function modulosNotifDisponibles(can: (modulo: ModuleKey) => boolean, config: ConfigPushRol | null): ModuloNotifConfig[] {
+  if (!config?.habilitado) return [];
+  return MODULOS_NOTIFICACION.filter(({ key }) => {
+    const modulos: ModuleKey[] = key === 'delivery' ? ['delivery', 'carga_pesada'] : [key];
+    return modulos.some((modulo) => can(modulo) && config.modulos[modulo] !== false);
+  });
+}
+
 const STORAGE_KEY_MODULOS_NOTIF = 'gt.notif_modulos_activos';
 const MODULOS_DEFECTO: Record<ModuloNotifKey, boolean> = {
   administracion: true,
@@ -138,11 +147,9 @@ export function setModuloNotifActivo(key: ModuloNotifKey, activo: boolean): Reco
   return actuales;
 }
 
-export function setTodosModulosNotif(activo: boolean): Record<ModuloNotifKey, boolean> {
-  const todos = (Object.keys(MODULOS_DEFECTO) as ModuloNotifKey[]).reduce((acc, k) => {
-    acc[k] = activo;
-    return acc;
-  }, {} as Record<ModuloNotifKey, boolean>);
+export function setTodosModulosNotif(activo: boolean, claves: readonly ModuloNotifKey[] = MODULOS_NOTIFICACION.map((m) => m.key)): Record<ModuloNotifKey, boolean> {
+  const todos = getModulosNotifActivos();
+  for (const key of claves) todos[key] = activo;
   _modulosMemoria = todos;
   if (typeof window !== 'undefined') {
     try {

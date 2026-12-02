@@ -6,6 +6,7 @@ import {
   togglePushHabilitado,
   probarNotificacionPush,
   MODULOS_NOTIFICACION,
+  modulosNotifDisponibles,
   getModulosNotifActivos,
   isModuloNotifActivo,
   setModuloNotifActivo,
@@ -41,6 +42,22 @@ describe('webpush · Notificaciones Push y del Dispositivo', () => {
       configurarPushSesion(null);
       vi.unstubAllGlobals();
     }
+  });
+
+  it('solo ofrece avisos de módulos permitidos y habilitados para el rol', () => {
+    const modulos = modulosNotifDisponibles(
+      (m) => m === 'compras' || m === 'inventario' || m === 'carga_pesada',
+      { habilitado: true, modulos: { inventario: false } },
+    );
+    expect(modulos.map((m) => m.key).sort()).toEqual(['compras', 'delivery']);
+    expect(modulosNotifDisponibles(() => true, { habilitado: false, modulos: {} })).toEqual([]);
+  });
+
+  it('la selección masiva conserva las preferencias de módulos fuera de alcance', () => {
+    setModuloNotifActivo('inventario', false);
+    const avisos = setTodosModulosNotif(true, ['tesoreria']);
+    expect(avisos.tesoreria).toBe(true);
+    expect(avisos.inventario).toBe(false);
   });
 
   it('detecta soporte de push según las APIs del navegador', () => {
