@@ -44,7 +44,7 @@ import { ParametrosEntes } from './ParametrosEntes';
 import { ParametrosFirmaSello } from './ParametrosFirmaSello';
 import { ParametrosPerfiles } from './ParametrosPerfiles';
 import { ParametrosRegimen } from './ParametrosRegimen';
-import { usePuedePracticarEmpresa } from './practicaEmpresa';
+import { configConRegimenEfectivo, usePuedePracticarEmpresa } from './practicaEmpresa';
 import { completarRif, formatearRif, rifValido } from '@/shared/lib/rif';
 import { rutaFichaProveedor, textoRifInvalido } from './mensajeRif';
 import { EMPRESA_RIF } from '@/shared/lib/empresa';
@@ -2088,15 +2088,21 @@ export function RegistrarRetencionModal({ semilla, actor, actorName, onClose, on
   useEffect(() => { setConceptoId(conceptosDelTipo[0]?.id ?? ''); }, [conceptosDelTipo]);
   const concepto = conceptosDelTipo.find((c) => c.id === conceptoId) ?? null;
 
+  const esEspecialEmpresa = empresaFicha ? Boolean(empresaFicha.esContribuyenteEspecial) : config.esContribuyenteEspecial === true;
+  const configEfectiva = useMemo(
+    () => configConRegimenEfectivo(config, puedePracticarEmpresa, esEspecialEmpresa),
+    [config, puedePracticarEmpresa, esEspecialEmpresa],
+  );
+
   // Cuando la practica la empresa, el sistema calcula. Cuando se la
   // practicaron, el número ya está en el comprobante: se copia, no se inventa.
   const calculoHoy: CalculoRetencion = useMemo(() => {
     const base = nDec(baseStr);
-    if (tipo === 'iva') return calcularRetencionIva({ baseImponible: base, ivaFactura: nDec(ivaStr), motivos, supuesto }, config);
-    if (tipo === 'islr') return calcularRetencionIslr({ montoPago: base, concepto, moneda, tasa: nDec(tasaStr) }, config);
-    if (tipo === 'igtf') return calcularIgtf({ montoPago: base, enDivisas: true }, config);
-    return calcularRetencionLocal({ montoPago: base, concepto: conceptoConAlicuotaEmpresa(concepto, config) }, tipo);
-  }, [tipo, baseStr, ivaStr, motivos, supuesto, concepto, config, moneda, tasaStr]);
+    if (tipo === 'iva') return calcularRetencionIva({ baseImponible: base, ivaFactura: nDec(ivaStr), motivos, supuesto }, configEfectiva);
+    if (tipo === 'islr') return calcularRetencionIslr({ montoPago: base, concepto, moneda, tasa: nDec(tasaStr) }, configEfectiva);
+    if (tipo === 'igtf') return calcularIgtf({ montoPago: base, enDivisas: true }, configEfectiva);
+    return calcularRetencionLocal({ montoPago: base, concepto: conceptoConAlicuotaEmpresa(concepto, configEfectiva) }, tipo);
+  }, [tipo, baseStr, ivaStr, motivos, supuesto, concepto, configEfectiva, moneda, tasaStr]);
 
   const esManual = direccion === 'recibida';
 
@@ -2142,7 +2148,11 @@ export function RegistrarRetencionModal({ semilla, actor, actorName, onClose, on
       explicacion: r.aplica ? `Calculado con la ${cual}, vigente al ${fechaCorta(facturaFecha)}.` : `No se retiene según la ${cual}: ${r.motivo ?? 'sin motivo'}.`,
     };
   }, [calculoHoy, reglaCalc, facturaFecha]);
-  const bloqueo = direccion === 'practicada' ? motivoNoPuedePracticar(tipo, config) : null;
+  const bloqueo = direccion === 'practicada' && !puedePracticarEmpresa(tipo, config)
+    ? (empresaFicha
+      ? `La empresa no practica retención de ${labelImpuesto(tipo)} según su régimen (Parámetros → Régimen).`
+      : (motivoNoPuedePracticar(tipo, configEfectiva) ?? 'La empresa no practica este impuesto según su régimen en Parámetros.'))
+    : null;
   const pctFinal = esManual ? nDec(pctStr) : calculo.porcentaje;
   const montoFinal = esManual
     // Vacío = el calculado; «0» escrito = 0 (y pide el motivo del 0 %). Lo ilegible lo frena «montosIlegibles».
@@ -2167,7 +2177,7 @@ export function RegistrarRetencionModal({ semilla, actor, actorName, onClose, on
     ['Total de la factura o nota de débito', facturaTotalStr, tipo === 'iva' || tipo === 'islr'],
     ['Base imponible', baseStr, true],
     ['IVA de la factura', ivaStr, tipo === 'iva'],
-    ['Sin derecho a crédito IVA', sinDerechoStr, tipo === 'iva' && sinDerechoStr.trim() !== ''],
+    ['Monto exento / Sin derecho IVA', sinDerechoStr, tipo === 'iva' && sinDerechoStr.trim() !== ''],
     ['Tasa', tasaStr, moneda !== 'Bs'],
     ['% retenido', pctStr, esManual],
     ['Monto retenido', montoStr, esManual],
@@ -2260,7 +2270,7 @@ export function RegistrarRetencionModal({ semilla, actor, actorName, onClose, on
         if (!linea) throw new Error('La base no devolvió la retención registrada.');
         r = linea;
       } else {
-        r = await registrarRetencion(nueva, config);
+        r = await registrarRetencion(nueva, configEfectiva);
       }
       const tipoArchivoFinal = esManual
         ? 'Comprobante de retención recibido'
@@ -2610,10 +2620,10 @@ export function RegistrarRetencionModal({ semilla, actor, actorName, onClose, on
           </div>
         )}
         {tipo === 'iva' && (
-          <div className="form-row" style={{ flex: '1 1 150px' }}>
-            <label>Sin derecho a crédito IVA</label>
+          <div className="form-row" style={{ flex: '1 1 170px' }}>
+            <label>Monto exento / Sin derecho IVA</label>
             <input className="input mono" value={sinDerechoStr} onChange={(e) => setSinDerechoStr(e.target.value)} inputMode="decimal" placeholder="0,00" />
-            <small className="hint muted">Dato interno; separado de exento.</small>
+            <small className="hint muted">Compras exentas o sin derecho a crédito fiscal IVA (va al comprobante).</small>
           </div>
         )}
         {esManual && (

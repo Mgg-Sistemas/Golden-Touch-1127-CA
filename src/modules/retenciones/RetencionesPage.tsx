@@ -35,7 +35,8 @@ import { LibroFiscalView, ConfiguracionFiscalModal, RegistrarRetencionModal, typ
 import { getConfigRetencion, listRetenciones, tipoAGt, tipoDeGt } from '@/modules/libroFiscal/retencionesFiscal.repository';
 import { listImpuestos } from '@/modules/libroFiscal/impuestos.repository';
 import { soloImpuestosActivos, filtrarActivos, type ImpuestosActivos, type FichaRetencionVista } from './impuestosVista';
-import { impuestosQuePractica, noAplicaDisponible, noAplicaPorOrden } from '@/modules/libroFiscal/noAplica.repository';
+import { noAplicaDisponible, noAplicaPorOrden } from '@/modules/libroFiscal/noAplica.repository';
+import { resolverImpuestosPracticaEmpresa } from '@/modules/libroFiscal/practicaEmpresa';
 import { NoAplicaModal, type ObjetivoNoAplica } from '@/modules/libroFiscal/NoAplicaModal';
 import { PeriodosRetencion } from '@/modules/libroFiscal/PeriodosRetencion';
 import { AuditoriaRetenciones } from '@/modules/libroFiscal/AuditoriaRetenciones';
@@ -210,7 +211,7 @@ export function RetencionesPage() {
       'IGTF',
       'ESTADAL',
     ];
-    impuestosQuePractica(claves, hoyVE(), empresaId ?? 'empresa-golden-touch')
+    resolverImpuestosPracticaEmpresa(claves, hoyVE(), empresaId ?? 'empresa-golden-touch', esEspecialEmpresa)
       .then((s) => {
         if (s && !esEspecialEmpresa) {
           s.delete('IVA');

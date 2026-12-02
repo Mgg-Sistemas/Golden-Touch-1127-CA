@@ -21,7 +21,7 @@ function consulta(tabla: string) {
 vi.mock('@/shared/lib/supabase', () => ({ supabase: { from: (t: string) => consulta(t), rpc: (...a: unknown[]) => rpc(...a) } }));
 vi.mock('./disponibilidad', () => ({ tablaDisponible: async () => conR8 }));
 
-import { aplicarFormato, columnasFabrica, faltaEnFormato, ROTULOS_FABRICA, textosFabrica } from './formatoComprobante';
+import { aplicarFormato, columnasCatalogo, columnasFabrica, faltaEnFormato, ROTULOS_FABRICA, textosFabrica } from './formatoComprobante';
 import { corregirFormato, filaContenido, formatoParaImprimir, nuevaVersionFormato, volverAFabrica } from './formatos.repository';
 import { valoresDeColumnas } from './comprobanteRetencionPdf';
 import { retencionDeMuestra } from './formatoMuestra';
@@ -147,5 +147,22 @@ describe('formatos en la base (R8)', () => {
     expect(await formatoParaImprimir('IVA', '2026-10-21', '2026-10-21')).toBeNull();
     conR8 = false;
     expect(await formatoParaImprimir('IVA', '2026-10-21', '2026-10-21')).toBeNull();
+  });
+
+  it('unificación exento / sin derecho: la columna sin_derecho refleja exento cuando el campo interno viene en 0 y el catálogo expone columnas editables para Parámetros', () => {
+    const ivaConExento = { ...retencionDeMuestra('iva', '2026-12-02'), exento: 250, sinDerechoCreditoIva: 0 };
+    expect(valoresDeColumnas(ivaConExento).sin_derecho).toBe('Bs 250,00');
+    expect(valoresDeColumnas(ivaConExento).exento).toBe('Bs 250,00');
+
+    // En ISLR e ISAE el catálogo de Parámetros expone la columna opcional «exento» para habilitarla y renombrarla.
+    expect(columnasCatalogo('islr').map((c) => c.campo)).toContain('exento');
+    expect(columnasCatalogo('municipal').map((c) => c.campo)).toContain('exento');
+    expect(columnasCatalogo('municipal').map((c) => c.campo)).toContain('total_factura');
+
+    const islrConExento = aplicarFormato('islr', {
+      columnas: [{ campo: 'exento', visible: true, rotulo: 'MONTO EXENTO / SIN DERECHO' }],
+    });
+    expect(islrConExento.columnas.map((c) => c.campo)).toContain('exento');
+    expect(islrConExento.columnas.find((c) => c.campo === 'exento')?.rotulo).toBe('MONTO EXENTO / SIN DERECHO');
   });
 });
