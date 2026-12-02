@@ -6269,9 +6269,9 @@ function EditarOrdenModal({
         finalidad: finalidad.trim() || null,
         ...(condicionEditable ? { condiciones_pago: condicion || null } : {}),
         ficha: fichaActualizada as any,
-        solicitante: solicitante.trim() || null,
-        ci_solicitante: ciSolicitante.trim() || null,
-        unidad_solicitante: unidadSol.trim().toUpperCase() || null,
+        ...(solicitante !== (orden.solicitante ?? '') ? { solicitante: solicitante.trim() || null } : {}),
+        ...(ciSolicitante !== (orden.ci_solicitante ?? '') ? { ci_solicitante: ciSolicitante.trim() || null } : {}),
+        ...(unidadSol !== (orden.unidad_solicitante ?? '') ? { unidad_solicitante: unidadSol.trim().toUpperCase() || null } : {}),
         clasificacion: clasifSel,
         urgente,
         notas: notas.trim() || null,
@@ -6368,13 +6368,13 @@ function EditarOrdenModal({
 
       <div className="form-row">
         <label>Solicitante</label>
-        <input className="input" value={solicitante} onChange={(e) => setSolicitante(e.target.value)}
+        <input className="input" autoComplete="off" value={solicitante} onChange={(e) => setSolicitante(e.target.value)}
           placeholder="Nombre de la persona que solicita" />
       </div>
 
       <div className="form-row">
         <label>Cédula del solicitante</label>
-        <input className="input mono" value={ciSolicitante} onChange={(e) => setCiSolicitante(e.target.value)}
+        <input className="input mono" autoComplete="off" value={ciSolicitante} onChange={(e) => setCiSolicitante(e.target.value)}
           placeholder="C.I. del solicitante (opcional)" />
       </div>
 

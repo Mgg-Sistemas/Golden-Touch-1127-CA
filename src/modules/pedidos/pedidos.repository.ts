@@ -3831,16 +3831,23 @@ export async function sincronizarOrdenesFinalizadas(): Promise<{ revisadas: numb
       if (!u) continue;
 
       const patch: Record<string, string> = {};
-      const tieneSoloCorreo = !o.solicitante || o.solicitante.includes('@');
-      if (u.nombre && (tieneSoloCorreo || o.solicitante?.trim() !== u.nombre)) {
+      const solicitante = o.solicitante?.trim();
+      const tieneSoloCorreo = !solicitante || /^[^\s@]+@[^\s@]+$/.test(solicitante);
+      if (!tieneSoloCorreo) continue;
+      if (u.nombre) {
         patch.solicitante = u.nombre;
       }
       if (u.ci && !o.ci_solicitante) {
         patch.ci_solicitante = u.ci;
       }
       if (Object.keys(patch).length > 0) {
-        const { error: updErr } = await supabase.from(TABLE).update(patch).eq('id', o.id);
-        if (!updErr) actualizadas++;
+        let update = supabase.from(TABLE).update(patch).eq('id', o.id);
+        update = o.solicitante == null ? update.is('solicitante', null) : update.eq('solicitante', o.solicitante);
+        if (patch.ci_solicitante) {
+          update = o.ci_solicitante == null ? update.is('ci_solicitante', null) : update.eq('ci_solicitante', o.ci_solicitante);
+        }
+        const { data: updated, error: updErr } = await update.select('id').maybeSingle();
+        if (!updErr && updated) actualizadas++;
       }
     }
 

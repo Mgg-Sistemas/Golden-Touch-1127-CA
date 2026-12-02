@@ -110,23 +110,6 @@ async function cargarDatosOc(ordenId: string): Promise<OcData> {
     });
   }
 
-  // Sincronizar en caliente el nombre y CI del analista solicitante si en la orden venía vacío o era solo correo
-  const emailSol = (o.solicitante_email || (o.solicitante?.includes('@') ? o.solicitante : '') || o.historial?.find((h) => h.evento === 'creada')?.actor || '').toLowerCase();
-  const nomUsuario = emailSol ? personasMap.get(emailSol) : null;
-  const ciUsuario = emailSol ? personasCiMap.get(emailSol) : null;
-  const patchSync: Record<string, string> = {};
-  if (nomUsuario && (!o.solicitante || o.solicitante.includes('@'))) {
-    patchSync.solicitante = nomUsuario;
-    o.solicitante = nomUsuario;
-  }
-  if (ciUsuario && !o.ci_solicitante) {
-    patchSync.ci_solicitante = ciUsuario;
-    o.ci_solicitante = ciUsuario;
-  }
-  if (Object.keys(patchSync).length > 0) {
-    void supabase.from('ordenes').update(patchSync).eq('id', o.id);
-  }
-
   return {
     ordenes,
     orden: orden as Orden,
@@ -687,7 +670,7 @@ export async function descargarOrdenCompraPdf(ordenId: string): Promise<void> {
     if (orden.solicitante && !orden.solicitante.includes('@')) return orden.solicitante;
     return orden.solicitante || emailSol || 'Analista solicitante';
   })();
-  const ciAnalista = orden.ci_solicitante || (emailSol ? personasCiMap.get(emailSol) : null);
+  const ciAnalista = emailSol ? personasCiMap.get(emailSol) : null;
 
   const yLine = pageH - 74;
 
