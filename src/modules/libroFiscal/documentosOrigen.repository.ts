@@ -275,6 +275,7 @@ export async function dejarDeCubrir(enlace: Pick<DocumentoDeOrigen, 'enlaceId' |
 export interface DatosDirectoExtra {
   id: string;
   codigo: string;
+  proveedorId?: string | null;
   proveedorNombre: string;
   proveedorRif?: string | null;
   moneda: 'Bs' | 'USD';
@@ -300,6 +301,7 @@ export async function cargarDatosDirectosPorIds(facturas: FacturaDeOrigen[]): Pr
     map.set(String(r.id), {
       id: String(r.id),
       codigo: String(r.codigo || 'CD'),
+      proveedorId: texto(r.proveedor_id),
       proveedorNombre: texto(r.proveedor_nombre) || 'Proveedor compra directa',
       moneda: r.moneda === 'Bs' ? 'Bs' : 'USD',
       total: Number(r.gasto) || 0,
@@ -310,6 +312,7 @@ export async function cargarDatosDirectosPorIds(facturas: FacturaDeOrigen[]): Pr
     map.set(String(r.id), {
       id: String(r.id),
       codigo: String(r.codigo || 'SD'),
+      proveedorId: texto(r.proveedor_id),
       proveedorNombre: texto(r.proveedor_nombre) || 'Proveedor servicio directo',
       moneda: r.moneda === 'Bs' ? 'Bs' : 'USD',
       total: Number(r.gasto) || 0,

@@ -370,3 +370,86 @@ export function construirColaPorHacer({
   return items;
 }
 
+export interface OrigenSeleccionableRegistro {
+  id: string;
+  docKind: 'oc' | 'compra_directa' | 'servicio_directo';
+  docId: string;
+  adjuntoId: string | null;
+  codigo: string;
+  etiquetaTipo: string;
+  proveedorId: string | null;
+  proveedorNombre: string;
+  proveedorRif: string | null;
+  fecha: string | null;
+  moneda: 'Bs' | 'USD';
+  total: number;
+  ivaMonto: number;
+  archivoNombre: string;
+  archivoBucket: string | null;
+  archivoPath: string | null;
+  impuestosPendientes: ImpuestoPendiente[];
+  ordenItem?: RetencionItem;
+  facturaOrigen?: FacturaDeOrigen;
+}
+
+/**
+ * Extrae desde la cola «Por hacer» las opciones seleccionables para el formulario
+ * `+ Retener factura` (OC, Compras directas y Servicios directos) y los pendientes del Buzón Móvil,
+ * garantizando conteo 1:1 entre la pestaña Por hacer y los selectores del formulario.
+ */
+export function desglosarColaParaRegistro(
+  cola: ItemColaPorHacer[],
+  directosExtra?: Map<string, DatosDirectoExtra>,
+): {
+  comprasYServicios: OrigenSeleccionableRegistro[];
+  buzon: FacturaBuzon[];
+} {
+  const comprasYServicios: OrigenSeleccionableRegistro[] = [];
+  const buzon: FacturaBuzon[] = [];
+
+  for (const item of cola) {
+    if (item.origen === 'buzon') {
+      if (item.rawBuzon) buzon.push(item.rawBuzon);
+      continue;
+    }
+    const rawFc = item.rawFacturaOrigen;
+    const rawOrd = item.rawOrdenItem;
+    const docKind: 'oc' | 'compra_directa' | 'servicio_directo' = rawFc
+      ? rawFc.origen.tipo
+      : 'oc';
+    const docId = rawFc
+      ? rawFc.origen.id
+      : rawOrd?.orden.id ?? '';
+    if (!docId) continue;
+    const extra = docKind !== 'oc' ? directosExtra?.get(docId) : undefined;
+    const etiquetaTipo = docKind === 'servicio_directo'
+      ? 'Servicio'
+      : docKind === 'compra_directa'
+        ? 'Compra directa'
+        : 'OC';
+    comprasYServicios.push({
+      id: item.id,
+      docKind,
+      docId,
+      adjuntoId: rawFc?.adjuntoId ?? null,
+      codigo: item.codigo,
+      etiquetaTipo,
+      proveedorId: rawOrd?.orden.proveedor_id ?? extra?.proveedorId ?? null,
+      proveedorNombre: item.proveedorNombre,
+      proveedorRif: item.proveedorRif ?? extra?.proveedorRif ?? null,
+      fecha: item.fecha ?? null,
+      moneda: item.moneda,
+      total: item.total,
+      ivaMonto: Number(item.ivaMonto ?? rawOrd?.orden.iva_monto ?? 0) || 0,
+      archivoNombre: item.archivoNombre,
+      archivoBucket: item.archivoBucket ?? rawFc?.bucket ?? (rawOrd?.orden.factura_recepcion_path ? 'compras-oc' : null),
+      archivoPath: item.archivoPath ?? rawFc?.path ?? rawOrd?.orden.factura_recepcion_path ?? null,
+      impuestosPendientes: item.impuestosPendientes,
+      ordenItem: rawOrd,
+      facturaOrigen: rawFc,
+    });
+  }
+
+  return { comprasYServicios, buzon };
+}
+

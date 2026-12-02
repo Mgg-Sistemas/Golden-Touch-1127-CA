@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { construirColaPorHacer } from './colaPorHacer';
+import { construirColaPorHacer, desglosarColaParaRegistro } from './colaPorHacer';
 import type { Orden } from '@/shared/lib/types';
 import type { FacturaBuzon } from './facturasBuzon.repository';
 import type { FacturaDeOrigen } from '@/modules/libroFiscal/documentosOrigen.repository';
@@ -312,6 +312,50 @@ describe('construirColaPorHacer · Rediseño de Retenciones (Etapa 1)', () => {
       expect(cola).toHaveLength(1);
       expect(cola[0].soporteFisico?.recibido).toBe(true);
       expect(cola[0].soporteFisico?.entregadoPor).toBe('Kelvin Peña');
+    });
+  });
+
+  describe('desglosarColaParaRegistro · paridad 1:1 con Por hacer e inclusión de servicios', () => {
+    it('incluye OC, compras directas, servicios directos y buzón sumando exactamente igual que colaPorHacer', () => {
+      const fcOc = mockFacturaOrigen('oc-1');
+      const fcServ = mockFacturaOrigen('sd-1', {
+        adjuntoId: 'adj-sd-1',
+        modulo: 'servicio' as any,
+        origen: { tipo: 'servicio_directo', id: 'sd-1' },
+      });
+      const fcCompra = mockFacturaOrigen('cd-1', {
+        adjuntoId: 'adj-cd-1',
+        modulo: 'compra' as any,
+        origen: { tipo: 'compra_directa', id: 'cd-1' },
+      });
+      const buz = mockBuzon('b-1');
+      const directosExtra = new Map([
+        ['sd-1', { id: 'sd-1', codigo: 'SD-001', proveedorId: 'prov-sd', proveedorNombre: 'Servicios Eléctricos C.A.', moneda: 'Bs' as const, total: 5000 }],
+        ['cd-1', { id: 'cd-1', codigo: 'CD-001', proveedorId: 'prov-cd', proveedorNombre: 'Suministros Directos C.A.', moneda: 'USD' as const, total: 200 }],
+      ]);
+
+      const cola = construirColaPorHacer({
+        empresaId: 'empresa-golden-touch',
+        esGt: true,
+        facturasBuzon: [buz],
+        facturasCompras: [fcOc, fcServ, fcCompra],
+        pendientesOrdenes: [],
+        directosExtra,
+        registradas: registradasVacias,
+        practica: practicaDefecto,
+      });
+
+      const { comprasYServicios, buzon } = desglosarColaParaRegistro(cola, directosExtra);
+      expect(comprasYServicios.length + buzon.length).toBe(cola.length);
+      expect(comprasYServicios.map((x) => x.docKind).sort()).toEqual(['compra_directa', 'oc', 'servicio_directo']);
+      const serv = comprasYServicios.find((x) => x.docKind === 'servicio_directo');
+      expect(serv).toMatchObject({
+        etiquetaTipo: 'Servicio',
+        codigo: 'SD-001',
+        proveedorId: 'prov-sd',
+        adjuntoId: 'adj-sd-1',
+      });
+      expect(buzon).toHaveLength(1);
     });
   });
 });

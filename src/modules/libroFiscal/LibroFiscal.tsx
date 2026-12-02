@@ -90,7 +90,8 @@ import { useDescartar } from './confirmarDescartar';
 import { p03Disponible, v2rDisponible, buzonDisponible } from './disponibilidad';
 import { RegistrarFacturaRetencion, type SemillaFactura } from './RegistrarFacturaRetencion';
 import { FacturasPorRegistrar } from './FacturasPorRegistrar';
-import { semillaDeFacturaOrigen } from './documentosOrigen.repository';
+import { semillaDeFacturaOrigen, type DatosDirectoExtra } from './documentosOrigen.repository';
+import type { ItemColaPorHacer } from '@/modules/retenciones/colaPorHacer';
 import { nombrePeriodo, periodoEstaCerrado, type PeriodoFiscal } from './periodosRetencion.repository';
 import { CubrirOtrasOrdenes } from './CubrirOtrasOrdenes';
 import { r7Disponible } from './reglas.repository';
@@ -159,7 +160,7 @@ export interface FocoLibro {
   titulo?: string;
 }
 
-export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicial = 'factura', empresaId = null, empresaFicha = null, foco = null }: {
+export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicial = 'factura', empresaId = null, empresaFicha = null, foco = null, colaPendientes, directosExtra }: {
   canWrite?: boolean; actor: string; actorName: string | null; vistaInicial?: VistaLibro;
   /** Foco opcional desde la cola de Retenciones. null = apertura normal del libro. */
   foco?: FocoLibro | null;
@@ -167,6 +168,10 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
   empresaId?: string | null;
   /** Multi-empresa: la ficha de la empresa NO-GT (régimen y %); null = GT/single (config global). */
   empresaFicha?: FichaFiscalEmpresa | null;
+  /** Cola unificada «Por hacer» para alinear los selectores del registro de facturas 1:1. */
+  colaPendientes?: ItemColaPorHacer[];
+  /** Datos de compras y servicios directos para prellenar desde el selector unificado. */
+  directosExtra?: Map<string, DatosDirectoExtra>;
 }) {
   const { can } = usePermissions();
   // Abrir el documento de origen en Pedidos: Impuestos conserva `pedidos` (base); Compras también (31/10/2026).
@@ -1738,6 +1743,7 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
       )}
       {facturaVarias && (
         <RegistrarFacturaRetencion actor={actor} actorName={actorName} impuestosActivos={impuestosActivos} fichasImpuesto={fichasImpuesto} empresaId={empresaId} empresaFicha={empresaFicha}
+          colaPendientes={colaPendientes} directosExtra={directosExtra}
           semilla={retenerSobre ? { documento: retenerSobre, adjunto: retenerSobreAdjunto } : semillaCompra}
           onClose={() => { setFacturaVarias(false); setRetenerSobre(null); setRetenerSobreAdjunto(null); setSemillaCompra(undefined); }}
           onHecho={async () => { setFacturaVarias(false); setRetenerSobre(null); setRetenerSobreAdjunto(null); setSemillaCompra(undefined); await reload().catch(() => { /* se reintenta al filtrar */ }); }} />

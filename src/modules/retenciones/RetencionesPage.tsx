@@ -607,7 +607,16 @@ export function RetencionesPage() {
 
       {/* ── Libro fiscal consolidado (con switch interno entre vista por factura, lista o por impuesto) ── */}
       {(vista === 'agrupada' || vista === 'libro') && (
-        <LibroFiscalView canWrite={canWrite} actor={actor} actorName={actorName} empresaId={empresaId} empresaFicha={empresaFicha} foco={focoLibro} />
+        <LibroFiscalView
+          canWrite={canWrite}
+          actor={actor}
+          actorName={actorName}
+          empresaId={empresaId}
+          empresaFicha={empresaFicha}
+          foco={focoLibro}
+          colaPendientes={colaPorHacer}
+          directosExtra={directosExtra}
+        />
       )}
 
       {/* ── Períodos fiscales (v8: filtros + atención + timeline) ── */}
@@ -819,6 +828,8 @@ export function RetencionesPage() {
           semilla={registrarFactura} actor={actor} actorName={actorName} impuestosActivos={impuestosActivos} fichasImpuesto={fichasImpuesto}
           empresaId={buzonEnRegistro ? buzonEnRegistro.empresaId : empresaId}
           empresaFicha={buzonEnRegistro ? fichaDeBuzon(buzonEnRegistro.empresaId) : empresaFicha}
+          colaPendientes={colaPorHacer}
+          directosExtra={directosExtra}
           onClose={() => { setRegistrarFactura(null); setBuzonEnRegistro(null); }}
           onHecho={async () => {
             const buz = buzonEnRegistro;
