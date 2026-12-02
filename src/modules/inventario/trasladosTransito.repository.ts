@@ -1,3 +1,4 @@
+import type { ConteoTraslado } from './recepcionDetalleTraslado';
 /* ============================================================
    Traslados con RECEPCIÓN (12/11/2026) · base de datos.
    RPC traslado_transito_enviar / _recibir / _anular. Las fotos van al bucket
@@ -86,10 +87,10 @@ export async function enviarTrasladoTransito(input: {
 }
 
 /** Recibe el traslado en el destino: entra al stock con las fotos de la recepción. */
-export async function recibirTrasladoTransito(t: TrasladoTransito, input: { nota?: string | null; fotos: File[]; actorName: string | null }): Promise<TrasladoTransito> {
+export async function recibirTrasladoTransito(t: TrasladoTransito, input: { conteos: ConteoTraslado[]; nota?: string | null; fotos: File[]; actorName: string | null }): Promise<TrasladoTransito> {
   const fotos = input.fotos.length ? await subirFotosTraslado(`${t.id}-recepcion`, input.fotos) : [];
-  const { data, error } = await supabase.rpc('traslado_transito_recibir', {
-    p_id: t.id, p: { nota: input.nota ?? null, fotos, actor_name: input.actorName },
+  const { data, error } = await supabase.rpc('traslado_transito_recibir_detalle', {
+    p_id: t.id, p: { conteos: input.conteos, nota: input.nota ?? null, fotos, actor_name: input.actorName },
   });
   if (error) {
     if (fotos.length) await supabase.storage.from(BUCKET).remove(fotos.map((f) => f.path)).catch(() => { /* se limpia después */ });

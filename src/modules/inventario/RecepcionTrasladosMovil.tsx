@@ -1,3 +1,5 @@
+import { ConteoTrasladoCampos } from './ConteoTrasladoCampos';
+import type { ConteoTraslado } from './recepcionDetalleTraslado';
 /* ============================================================
    Traslados con RECEPCIÓN · teléfono (12/11/2026).
    · RecepcionTrasladosMovil (modo «recibir»): en el Depósito Mina, lo que mandó
@@ -124,12 +126,17 @@ function DetalleRecibir({ t, actorName, onVolver, onHecho }: {
   const [nota, setNota] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [hecho, setHecho] = useState<TrasladoTransito | null>(null);
+  const [conteos, setConteos] = useState<(ConteoTraslado | null)[]>([]);
+  const confirmados = conteos.filter((conteo): conteo is ConteoTraslado => conteo !== null);
+  const listoParaRecibir = t.items.length > 0 && confirmados.length === t.items.length;
+
 
   async function recibir(e: FormEvent) {
     e.preventDefault();
+    if (!listoParaRecibir || guardando) return;
     setGuardando(true);
     try {
-      setHecho(await recibirTrasladoTransito(t, { nota: nota.trim() || null, fotos, actorName }));
+      setHecho(await recibirTrasladoTransito(t, { conteos: confirmados, nota: nota.trim() || null, fotos, actorName }));
     } catch (err) {
       toast(errMsg(err, 'No se pudo recibir el traslado'), 'error');
     } finally { setGuardando(false); }
@@ -143,13 +150,14 @@ function DetalleRecibir({ t, actorName, onVolver, onHecho }: {
       <div className="surt-form-titulo"><span className="icono" aria-hidden>📥</span><strong>Recibir · {t.codigo}</strong></div>
       <ResumenTraslado t={t} />
       <FotosGuardadas fotos={t.fotos_envio} titulo="Fotos que mandó Los Pinos" />
+      <ConteoTrasladoCampos items={t.items} disabled={guardando} onChange={setConteos} />
       <FotosTrasladoInput id="tra-recibir-fotos" fotos={fotos} onChange={setFotos} rotulo="Fotos de lo que recibiste" disabled={guardando} />
       <div className="surt-campo">
         <label htmlFor="tra-recibir-nota">Nota</label>
         <input id="tra-recibir-nota" className="input surt-input" value={nota} onChange={(e) => setNota(e.target.value)}
           placeholder="Opcional: llegó completo, llegó dañado…" autoComplete="off" disabled={guardando} />
       </div>
-      <button type="submit" className="btn btn-primary surt-guardar" disabled={guardando}>
+      <button type="submit" className="btn btn-primary surt-guardar" disabled={guardando || !listoParaRecibir}>
         {guardando ? 'Dando entrada…' : '✅ Recibir y dar entrada'}
       </button>
       <button type="button" className="btn btn-ghost btn-grande" onClick={onVolver} disabled={guardando}>← Otro traslado</button>

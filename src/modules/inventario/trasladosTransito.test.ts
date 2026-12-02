@@ -36,7 +36,7 @@ describe('traslados con recepción', () => {
     expect(m).toContain('Para la cuadrilla');
   });
 
-  it('el aviso de la recepción trae cómo quedó en la Mina y quién recibió', () => {
+  it('el aviso de la recepción muestra el conteo recibido y quién recibió', () => {
     const r: TrasladoTransito = {
       ...t, estado: 'recibido', recibido_por_nombre: 'Luis', recibido_en: '2026-11-12T18:00:00Z',
       nota_recepcion: 'Completo', fotos_recepcion: [{ path: 'traslados/b/2.jpg', filename: '2.jpg' }],
@@ -44,7 +44,7 @@ describe('traslados con recepción', () => {
     };
     const m = mensajeRecepcionTraslado(r);
     expect(m).toContain('TRASLADO RECIBIDO');
-    expect(m).toContain('queda 12 KG (nuevo en el depósito)');
+    expect(m).toContain('Recibido: 10 KG');
     expect(m).toContain('Nota de la recepción:* Completo');
     expect(m).toContain('Recibió:* Luis');
   });

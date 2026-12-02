@@ -1,3 +1,4 @@
+import { lineasRecepcionTraslado, type ConteoTraslado } from './recepcionDetalleTraslado';
 /* ============================================================
    Traslados con RECEPCIÓN (12/11/2026) · lógica pura.
 
@@ -27,12 +28,12 @@ export interface ItemTraslado {
   codigo?: string | null;
 }
 
-export interface ResultadoItemTraslado {
+export interface ResultadoItemTraslado extends Partial<ConteoTraslado> {
   codigo: string;
-  producto_destino_id: string;
-  sku_destino: string;
+  producto_destino_id: string | null;
+  sku_destino: string | null;
   creado_en_destino: boolean;
-  stock_destino: number;
+  stock_destino: number | null;
 }
 
 export interface TrasladoTransito {
@@ -120,7 +121,7 @@ export function mensajeRecepcionTraslado(t: TrasladoTransito, quien?: string | n
     `📥 *Recibido en:* ${nombreDepositoChat(t.destino)}`,
     '',
     `📦 *Productos (${t.items.length}):*`,
-    ...lineasItems(t),
+    ...lineasRecepcionTraslado(t.items, t.resultado),
   ];
   if (solicitadoPor || notaLimpia || t.nota_recepcion?.trim()) l.push('');
   if (solicitadoPor) l.push(`👤 *Solicitado por:* ${solicitadoPor}`);
