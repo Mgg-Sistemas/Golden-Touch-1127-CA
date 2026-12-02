@@ -9,9 +9,35 @@
 
 import { reproducirSonidoFacturaNueva } from './soundRetenciones';
 import type { FacturaExternaBuzon } from './facturasBuzon.repository';
-import { registrarServiceWorkerPush } from '@/shared/lib/webpush';
+import { normalizarRutaPush, registrarServiceWorkerPush } from '@/shared/lib/webpush';
 
 const PREF_AVISOS_PANTALLA = 'gt.retenciones.avisos_pantalla';
+const SESSION_AVISADAS = 'gt.retenciones.buzon_avisadas';
+
+export function yaFueAvisadaFactura(facId?: string | null): boolean {
+  if (!facId || typeof window === 'undefined') return false;
+  try {
+    const raw = sessionStorage.getItem(SESSION_AVISADAS);
+    if (!raw) return false;
+    const set = new Set<string>(JSON.parse(raw));
+    return set.has(facId);
+  } catch {
+    return false;
+  }
+}
+
+export function marcarFacturaAvisada(facId?: string | null): void {
+  if (!facId || typeof window === 'undefined') return;
+  try {
+    const raw = sessionStorage.getItem(SESSION_AVISADAS);
+    const list: string[] = raw ? JSON.parse(raw) : [];
+    if (!list.includes(facId)) {
+      list.push(facId);
+      if (list.length > 100) list.splice(0, list.length - 100);
+      sessionStorage.setItem(SESSION_AVISADAS, JSON.stringify(list));
+    }
+  } catch { /* ignore */ }
+}
 
 let _avisosMemoria = true;
 let _intervaloTitulo: number | null = null;
@@ -119,6 +145,8 @@ export function lanzarAvisoFactura(
   fac: Partial<FacturaExternaBuzon> & { id?: string },
   opciones?: { conSonido?: boolean }
 ): void {
+  marcarFacturaAvisada(fac.id);
+
   // 1. Sonido distintivo (si aplica)
   if (opciones?.conSonido !== false) {
     reproducirSonidoFacturaNueva();
@@ -152,12 +180,13 @@ export function lanzarAvisoFactura(
 
   // 5. Notificación nativa del sistema operativo (móvil y escritorio)
   if (isNotificacionesSoportadas() && Notification.permission === 'granted') {
+    const urlDestino = normalizarRutaPush('/app/retenciones');
     const notifOptions: NotificationOptions = {
       body: cuerpo,
       icon: '/android-chrome-192x192.png',
       badge: '/favicon-32x32.png',
       tag: fac.id ? `gt-factura-${fac.id}` : 'gt-factura-nueva',
-      data: { url: '/retenciones' },
+      data: { url: urlDestino },
     };
 
     // Vía Service Worker (imprescindible en Chrome Android y PWA móviles donde new Notification() es ilegal)
@@ -168,7 +197,10 @@ export function lanzarAvisoFactura(
           try {
             const notif = new Notification(titulo, notifOptions);
             notif.onclick = () => {
-              if (typeof window !== 'undefined') window.focus();
+              if (typeof window !== 'undefined') {
+                window.focus();
+                window.location.hash = urlDestino.slice(2);
+              }
               notif.close();
             };
           } catch {
@@ -179,7 +211,10 @@ export function lanzarAvisoFactura(
       try {
         const notif = new Notification(titulo, notifOptions);
         notif.onclick = () => {
-          if (typeof window !== 'undefined') window.focus();
+          if (typeof window !== 'undefined') {
+            window.focus();
+            window.location.hash = urlDestino.slice(2);
+          }
           notif.close();
         };
       } catch {

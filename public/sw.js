@@ -17,6 +17,18 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+function normalizarDestino(url) {
+  const raw = String(url || '').trim();
+  if (!raw || raw === '/') return '/#/app';
+  if (/^https?:\/\//i.test(raw) || raw.startsWith('/#/')) return raw;
+  if (raw.startsWith('#/')) return '/' + raw;
+  const path = raw.startsWith('/') ? raw : '/' + raw;
+  if (path === '/login' || path.startsWith('/c/') || path.startsWith('/app')) {
+    return '/#' + path;
+  }
+  return '/#/app' + path;
+}
+
 self.addEventListener('push', (event) => {
   let data = {};
   try {
@@ -31,14 +43,14 @@ self.addEventListener('push', (event) => {
     badge: '/favicon-32x32.png',
     tag: data.tag || undefined,
     renotify: Boolean(data.tag),
-    data: { url: data.url || data.link || '/' },
+    data: { url: normalizarDestino(data.url || data.link || '/') },
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || '/';
+  const url = normalizarDestino(event.notification.data && event.notification.data.url);
   event.waitUntil((async () => {
     const clientes = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const cliente of clientes) {

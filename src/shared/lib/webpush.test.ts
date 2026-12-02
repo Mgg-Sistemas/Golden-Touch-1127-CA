@@ -10,7 +10,9 @@ import {
   setModuloNotifActivo,
   setTodosModulosNotif,
   emitirWebPush,
+  normalizarRutaPush,
 } from './webpush';
+import { fuePushEmitidoLocalmente, registrarPushLocalEmitido } from './notify';
 
 describe('webpush · Notificaciones Push y del Dispositivo', () => {
   beforeEach(async () => {
@@ -89,5 +91,21 @@ describe('webpush · Notificaciones Push y del Dispositivo', () => {
       cuerpo: 'Probando bloqueo de módulo silenciado',
     });
     expect(emitido).toBe(false);
+  });
+
+  it('normaliza rutas internas hacia HashRouter (/#/app/...)', () => {
+    expect(normalizarRutaPush('/')).toBe('/#/app');
+    expect(normalizarRutaPush('/administracion')).toBe('/#/app/administracion');
+    expect(normalizarRutaPush('/retenciones')).toBe('/#/app/retenciones');
+    expect(normalizarRutaPush('/app/acopio')).toBe('/#/app/acopio');
+    expect(normalizarRutaPush('/#/app/pedidos')).toBe('/#/app/pedidos');
+    expect(normalizarRutaPush('https://ejemplo.com/x')).toBe('https://ejemplo.com/x');
+  });
+
+  it('evita duplicar notificaciones Push recién emitidas por esta pestaña', () => {
+    const titulo = 'Nueva factura recibida';
+    expect(fuePushEmitidoLocalmente(titulo, 'fac:1')).toBe(false);
+    registrarPushLocalEmitido(titulo, 'fac:1');
+    expect(fuePushEmitidoLocalmente(titulo, 'fac:1')).toBe(true);
   });
 });

@@ -150,6 +150,19 @@ export function setTodosModulosNotif(activo: boolean): Record<ModuloNotifKey, bo
   return todos;
 }
 
+/** Normaliza rutas internas del sistema para HashRouter (`/#/app/...`). */
+export function normalizarRutaPush(ruta?: string | null): string {
+  const raw = (ruta ?? '').trim();
+  if (!raw || raw === '/') return '/#/app';
+  if (/^https?:\/\//i.test(raw) || raw.startsWith('/#/')) return raw;
+  if (raw.startsWith('#/')) return `/${raw}`;
+  const path = raw.startsWith('/') ? raw : `/${raw}`;
+  if (path === '/login' || path.startsWith('/c/') || path.startsWith('/app')) {
+    return `/#${path}`;
+  }
+  return `/#/app${path}`;
+}
+
 export interface OpcionesWebPush {
   titulo: string;
   cuerpo: string;
@@ -172,9 +185,14 @@ export async function emitirWebPush(opciones: OpcionesWebPush): Promise<boolean>
     return false;
   }
 
+  // Respeta el interruptor global de Push en Ajustes del dispositivo
+  if (!isPushHabilitado()) {
+    return false;
+  }
+
   if (Notification.permission === 'granted') {
     try {
-      const url = opciones.url || '/';
+      const url = normalizarRutaPush(opciones.url);
       const tag = opciones.tag || (opciones.modulo ? `gt-${opciones.modulo}` : 'gt-alerta');
       const notificationOptions: NotificationOptions = {
         body: opciones.cuerpo,
@@ -195,7 +213,14 @@ export async function emitirWebPush(opciones: OpcionesWebPush): Promise<boolean>
         }
       }
 
-      new Notification(opciones.titulo, notificationOptions);
+      const notif = new Notification(opciones.titulo, notificationOptions);
+      notif.onclick = () => {
+        try {
+          window.focus();
+          if (url.startsWith('/#/')) window.location.hash = url.slice(2);
+        } catch { /* ignore */ }
+        notif.close();
+      };
       if (opciones.vibrar !== false && 'vibrate' in navigator && typeof navigator.vibrate === 'function') {
         try { navigator.vibrate([200, 100, 200]); } catch { /* ignore */ }
       }
@@ -282,7 +307,7 @@ export async function probarNotificacionPush(): Promise<ResultadoActivar> {
       icon: '/android-chrome-192x192.png',
       badge: '/favicon-32x32.png',
       tag: 'gt-push-test',
-      data: { url: '/app/ajustes' },
+      data: { url: normalizarRutaPush('/app/ajustes') },
     };
 
     if (reg && 'showNotification' in reg) {

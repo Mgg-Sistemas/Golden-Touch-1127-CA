@@ -53,7 +53,7 @@ import { BarraLista, Paginador, type ControlFiltro } from '@/modules/libroFiscal
 import { ReportesView } from './ReportesView';
 import { BuzonFacturasExternasView } from './BuzonFacturasExternasView';
 import { listFacturasBuzon, ultimaCreacionBuzon, actualizarEstatusFacturaBuzon, type FacturaBuzon } from './facturasBuzon.repository';
-import { lanzarAvisoFactura } from './notificacionesDispositivo';
+import { lanzarAvisoFactura, yaFueAvisadaFactura } from './notificacionesDispositivo';
 // Multi-empresa (andamiaje F-ME2): empresa actual arriba del módulo. Oculto y
 // sin efecto mientras la base no traiga la empresa en las retenciones.
 import { useEmpresaActual, esEmpresaGt } from './empresaActual';
@@ -151,13 +151,16 @@ export function RetencionesPage() {
       // Si entró una factura nueva por realtime: alertar con sonido, vibración y push
       if (emitirAlerta && prevUltimaBuzonAlertaRef.current !== null && ultima > prevUltimaBuzonAlertaRef.current && facsEmpresa.length > 0) {
         const facReciente = facsEmpresa[0];
-        lanzarAvisoFactura(facReciente, { conSonido: true });
-        notify(`🧾 Factura recibida de ${facReciente.proveedorNombre || 'Proveedor'}: ${facReciente.facturaNumero || 'S/N'}`, 'info', {
-          push: true,
-          modulo: 'retenciones',
-          link: '/retenciones',
-          detail: `Monto: ${facReciente.moneda === 'USD' ? '$' : 'Bs'} ${Number(facReciente.montoTotal || 0).toLocaleString('es-VE', { minimumFractionDigits: 2 })}`,
-        });
+        if (!yaFueAvisadaFactura(facReciente.id)) {
+          lanzarAvisoFactura(facReciente, { conSonido: true });
+          notify(`🧾 Factura recibida de ${facReciente.proveedorNombre || 'Proveedor'}: ${facReciente.facturaNumero || 'S/N'}`, 'info', {
+            push: true,
+            modulo: 'retenciones',
+            link: '/app/retenciones',
+            dedup_key: `buzon:${facReciente.id}`,
+            detail: `Monto: ${facReciente.moneda === 'USD' ? '$' : 'Bs'} ${Number(facReciente.montoTotal || 0).toLocaleString('es-VE', { minimumFractionDigits: 2 })}`,
+          });
+        }
       }
       prevUltimaBuzonAlertaRef.current = ultima;
     } catch { /* el badge es best-effort: sin lectura, queda como estaba */ }

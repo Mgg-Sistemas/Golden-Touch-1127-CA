@@ -7,6 +7,33 @@ const TOAST_KIND_TO_NOTIF: Record<ToastKind, 'info' | 'success' | 'warning' | 'e
 };
 
 const refreshListeners = new Set<() => void>();
+/** Huellas de notificaciones cuyo Web Push ya fue emitido localmente en esta pestaña. */
+const pushRecientes = new Map<string, number>();
+
+function clavePushLocal(title: string, dedupKey?: string | null): string {
+  return dedupKey?.trim() || title.trim().toLowerCase();
+}
+
+export function registrarPushLocalEmitido(title: string, dedupKey?: string | null): void {
+  const ahora = Date.now();
+  pushRecientes.set(clavePushLocal(title, dedupKey), ahora);
+  if (pushRecientes.size > 80) {
+    for (const [k, t] of pushRecientes) {
+      if (ahora - t > 180_000) pushRecientes.delete(k);
+    }
+  }
+}
+
+export function fuePushEmitidoLocalmente(title: string, dedupKey?: string | null): boolean {
+  const clave = clavePushLocal(title, dedupKey);
+  const t = pushRecientes.get(clave);
+  if (t == null) return false;
+  if (Date.now() - t > 180_000) {
+    pushRecientes.delete(clave);
+    return false;
+  }
+  return true;
+}
 
 /** Suscriptores (campana del topbar) que se refrescan cuando llega una notif nueva. */
 export function onNotifRefresh(cb: () => void): () => void {
@@ -53,6 +80,7 @@ export function notify(
 ): void {
   toast(message, kind);
   if (options.push) {
+    registrarPushLocalEmitido(message, options.dedup_key);
     void emitirWebPush({
       titulo: message,
       cuerpo: options.detail || message,
