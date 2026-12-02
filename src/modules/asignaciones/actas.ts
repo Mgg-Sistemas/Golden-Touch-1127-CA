@@ -118,13 +118,14 @@ export function listaItemsActa(items: readonly ItemActa[]): string {
  * El cuerpo de la carta. Si nada es retornable (una dotación), no se le pide
  * «devolución inmediata» a nadie: sería pedirle que devuelva el uniforme.
  */
-export function parrafoActa(o: {
+export function fragmentosParrafoActa(o: {
   empresa: string;
   entregaNombre: string; entregaCedula: string; entregaCargo: string;
   recibeNombre: string;
+  recibeCedula?: string | null;
   items: readonly ItemActa[];
   observaciones?: string | null;
-}): string {
+}): { texto: string; negrita?: boolean }[] {
   const nombreEntrega = o.entregaNombre.trim()
     ? o.entregaNombre.toUpperCase()
     : '_______________________________';
@@ -133,15 +134,24 @@ export function parrafoActa(o: {
   const enTabla = o.items.length >= ITEMS_EN_TABLA;
   const que = enTabla ? 'los bienes que se detallan a continuación' : listaItemsActa(o.items);
   const obs = (o.observaciones ?? '').trim();
-  const finalidad = obs && obs.length <= 120 && !enTabla ? `, ${obs.replace(/\.$/, '')}` : '';
+  const finalidad = obs && obs.length <= 120 && !enTabla ? obs.replace(/\.$/, '') : '';
   const vuelve = o.items.some((i) => i.retornable !== false);
   const compromiso = vuelve
     ? 'comprometiéndose a su uso profesional, cuidado físico y devolución inmediata en caso de cese de la relación laboral.'
     : 'comprometiéndose a su uso profesional y cuidado físico.';
   const plural = o.items.length > 1 || enTabla;
-  return `Quien suscribe, ${quien}. Le hace entrega a: ${o.recibeNombre.toUpperCase()} ${que}${finalidad}. `
-    + `Por medio de esta se da constancia de que acepta que ${plural ? 'los bienes asignados son parte' : 'lo asignado es parte'} de sus herramientas de trabajo `
-    + `PROPIEDAD de ${o.empresa}, ${compromiso}`;
+  return [
+    { texto: `Quien suscribe, ${quien}. Le hace entrega a: ` },
+    { texto: o.recibeNombre.toUpperCase(), negrita: true },
+    ...(o.recibeCedula ? [{ texto: ` (C.I. ${cedulaConPuntos(o.recibeCedula)})`, negrita: true }] : []),
+    { texto: ` ${que}${finalidad ? "," : "."}`, negrita: !enTabla },
+    { texto: (finalidad ? ` ${finalidad}. ` : " ") + `Por medio de esta se da constancia de que acepta que ${plural ? 'los bienes asignados son parte' : 'lo asignado es parte'} de sus herramientas de trabajo `
+      + `PROPIEDAD de ${o.empresa}, ${compromiso}` },
+  ];
+}
+
+export function parrafoActa(o: Parameters<typeof fragmentosParrafoActa>[0]): string {
+  return fragmentosParrafoActa(o).map(({ texto }) => texto).join('');
 }
 
 /** Qué está mal con las fotos que se quieren subir. Null si todas sirven. */

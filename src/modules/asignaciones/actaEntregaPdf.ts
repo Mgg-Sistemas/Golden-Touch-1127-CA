@@ -9,13 +9,14 @@ import type { Empresa } from '@/modules/administracion/admin.repository';
    Sale con la empresa de la nómina de quien recibe (GT o MTO).
    Si no se indicó quién suscribe, la línea queda en blanco para escribirla.
    ============================================================ */
-import { loadLogoPdfEmpresa, dibujarLogoPdf } from '@/shared/lib/pdfLogo';
+import { cargarLogoActa, dibujarLogoActa } from './logoActa';
 import { pdfSafe } from '@/shared/lib/pdfSafe';
 import { previewPdf } from '@/shared/lib/reportePreview';
 import { identidadEmpresa, razonSocialTexto, ciudadCorta } from '@/shared/lib/empresa';
 import { date as fmtDate } from '@/shared/lib/format';
 import { CATEGORIA, type Asignacion, type PersonaMin } from './asignacionesReglas';
-import { ITEMS_EN_TABLA, cedulaConPuntos, fechaCartaVE, nombreCarta, parrafoActa, textoItemActa } from './actas';
+import { ITEMS_EN_TABLA, cedulaConPuntos, fechaCartaVE, nombreCarta, fragmentosParrafoActa, textoItemActa } from './actas';
+import { dibujarParrafoActa } from './dibujarParrafoActa';
 import type { ActaAsignacion } from './actas.repository';
 
 const GRIS: [number, number, number] = [110, 110, 110];
@@ -33,14 +34,14 @@ export async function verActaEntregaPdf(
   empresaActa?: Empresa,
 ): Promise<void> {
   if (acta.empresa_clave && !empresaActa) throw new Error('No se pudo identificar la empresa del documento.');
-  const clave = acta.empresa_clave ?? recibe?.empresa;
+  const clave = empresaActa?.clave ?? acta.empresa_clave ?? recibe?.empresa ?? 'GT';
   const base = identidadEmpresa(clave);
   const propia = !clave || (base.clave === clave && base.logoPropio);
   const emp = empresaActa ? { ...base, nombre: empresaActa.nombre, rif: empresaActa.rif ?? '',
     domicilio: propia ? base.domicilio : '', email: propia ? base.email : '', whatsapp: propia ? base.whatsapp : '' } : base;
   const empresa = razonSocialTexto(emp);
   const [{ jsPDF }, { default: autoTable }, logo] = await Promise.all([
-    import('jspdf'), import('jspdf-autotable'), propia ? loadLogoPdfEmpresa(clave).catch(() => null) : Promise.resolve(null),
+    import('jspdf'), import('jspdf-autotable'), cargarLogoActa(clave, empresaActa),
   ]);
   const doc = new jsPDF({ unit: 'pt', format: 'letter', orientation: 'portrait' });
   const W = doc.internal.pageSize.getWidth();
@@ -51,7 +52,7 @@ export async function verActaEntregaPdf(
   const limite = H - 70;
 
   const membrete = (): number => {
-    if (logo) { try { dibujarLogoPdf(doc, logo, M, M - 10, LOGO); } catch { /* el logo es opcional */ } }
+    if (logo) dibujarLogoActa(doc, logo, M, M - 10, LOGO);
     doc.setDrawColor(...NARANJA); doc.setLineWidth(1.2);
     doc.line(M, M + LOGO, W - M, M + LOGO);
     return M + LOGO + 26;
@@ -74,15 +75,12 @@ export async function verActaEntregaPdf(
   y += 26;
 
   const recibeNombre = recibe ? nombreCarta(recibe) : '—';
-  const parrafo = parrafoActa({
+  const parrafo = fragmentosParrafoActa({
     empresa,
     entregaNombre: acta.entrega_nombre ?? '', entregaCedula: acta.entrega_cedula ?? '', entregaCargo: acta.entrega_cargo ?? '',
-    recibeNombre, items, observaciones: acta.observaciones,
+    recibeNombre, recibeCedula: recibe?.cedula, items, observaciones: acta.observaciones,
   });
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5);
-  const lineas = doc.splitTextToSize(pdfSafe(parrafo), ancho) as string[];
-  doc.text(lineas, M, y, { align: 'justify', maxWidth: ancho, lineHeightFactor: 1.45 });
-  y += lineas.length * 10.5 * 1.45 + 10;
+  y = dibujarParrafoActa(doc, parrafo.map((f) => ({ ...f, texto: pdfSafe(f.texto) })), M, y, ancho) + 10;
 
   // Con muchos ítems, la lista va en tabla debajo del párrafo.
   if (items.length >= ITEMS_EN_TABLA) {
@@ -92,7 +90,7 @@ export async function verActaEntregaPdf(
       body: items.map((a, i) => [String(i + 1), pdfSafe(CATEGORIA[a.categoria]?.label ?? a.categoria), pdfSafe(textoItemActa(a)), a.retornable ? 'Sí' : 'No']),
       styles: { fontSize: 8.5, cellPadding: 3, textColor: 20, lineColor: [60, 60, 60], lineWidth: 0.5 },
       headStyles: { fillColor: [235, 235, 235], textColor: 20, fontStyle: 'bold' },
-      columnStyles: { 0: { cellWidth: 22, halign: 'center' }, 1: { cellWidth: 95 }, 3: { cellWidth: 46, halign: 'center' } },
+      columnStyles: { 0: { cellWidth: 22, halign: 'center' }, 1: { cellWidth: 95 }, 2: { fontStyle: 'bold' }, 3: { cellWidth: 46, halign: 'center' } },
       margin: { left: M, right: M },
       theme: 'grid',
     });
