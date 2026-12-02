@@ -22,9 +22,11 @@ import {
 
 interface Props {
   fechaEmision?: string | null;
+  onChangeFechaEmision?: (fechaEmision: string | null) => void;
   fechaVencimiento?: string | null;
   statusVencimiento: StatusVencimiento;
   notaTramite?: string | null;
+  presetSugeridoId?: string | null;
   disabled?: boolean;
   compacto?: boolean;
   onChange: (vals: {
@@ -36,9 +38,11 @@ interface Props {
 
 export function CampoVigenciaVencimiento({
   fechaEmision,
+  onChangeFechaEmision,
   fechaVencimiento,
   statusVencimiento,
   notaTramite,
+  presetSugeridoId,
   disabled = false,
   compacto = false,
   onChange,
@@ -136,13 +140,29 @@ export function CampoVigenciaVencimiento({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '.4rem', width: '100%' }}>
-      {/* Fila principal: Fecha de vencimiento + Status + Indicador de cercanía */}
+      {/* Fila principal: Fecha de Emisión (opcional editable) + Fecha de vencimiento + Status */}
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: '.5rem', flexWrap: 'wrap' }}>
+        {onChangeFechaEmision && (
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '.2rem', flex: '1 1 135px', minWidth: 135 }}>
+            <span className="muted hint" style={{ fontSize: '.7rem' }}>
+              Fecha Emisión
+            </span>
+            <input
+              type="date"
+              className="input"
+              disabled={disabled}
+              style={{ fontSize: '.78rem', padding: '.25rem .45rem', width: '100%' }}
+              value={fechaEmision || ''}
+              onChange={(e) => onChangeFechaEmision(e.target.value || null)}
+            />
+          </label>
+        )}
+
         {/* Input Fecha de Vencimiento */}
         <label style={{ display: 'flex', flexDirection: 'column', gap: '.2rem', flex: '1 1 140px', minWidth: 140 }}>
           <span className="muted hint" style={{ fontSize: '.7rem', display: 'flex', justifyContent: 'space-between' }}>
             <span>Fecha Vencimiento</span>
-            {fechaEmision && <span title="Vigencia contada desde emisión">Emisión: {fechaEmision}</span>}
+            {!onChangeFechaEmision && fechaEmision && <span title="Vigencia contada desde emisión">Emisión: {fechaEmision}</span>}
           </span>
           <input
             type="date"
@@ -244,26 +264,31 @@ export function CampoVigenciaVencimiento({
 
           {/* Fila de presets rápidos */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.25rem' }}>
-            {PRESETS_TIEMPO_VIGENCIA.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="btn btn-ghost btn-xs"
-                style={{
-                  fontSize: '.68rem',
-                  padding: '.15rem .4rem',
-                  height: 'auto',
-                  border: '1px solid var(--border)',
-                  background: 'var(--surface-1)',
-                  borderRadius: 4,
-                  whiteSpace: 'nowrap',
-                }}
-                onClick={() => handleAplicarPreset(p.id)}
-                title={`Traducir a fecha de vencimiento (+${p.cantidad} ${p.unidad})`}
-              >
-                {compacto ? p.labelCorto : p.label}
-              </button>
-            ))}
+            {PRESETS_TIEMPO_VIGENCIA.map((p) => {
+              const sugerido = presetSugeridoId === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  style={{
+                    fontSize: '.68rem',
+                    padding: '.15rem .4rem',
+                    height: 'auto',
+                    border: sugerido ? '1px solid #ff8a00' : '1px solid var(--border)',
+                    background: sugerido ? 'rgba(255, 138, 0, 0.14)' : 'var(--surface-1)',
+                    color: sugerido ? '#ff8a00' : undefined,
+                    fontWeight: sugerido ? 700 : undefined,
+                    borderRadius: 4,
+                    whiteSpace: 'nowrap',
+                  }}
+                  onClick={() => handleAplicarPreset(p.id)}
+                  title={`${sugerido ? 'Sugerido para este tipo · ' : ''}Traducir a fecha de vencimiento (+${p.cantidad} ${p.unidad})`}
+                >
+                  {sugerido ? '⭐ ' : ''}{compacto ? p.labelCorto : p.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* Formulario personalizado de tiempo de vigencia */}

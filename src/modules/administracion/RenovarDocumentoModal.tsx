@@ -13,6 +13,11 @@ import { useQuien } from '@/shared/lib/directorioUsuarios';
 import type { DocumentoEmpresa, AdminRepo } from './admin.repository';
 import type { Moneda } from './administracionCalculo';
 import { diasRestantes, resolverActorVisible } from './admin.repository';
+import {
+  PRESETS_TIEMPO_VIGENCIA,
+  SUGERENCIA_POR_TIPO_DOCUMENTO,
+  sumarTiempoVigencia,
+} from './administracionVigencia';
 import { extraerMensajeError, mensajeErrorSubidaAdmin } from './adminErrores';
 
 function tamanoFmt(b: number | null): string {
@@ -305,6 +310,35 @@ export function RenovarDocumentoModal({
               disabled={guardando}
             />
           </label>
+        </div>
+
+        {/* Presets rápidos de vigencia desde emisión */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.3rem', alignItems: 'center' }}>
+          <span className="muted hint" style={{ fontSize: '.72rem', marginRight: '.25rem' }}>
+            ⏱️ Aplicar plazo:
+          </span>
+          {PRESETS_TIEMPO_VIGENCIA.filter((p) => !p.esNoVence).map((p) => {
+            const sugerido = SUGERENCIA_POR_TIPO_DOCUMENTO[documento.tipo]?.presetId === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                disabled={guardando}
+                className="btn btn-ghost btn-xs"
+                style={{
+                  fontSize: '.7rem',
+                  padding: '.15rem .45rem',
+                  border: sugerido ? '1px solid #ff8a00' : '1px solid var(--border)',
+                  background: sugerido ? 'rgba(255, 138, 0, 0.14)' : 'var(--surface-1)',
+                  color: sugerido ? '#ff8a00' : undefined,
+                  fontWeight: sugerido ? 700 : undefined,
+                }}
+                onClick={() => setFechaVencimiento(sumarTiempoVigencia(fechaEmision || undefined, p.cantidad, p.unidad))}
+              >
+                {sugerido ? '⭐ ' : ''}{p.labelCorto}
+              </button>
+            );
+          })}
         </div>
 
         {/* Cuenta regresiva en vivo */}

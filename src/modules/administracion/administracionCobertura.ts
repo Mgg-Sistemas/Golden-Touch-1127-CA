@@ -5,6 +5,7 @@
    Coexiste con la etiqueta de fase operativa; no la reemplaza.
    ============================================================ */
 import type { CentroRequerido, DocumentoEmpresa, TipoDocumento } from './admin.repository';
+import { resolverParafiscalPorTipo } from './administracionParafiscal';
 import { statusConAviso } from './administracionVigencia';
 
 export interface CoberturaCentro {
@@ -51,7 +52,13 @@ export function coberturaCentro(
     const faltantes: TipoDocumento[] = [];
     let cubiertos = 0;
     for (const tipo of tipos) {
-      const cubierto = documentos.some((d) => d.tipo === tipo && perteneceAlCentro(d, centro, centroDeCarpeta) && docCubre(d, hoyRef));
+      const cubierto = documentos.some((d) => {
+        if (!perteneceAlCentro(d, centro, centroDeCarpeta) || !docCubre(d, hoyRef)) return false;
+        if (d.tipo === tipo) return true;
+        // Si se requiere el organismo parafiscal base (p. ej. 'ivss' o 'inces'), una solvencia válida lo cubre.
+        const pf = resolverParafiscalPorTipo(d.tipo);
+        return pf !== null && pf.organismo.id === tipo && pf.pieza?.key === 'solvencia';
+      });
       if (cubierto) cubiertos += 1;
       else faltantes.push(tipo);
     }

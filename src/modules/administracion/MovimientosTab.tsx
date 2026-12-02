@@ -144,7 +144,7 @@ export function MovimientosTab({ repo, empresaClave, empresas, puedeEscribir = t
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setImportar(true)}>⬆ Importar</button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReporteModal(true)} disabled={!movs.length} title="Abrir reporte dinámico y exportación">📊 Reporte Dinámico</button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setParafiscal(true)}
-                title="Calcular y registrar un parafiscal (FAOV / BANAVIH)">⚖ Parafiscal</button>
+                title="Registrar o calcular parafiscales (BANAVIH / FAOV, INCES, IVSS Trimestral, MINTRAS / RNET Trimestral)">⚖ Parafiscal</button>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => setForm({ mov: null })}>+ Registrar</button>
             </div>
           )}

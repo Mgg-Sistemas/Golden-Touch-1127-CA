@@ -423,43 +423,77 @@ export const ETIQUETA_CARPETA: Record<string, string> = {
   otros: 'Otros Archivos',
 };
 
-/** Tipo de papel legal, permiso minero o solvencia. */
+/** Tipo de papel legal, permiso minero, contrato o solvencia parafiscal. */
 export type TipoDocumento =
   | 'rupdae'
   | 'ragda'
+  | 'rum'
   | 'mintras'
+  | 'mintras_declaracion'
+  | 'mintras_pago'
+  | 'mintras_solvencia'
   | 'inces'
+  | 'inces_declaracion'
+  | 'inces_pago'
+  | 'inces_solvencia'
   | 'ivss'
+  | 'ivss_planilla'
+  | 'ivss_pago'
+  | 'ivss_solvencia'
   | 'faov'
+  | 'faov_planilla'
+  | 'faov_pago'
+  | 'faov_solvencia'
   | 'acta_constitutiva'
   | 'acta_modificacion'
+  | 'publicacion_mercantil'
   | 'rif'
   | 'cedula'
   | 'cedula_socio'
   | 'rif_socio'
   | 'patente_municipal'
+  | 'licencia_actividades_economicas'
   | 'solvencia_municipal'
   | 'permiso_ambiental'
   | 'permiso_minero'
+  | 'contrato_arrendamiento'
+  | 'alianza_estrategica'
   | 'otro';
 
 export const TIPO_DOCUMENTO_LABEL: Record<TipoDocumento, string> = {
   rupdae: 'RUPDAE (Actividades Económicas)',
   ragda: 'RAGDA (Degradación Ambiental)',
-  mintras: 'MINTRAS (Ministerio del Trabajo)',
+  rum: 'RUM (Registro Único Minero · 3 años)',
+  mintras: 'MINTRAS / RNET (Registro Laboral)',
+  mintras_declaracion: 'MINTRAS / RNET · Declaración (Trimestral)',
+  mintras_pago: 'MINTRAS / RNET · Pago (Trimestral)',
+  mintras_solvencia: 'MINTRAS / RNET · Solvencia (Trimestral)',
   inces: 'INCES (Solvencia / Certificado)',
-  ivss: 'IVSS (Seguro Social)',
-  faov: 'FAOV / BANAVIH (Vivienda)',
+  inces_declaracion: 'INCES · Declaración (Trimestral)',
+  inces_pago: 'INCES · Pagos (Trimestral)',
+  inces_solvencia: 'INCES · Solvencia (Trimestral)',
+  ivss: 'IVSS (Seguro Social · Trimestral)',
+  ivss_planilla: 'IVSS · Planilla (Trimestral)',
+  ivss_pago: 'IVSS · Pago (Trimestral)',
+  ivss_solvencia: 'IVSS · Solvencia (Trimestral)',
+  faov: 'BANAVIH / FAOV (Vivienda · Mensual)',
+  faov_planilla: 'BANAVIH / FAOV · Planilla (Mensual)',
+  faov_pago: 'BANAVIH / FAOV · Pago (Mensual)',
+  faov_solvencia: 'BANAVIH / FAOV · Solvencia (Mensual)',
   acta_constitutiva: 'Acta / Carta Constitutiva',
   acta_modificacion: 'Acta de Asamblea / Modificación',
+  publicacion_mercantil: 'Publicaciones Mercantiles',
   rif: 'RIF Jurídico',
   cedula: 'Cédula del Representante',
   cedula_socio: 'Cédula de Identidad (Socio)',
   rif_socio: 'RIF Personal (Socio)',
   patente_municipal: 'Patente de Industria y Comercio',
+  licencia_actividades_economicas: 'Licencia de Actividades Económicas (3 años)',
   solvencia_municipal: 'Solvencia Municipal',
   permiso_ambiental: 'Permiso Ambiental / MINEC',
   permiso_minero: 'Permiso / Concesión Minera',
+  contrato_arrendamiento: 'Contrato de Arrendamiento',
+  alianza_estrategica: 'Alianza Estratégica',
   otro: 'Otro Documento',
 };
 
@@ -573,21 +607,59 @@ export function limpiarNombreArchivo(nombreArchivo: string): string {
 /** Infiere automáticamente carpeta y tipo de documento a partir del nombre del archivo. */
 export function inferirCarpetaYTipo(nombreArchivo: string): { carpeta: CarpetaDocumento; tipo: TipoDocumento } {
   const s = nombreArchivo.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const esDeclaracion = /declar|(?:^|[^a-z0-9])decl(?:[^a-z0-9]|$)/i.test(s);
+  const esPlanilla = /planill/i.test(s);
+  const esPago = /pago|pagos|comprob|recib|depos|transf/i.test(s);
+  const esSolvencia = /solv|certif/i.test(s);
+
   if (/rupdae/i.test(s)) return { carpeta: 'permisos_mineros', tipo: 'rupdae' };
   if (/ra[cg]da/i.test(s)) return { carpeta: 'permisos_mineros', tipo: 'ragda' };
-  if (/miner|concesion|minec|ambient|senafim|rum/i.test(s)) return { carpeta: 'permisos_mineros', tipo: 'permiso_minero' };
-  if (/mintra/i.test(s)) return { carpeta: 'laboral_parafiscal', tipo: 'mintras' };
-  if (/inces/i.test(s)) return { carpeta: 'laboral_parafiscal', tipo: 'inces' };
-  if (/ivss|seguro/i.test(s)) return { carpeta: 'laboral_parafiscal', tipo: 'ivss' };
-  if (/faov|banavih|habitat/i.test(s)) return { carpeta: 'laboral_parafiscal', tipo: 'faov' };
+  if (/(?:^|[^a-z0-9])rum(?:[^a-z0-9]|$)|registro.*unico.*minero/i.test(s)) return { carpeta: 'permisos_mineros', tipo: 'rum' };
+
+  if (/mintra|rnet/i.test(s)) {
+    if (esDeclaracion) return { carpeta: 'laboral_parafiscal', tipo: 'mintras_declaracion' };
+    if (esPago) return { carpeta: 'laboral_parafiscal', tipo: 'mintras_pago' };
+    if (esSolvencia) return { carpeta: 'laboral_parafiscal', tipo: 'mintras_solvencia' };
+    return { carpeta: 'laboral_parafiscal', tipo: 'mintras' };
+  }
+  if (/inces/i.test(s)) {
+    if (esDeclaracion) return { carpeta: 'laboral_parafiscal', tipo: 'inces_declaracion' };
+    if (esPago) return { carpeta: 'laboral_parafiscal', tipo: 'inces_pago' };
+    if (esSolvencia) return { carpeta: 'laboral_parafiscal', tipo: 'inces_solvencia' };
+    return { carpeta: 'laboral_parafiscal', tipo: 'inces' };
+  }
+  if (/ivss|seguro/i.test(s)) {
+    if (esPlanilla) return { carpeta: 'laboral_parafiscal', tipo: 'ivss_planilla' };
+    if (esPago) return { carpeta: 'laboral_parafiscal', tipo: 'ivss_pago' };
+    if (esSolvencia) return { carpeta: 'laboral_parafiscal', tipo: 'ivss_solvencia' };
+    return { carpeta: 'laboral_parafiscal', tipo: 'ivss' };
+  }
+  if (/faov|banavih|habitat/i.test(s)) {
+    if (esPlanilla) return { carpeta: 'laboral_parafiscal', tipo: 'faov_planilla' };
+    if (esPago) return { carpeta: 'laboral_parafiscal', tipo: 'faov_pago' };
+    if (esSolvencia) return { carpeta: 'laboral_parafiscal', tipo: 'faov_solvencia' };
+    return { carpeta: 'laboral_parafiscal', tipo: 'faov' };
+  }
+
+  if (/publicaci.*mercantil|mercantil.*publicaci|gaceta.*mercantil/i.test(s)) {
+    return { carpeta: 'legal_constitutivo', tipo: 'publicacion_mercantil' };
+  }
   if (/carta.*const|acta.*const/i.test(s)) return { carpeta: 'legal_constitutivo', tipo: 'acta_constitutiva' };
   if (/asamble|modific/i.test(s)) return { carpeta: 'legal_constitutivo', tipo: 'acta_modificacion' };
   if (/rif.*socio|rif.*personal/i.test(s)) return { carpeta: 'socios_representantes', tipo: 'rif_socio' };
   if (/rif/i.test(s)) return { carpeta: 'legal_constitutivo', tipo: 'rif' };
   if (/socio|accionista|cedula/i.test(s)) return { carpeta: 'socios_representantes', tipo: 'cedula_socio' };
+
+  if (/licencia.*activ.*econom|activ.*econom.*licencia/i.test(s)) {
+    return { carpeta: 'tributario_fiscal', tipo: 'licencia_actividades_economicas' };
+  }
   if (/patente|alcald|municip|actividad.*econom/i.test(s)) return { carpeta: 'tributario_fiscal', tipo: 'patente_municipal' };
   if (/bombero/i.test(s)) return { carpeta: 'tributario_fiscal', tipo: 'solvencia_municipal' };
-  if (/contrat|arrendam|propuesta/i.test(s)) return { carpeta: 'contratos_servicios', tipo: 'otro' };
+
+  if (/alianza/i.test(s)) return { carpeta: 'contratos_servicios', tipo: 'alianza_estrategica' };
+  if (/arrendam/i.test(s)) return { carpeta: 'contratos_servicios', tipo: 'contrato_arrendamiento' };
+  if (/contrat|propuesta|convenio|acuerdo/i.test(s)) return { carpeta: 'contratos_servicios', tipo: 'otro' };
+  if (/permiso.*min|minera(?!l)|minero|concesion|minec|ambient|senafim/i.test(s)) return { carpeta: 'permisos_mineros', tipo: 'permiso_minero' };
   return { carpeta: 'otros', tipo: 'otro' };
 }
 

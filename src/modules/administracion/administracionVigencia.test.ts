@@ -6,6 +6,8 @@ import {
   statusConAviso,
   ordenPrioridad,
   PRESETS_TIEMPO_VIGENCIA,
+  SUGERENCIA_POR_TIPO_DOCUMENTO,
+  clasificacionesLegalesParaEmpresa,
 } from './administracionVigencia';
 
 describe('statusConAviso (umbral por aviso_dias del ítem)', () => {
@@ -105,11 +107,28 @@ describe('administracionVigencia', () => {
     expect(res1a.badgeLabel).toContain('Vigente');
   });
 
-  it('incluye catálogo completo de presets de vigencia', () => {
-    expect(PRESETS_TIEMPO_VIGENCIA.length).toBeGreaterThanOrEqual(7);
+  it('incluye catálogo completo de presets de vigencia (incluyendo 3 años)', () => {
+    expect(PRESETS_TIEMPO_VIGENCIA.length).toBeGreaterThanOrEqual(8);
     expect(PRESETS_TIEMPO_VIGENCIA.some((p) => p.id === '15d')).toBe(true);
     expect(PRESETS_TIEMPO_VIGENCIA.some((p) => p.id === '1a')).toBe(true);
+    expect(PRESETS_TIEMPO_VIGENCIA.some((p) => p.id === '3a' && p.cantidad === 3 && p.unidad === 'anos')).toBe(true);
     expect(PRESETS_TIEMPO_VIGENCIA.some((p) => p.id === 'no_vence')).toBe(true);
+    expect(sumarTiempoVigencia('2026-11-30', 3, 'anos')).toBe('2029-11-30');
+    expect(SUGERENCIA_POR_TIPO_DOCUMENTO.rum?.presetId).toBe('3a');
+    expect(SUGERENCIA_POR_TIPO_DOCUMENTO.licencia_actividades_economicas?.presetId).toBe('3a');
+    expect(SUGERENCIA_POR_TIPO_DOCUMENTO.ivss_solvencia?.presetId).toBe('90d');
+    expect(SUGERENCIA_POR_TIPO_DOCUMENTO.mintras_declaracion?.presetId).toBe('90d');
+  });
+
+  it('devuelve clasificaciones legales específicas para F. Gometal, Mineral Group G. y M.I.T.S', () => {
+    const fg = clasificacionesLegalesParaEmpresa({ clave: 'FG', nombre: 'F. Gometal, C.A.' });
+    expect(fg.map((x) => x.tipo)).toEqual(['publicacion_mercantil', 'contrato_arrendamiento']);
+
+    const mgg = clasificacionesLegalesParaEmpresa({ clave: 'MGG', nombre: 'Mineral Group Guayana C.A.' });
+    expect(mgg.map((x) => x.tipo)).toEqual(['licencia_actividades_economicas', 'rum']);
+
+    const mits = clasificacionesLegalesParaEmpresa({ clave: 'MITS', nombre: 'M.I.T.S, C.A.' });
+    expect(mits.map((x) => x.tipo)).toEqual(['alianza_estrategica']);
   });
 
   it('genera detalle hover completo con días y tiempo restante', () => {

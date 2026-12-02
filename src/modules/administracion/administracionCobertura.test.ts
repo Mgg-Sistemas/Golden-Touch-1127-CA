@@ -46,4 +46,16 @@ describe('coberturaCentro (N de M contra checklist)', () => {
     const [cob] = coberturaCentro(centros, requeridos, [d], HOY);
     expect(cob).toMatchObject({ cubiertos: 1, pct: 100 });
   });
+
+  it('una solvencia parafiscal específica cubre el requisito del organismo base', () => {
+    const centros = [{ id: 'c1', nombre: 'Acopio 1' }];
+    const requeridos = [req('c1', 'ivss'), req('c1', 'inces')];
+    const documentos = [
+      doc('c1', 'ivss_solvencia', en(60)),
+      doc('c1', 'inces_pago', en(60)), // pago solo no equivale a solvencia
+    ];
+    const [cob] = coberturaCentro(centros, requeridos, documentos, HOY);
+    expect(cob).toMatchObject({ requeridos: 2, cubiertos: 1, pct: 50 });
+    expect(cob.faltantes).toEqual(['inces']);
+  });
 });

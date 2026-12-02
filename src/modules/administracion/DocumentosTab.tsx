@@ -48,7 +48,18 @@ import {
 } from './GestionarCarpetasModal';
 import {
   obtenerDetalleHoverVigencia,
+  SUGERENCIA_POR_TIPO_DOCUMENTO,
+  PRESETS_TIEMPO_VIGENCIA,
+  sumarTiempoVigencia,
+  calcularStatusPorCercania,
+  clasificacionesLegalesParaEmpresa,
+  type ClasificacionLegalEsperada,
 } from './administracionVigencia';
+import {
+  PARAFISCALES_CATALOGO,
+  resolverParafiscalPorTipo,
+} from './administracionParafiscal';
+import { tokenPeriodo, type Moneda } from './administracionCalculo';
 import {
   ETIQUETA_CARPETA,
   TIPO_DOCUMENTO_LABEL,
@@ -58,9 +69,11 @@ import {
   inferirCarpetaYTipo,
   limpiarNombreArchivo,
   type AdminRepo,
+  type Carpeta,
   type DocumentoEmpresa,
   type Empresa,
   type InfoCarpetaDoc,
+  type Prioridad,
   type StatusVencimiento,
   type TipoDocumento,
 } from './admin.repository';
@@ -89,6 +102,7 @@ interface StagedFile {
   file: File;
   empresaClave: string;
   carpeta: string;
+  subcarpetaId: string;
   centroAcopioId?: string;
   responsable?: string;
   tipo: TipoDocumento;
@@ -100,33 +114,187 @@ interface StagedFile {
   entidadEmisora: string;
   numeroRegistro: string;
   notaTramite: string;
+  badgeTexto: string;
+  prioridad: '' | Prioridad;
+  avisoDias: string;
+  costoGestion: string;
+  monedaCosto: Moneda;
+  gestionId: string;
+  periodoRef: string;
 }
 
 const OPCIONES_TIPO_DOC: SearchOption[] = [
   // Permisos Mineros y Ambientales
   { value: 'rupdae', label: 'RUPDAE · Registro Único de Actividades Económicas', hint: 'Min. Minas', group: 'Permisos Mineros y Ambientales', groupIcon: '⛏️' },
   { value: 'ragda', label: 'RAGDA · Registro Ambiental y Degradación', hint: 'MinEc', group: 'Permisos Mineros y Ambientales', groupIcon: '⛏️' },
+  { value: 'rum', label: 'RUM · Registro Único Minero (Vigencia 3 años)', hint: '3 años', group: 'Permisos Mineros y Ambientales', groupIcon: '⛏️', keywords: ['rum', 'registro unico minero', 'minero', '3 anos'] },
   { value: 'permiso_minero', label: 'Permiso / Concesión Minera Oficial', hint: 'Minas', group: 'Permisos Mineros y Ambientales', groupIcon: '⛏️' },
   { value: 'permiso_ambiental', label: 'Permiso Ambiental / MINEC / Rasda', hint: 'Ambiental', group: 'Permisos Mineros y Ambientales', groupIcon: '⛏️' },
   // Laboral y Parafiscales
-  { value: 'mintras', label: 'MINTRAS · Registro Laboral Obligatorio', hint: 'Trabajo', group: 'Laboral y Parafiscales', groupIcon: '⚖️' },
-  { value: 'inces', label: 'INCES · Solvencia / Certificado de Aporte', hint: 'Parafiscal', group: 'Laboral y Parafiscales', groupIcon: '⚖️' },
-  { value: 'ivss', label: 'IVSS · Solvencia de Seguro Social Obligatorio', hint: 'Parafiscal', group: 'Laboral y Parafiscales', groupIcon: '⚖️' },
-  { value: 'faov', label: 'FAOV / BANAVIH · Solvencia Fondo de Vivienda', hint: 'Parafiscal', group: 'Laboral y Parafiscales', groupIcon: '⚖️' },
+  { value: 'inces_declaracion', label: 'INCES · Declaración (Trimestral)', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['inces', 'declaracion', 'trimestral'] },
+  { value: 'inces_pago', label: 'INCES · Pagos / Comprobante (Trimestral)', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['inces', 'pago', 'pagos', 'trimestral'] },
+  { value: 'inces_solvencia', label: 'INCES · Solvencia (Trimestral)', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['inces', 'solvencia', 'certificado'] },
+  { value: 'inces', label: 'INCES · Expediente General Parafiscal', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️' },
+  { value: 'faov_planilla', label: 'BANAVIH / FAOV · Planilla (Mensual)', hint: 'Mensual', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['banavih', 'faov', 'planilla', 'vivienda'] },
+  { value: 'faov_pago', label: 'BANAVIH / FAOV · Pago (Mensual)', hint: 'Mensual', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['banavih', 'faov', 'pago', 'vivienda'] },
+  { value: 'faov_solvencia', label: 'BANAVIH / FAOV · Solvencia (Mensual)', hint: 'Mensual', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['banavih', 'faov', 'solvencia', 'vivienda'] },
+  { value: 'faov', label: 'BANAVIH / FAOV · Expediente General Vivienda', hint: 'Mensual', group: 'Laboral y Parafiscales', groupIcon: '⚖️' },
+  { value: 'ivss_planilla', label: 'IVSS · Planilla (Trimestral)', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['ivss', 'seguro social', 'planilla', 'trimestral'] },
+  { value: 'ivss_pago', label: 'IVSS · Pago (Trimestral)', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['ivss', 'seguro social', 'pago', 'trimestral'] },
+  { value: 'ivss_solvencia', label: 'IVSS · Solvencia (Trimestral)', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['ivss', 'seguro social', 'solvencia', 'trimestral'] },
+  { value: 'ivss', label: 'IVSS · Expediente General Seguro Social', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️' },
+  { value: 'mintras_declaracion', label: 'MINTRAS / RNET · Declaración (Trimestral)', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['mintras', 'rnet', 'declaracion', 'trimestral'] },
+  { value: 'mintras_pago', label: 'MINTRAS / RNET · Pago (Trimestral)', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['mintras', 'rnet', 'pago', 'trimestral'] },
+  { value: 'mintras_solvencia', label: 'MINTRAS / RNET · Solvencia (Trimestral)', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['mintras', 'rnet', 'solvencia', 'trimestral'] },
+  { value: 'mintras', label: 'MINTRAS / RNET · Registro Laboral Obligatorio', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['mintras', 'rnet', 'trabajo'] },
   // Legal y Estatutario
   { value: 'acta_constitutiva', label: 'Carta / Acta Constitutiva de la Empresa', hint: 'Registro', group: 'Legal y Estatutario', groupIcon: '📜' },
   { value: 'acta_modificacion', label: 'Acta de Asamblea / Modificación Estatutos', hint: 'Estatutos', group: 'Legal y Estatutario', groupIcon: '📜' },
+  { value: 'publicacion_mercantil', label: 'Publicaciones Mercantiles (Registro Mercantil)', hint: 'Legal', group: 'Legal y Estatutario', groupIcon: '📜', keywords: ['publicacion mercantil', 'publicaciones mercantiles', 'gaceta', 'gometal'] },
   { value: 'rif', label: 'RIF Jurídico de la Empresa (SENIAT)', hint: 'SENIAT', group: 'Legal y Estatutario', groupIcon: '📜' },
   // Socios y Representantes
   { value: 'cedula_socio', label: 'Cédula de Identidad de Socio', hint: 'Identificación', group: 'Socios y Representantes', groupIcon: '👥' },
   { value: 'rif_socio', label: 'RIF Personal de Socio (SENIAT)', hint: 'SENIAT', group: 'Socios y Representantes', groupIcon: '👥' },
   { value: 'cedula', label: 'Cédula de Identidad Representante Legal', hint: 'Identificación', group: 'Socios y Representantes', groupIcon: '👥' },
   // Tributario y Municipal
+  { value: 'licencia_actividades_economicas', label: 'Licencia de Actividades Económicas (Vigencia 3 años)', hint: '3 años', group: 'Tributario y Municipal', groupIcon: '🏛️', keywords: ['licencia', 'actividades economicas', 'municipal', 'mgg', '3 anos'] },
   { value: 'patente_municipal', label: 'Patente de Industria y Comercio', hint: 'Alcaldía', group: 'Tributario y Municipal', groupIcon: '🏛️' },
   { value: 'solvencia_municipal', label: 'Solvencia Municipal / Aseo / Inmuebles', hint: 'Alcaldía', group: 'Tributario y Municipal', groupIcon: '🏛️' },
+  // Contratos y Acuerdos
+  { value: 'contrato_arrendamiento', label: 'Contrato de Arrendamiento', hint: 'Contrato', group: 'Contratos y Acuerdos', groupIcon: '📑', keywords: ['contrato', 'arrendamiento', 'alquiler', 'gometal', 'mineral group'] },
+  { value: 'alianza_estrategica', label: 'Alianza Estratégica', hint: 'Acuerdo', group: 'Contratos y Acuerdos', groupIcon: '📑', keywords: ['alianza', 'estrategica', 'mits', 'convenio'] },
   // Otros
   { value: 'otro', label: 'Otro Documento / Respaldo General', hint: 'General', group: 'Otros Archivos', groupIcon: '📁' },
 ];
+
+function aplicarMetadatosSugeridosTipo(
+  item: StagedFile,
+  nuevoTipo: TipoDocumento,
+  carpetasMap: Map<string, InfoCarpetaDoc>,
+): StagedFile {
+  const sug = SUGERENCIA_POR_TIPO_DOCUMENTO[nuevoTipo];
+  const pf = resolverParafiscalPorTipo(nuevoTipo);
+  const carpeta = sug?.carpetaSugerida ?? item.carpeta;
+  const carpetaObj = carpetasMap.get(carpeta);
+  const hoyIso = new Date().toISOString().slice(0, 10);
+  const baseFecha = item.fechaEmision || hoyIso;
+  const entidadAnteriorSug = SUGERENCIA_POR_TIPO_DOCUMENTO[item.tipo]?.entidadSugerida ?? '';
+  const entidad = !item.entidadEmisora || item.entidadEmisora === entidadAnteriorSug
+    ? (sug?.entidadSugerida ?? item.entidadEmisora)
+    : item.entidadEmisora;
+
+  let fechaVencimiento = item.fechaVencimiento;
+  let statusVencimiento = item.statusVencimiento;
+  if (sug?.presetId) {
+    const preset = PRESETS_TIEMPO_VIGENCIA.find((p) => p.id === sug.presetId);
+    if (preset?.esNoVence) {
+      fechaVencimiento = '';
+      statusVencimiento = 'no_vence';
+    } else if (preset && (!item.fechaVencimiento || SUGERENCIA_POR_TIPO_DOCUMENTO[item.tipo]?.presetId)) {
+      fechaVencimiento = sumarTiempoVigencia(baseFecha, preset.cantidad, preset.unidad);
+      statusVencimiento = calcularStatusPorCercania(fechaVencimiento).status;
+    }
+  }
+
+  let periodoRef = item.periodoRef;
+  let badgeTexto = item.badgeTexto;
+  if (pf) {
+    periodoRef = tokenPeriodo(baseFecha, pf.organismo.periodicidad);
+    badgeTexto = (pf.pieza ? `${pf.pieza.label} ${periodoRef}` : periodoRef).slice(0, 16);
+  }
+
+  return {
+    ...item,
+    tipo: nuevoTipo,
+    carpeta,
+    centroAcopioId: item.centroAcopioId || carpetaObj?.centroAcopioId || undefined,
+    responsable: item.responsable || carpetaObj?.responsable || '',
+    entidadEmisora: entidad,
+    fechaVencimiento,
+    statusVencimiento,
+    periodoRef,
+    badgeTexto,
+  };
+}
+
+/** Barra contextual compartida para obligaciones parafiscales (INCES, BANAVIH/FAOV, IVSS, MINTRAS/RNET). */
+function AsistenteParafiscalDoc({
+  tipo,
+  periodoRef,
+  disabled,
+  onSelectTipo,
+  onChangePeriodo,
+}: {
+  tipo: TipoDocumento;
+  periodoRef?: string;
+  disabled?: boolean;
+  onSelectTipo: (nuevoTipo: TipoDocumento) => void;
+  onChangePeriodo?: (periodo: string) => void;
+}) {
+  const pf = resolverParafiscalPorTipo(tipo);
+  if (!pf) return null;
+  const { organismo, pieza } = pf;
+
+  return (
+    <div
+      style={{
+        marginTop: '.55rem',
+        padding: '.5rem .65rem',
+        borderRadius: 6,
+        background: 'rgba(168, 85, 247, 0.08)',
+        border: '1px solid rgba(168, 85, 247, 0.35)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '.4rem',
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '.4rem' }}>
+        <span style={{ fontSize: '.74rem', fontWeight: 700, color: '#c084fc' }}>
+          ⚖ {organismo.nombre} · Periodicidad: {organismo.periodicidadLabel}
+        </span>
+        {onChangePeriodo && (
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '.3rem', fontSize: '.7rem' }}>
+            <span className="muted">Período:</span>
+            <input
+              type="text"
+              className="input input-sm"
+              style={{ width: 92, fontSize: '.72rem', padding: '.12rem .35rem' }}
+              value={periodoRef ?? ''}
+              disabled={disabled}
+              placeholder={organismo.periodicidad === 'trimestral' ? '2026-T4' : '2026-12'}
+              onChange={(e) => onChangePeriodo(e.target.value)}
+            />
+          </label>
+        )}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '.35rem', flexWrap: 'wrap' }}>
+        <span className="muted hint" style={{ fontSize: '.7rem' }}>Tipo de soporte:</span>
+        {organismo.piezas.map((p) => {
+          const activa = pieza?.key === p.key;
+          return (
+            <button
+              key={p.key}
+              type="button"
+              disabled={disabled}
+              className={`btn btn-xs ${activa ? 'btn-primary' : 'btn-ghost'}`}
+              style={{
+                fontSize: '.7rem',
+                padding: '.15rem .45rem',
+                border: activa ? '1px solid #a855f7' : '1px solid var(--border)',
+                background: activa ? '#a855f7' : 'var(--surface-1)',
+                color: activa ? '#fff' : 'var(--text)',
+                fontWeight: activa ? 700 : 500,
+              }}
+              onClick={() => onSelectTipo(p.tipoDocumento as TipoDocumento)}
+            >
+              {activa ? '✓ ' : ''}{p.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export function DocumentosTab({
   repo,
@@ -205,9 +373,11 @@ export function DocumentosTab({
   // Honorarios: para enganchar el documento a la gestion que lo tramito.
   const [gestiones, setGestiones] = useState<Gestion[]>([]);
   const [profesionales, setProfesionales] = useState<Profesional[]>([]);
+  const [subcarpetas, setSubcarpetas] = useState<Carpeta[]>([]);
   useEffect(() => {
     repo.listGestiones(empresaClave || undefined).then(setGestiones).catch(() => setGestiones([]));
     repo.listProfesionales().then(setProfesionales).catch(() => setProfesionales([]));
+    repo.listCarpetas(empresaClave || undefined).then(setSubcarpetas).catch(() => setSubcarpetas([]));
   }, [repo, empresaClave]);
   const nombreProf = useMemo(() => new Map(profesionales.map((p) => [p.id, p.nombre])), [profesionales]);
   const mapaCentros = useMemo(() => new Map(centros.map((c) => [c.id, c.nombre])), [centros]);
@@ -218,6 +388,8 @@ export function DocumentosTab({
   const [archivosEnEspera, setArchivosEnEspera] = useState<StagedFile[] | null>(null);
   const [subiendoLote, setSubiendoLote] = useState(false);
   const [progresoLote, setProgresoLote] = useState<{ actual: number; total: number; nombre: string } | null>(null);
+  const [tipoPreseleccionado, setTipoPreseleccionado] = useState<{ tipo: TipoDocumento; titulo?: string; socioNombre?: string } | null>(null);
+  const [verPanelControl, setVerPanelControl] = useState(false);
 
   // Modales
   const [docDetalle, setDocDetalle] = useState<DocumentoEmpresa | null>(null);
@@ -390,6 +562,8 @@ export function DocumentosTab({
 
     const permitidos = rawFiles.slice(0, MAX_ARCHIVOS_POR_INTENTO);
     const validos: StagedFile[] = [];
+    const presetClick = tipoPreseleccionado;
+    if (presetClick) setTipoPreseleccionado(null);
 
     for (const f of permitidos) {
       if (f.size > MAX_TAMANO_BYTES) {
@@ -397,25 +571,36 @@ export function DocumentosTab({
         continue;
       }
 
-      const { carpeta, tipo } = inferirCarpetaYTipo(f.name);
-      const carpetaObj = carpetas.find((cp) => cp.id === carpeta);
-      validos.push({
+      const inferido = inferirCarpetaYTipo(f.name);
+      const tipoFinal = presetClick?.tipo ?? inferido.tipo;
+      const carpetaFinal = SUGERENCIA_POR_TIPO_DOCUMENTO[tipoFinal]?.carpetaSugerida ?? inferido.carpeta;
+      const carpetaObj = carpetas.find((cp) => cp.id === carpetaFinal);
+      const baseItem: StagedFile = {
         id: `staged-${Math.random().toString(36).slice(2)}`,
         file: f,
-        empresaClave: empresaClave || empresas[0]?.clave || 'GT',
-        carpeta,
-        centroAcopioId: carpetaObj?.centroAcopioId || (filtroCentro !== 'todos' ? filtroCentro : undefined),
+        empresaClave: empresaClave || empresas.find((e) => e.activa)?.clave || empresas[0]?.clave || 'GT',
+        carpeta: carpetaFinal,
+        subcarpetaId: '',
+        centroAcopioId: carpetaObj?.centroAcopioId || (filtroCentro !== 'todos' && filtroCentro !== 'general' && filtroCentro !== 'centros' ? filtroCentro : undefined),
         responsable: carpetaObj?.responsable || (filtroResponsable !== 'todos' ? filtroResponsable : ''),
-        tipo,
-        nombre: limpiarNombreArchivo(f.name),
+        tipo: tipoFinal,
+        nombre: presetClick?.titulo || limpiarNombreArchivo(f.name),
         fechaEmision: '',
         fechaVencimiento: '',
         statusVencimiento: 'vigente',
-        socioNombre: '',
+        socioNombre: presetClick?.socioNombre || '',
         entidadEmisora: '',
         numeroRegistro: '',
         notaTramite: '',
-      });
+        badgeTexto: '',
+        prioridad: '',
+        avisoDias: '',
+        costoGestion: '',
+        monedaCosto: 'USD',
+        gestionId: '',
+        periodoRef: '',
+      };
+      validos.push(aplicarMetadatosSugeridosTipo(baseItem, tipoFinal, mapaCarpetas));
     }
 
     if (validos.length > 0) {
@@ -445,6 +630,9 @@ export function DocumentosTab({
       const item = archivosEnEspera[i];
       setProgresoLote({ actual: i + 1, total, nombre: `Procesando «${item.file.name}» (${tamanoFmt(item.file.size)})` });
 
+      const avisoNum = item.avisoDias.trim() !== '' ? Math.max(0, Math.round(Number(item.avisoDias) || 0)) : null;
+      const costoNum = item.costoGestion.trim() !== '' ? Number(item.costoGestion.replace(',', '.')) : null;
+
       try {
         await repo.subirDocumento(
           item.empresaClave,
@@ -453,6 +641,7 @@ export function DocumentosTab({
           {
             nombre: item.nombre,
             carpeta: item.carpeta,
+            subcarpetaId: item.subcarpetaId || null,
             centroAcopioId: item.centroAcopioId || mapaCarpetas.get(item.carpeta)?.centroAcopioId || null,
             responsable: item.responsable || mapaCarpetas.get(item.carpeta)?.responsable || null,
             fechaEmision: item.fechaEmision || null,
@@ -462,6 +651,12 @@ export function DocumentosTab({
             entidadEmisora: item.entidadEmisora || null,
             numeroRegistro: item.numeroRegistro || null,
             notaTramite: item.notaTramite || null,
+            badgeTexto: item.badgeTexto.trim() || null,
+            prioridad: item.prioridad || null,
+            avisoDias: avisoNum,
+            costoGestion: costoNum !== null && Number.isFinite(costoNum) ? Math.round(costoNum * 100) / 100 : null,
+            monedaCosto: costoNum !== null && Number.isFinite(costoNum) ? item.monedaCosto : null,
+            gestionId: item.gestionId || null,
           },
           currentActor,
           (msg) => {
@@ -603,6 +798,14 @@ export function DocumentosTab({
           >
             💬 Alerta WhatsApp
           </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setVerPanelControl((v) => !v)}
+            title="Ver matriz de obligaciones parafiscales (INCES, BANAVIH, IVSS, MINTRAS/RNET) y clasificación legal por empresa"
+          >
+            ⚖ Control Parafiscal y Legal {verPanelControl ? '▲' : '▼'}
+          </button>
           {puedeEscribir && (
             <button
               type="button"
@@ -645,6 +848,143 @@ export function DocumentosTab({
             <button type="button" className="btn btn-ghost btn-xs" onClick={() => setVerAlertaWsp(false)}>✕ Cerrar</button>
           </div>
           <CompartirWhatsapp texto={textoAlertaWsp} />
+        </div>
+      )}
+
+      {/* Panel de Control Parafiscal (INCES, BANAVIH, IVSS, MINTRAS/RNET) y Clasificación Legal */}
+      {verPanelControl && (
+        <div className="card" style={{ margin: 0, padding: '.85rem 1rem', display: 'flex', flexDirection: 'column', gap: '.85rem', borderColor: 'rgba(255, 138, 0, 0.45)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '.5rem' }}>
+            <div>
+              <strong style={{ fontSize: '.92rem', color: 'var(--text)' }}>
+                ⚖ Matriz Parafiscal y Clasificación Legal por Empresa
+              </strong>
+              <p className="muted hint" style={{ margin: '.15rem 0 0', fontSize: '.74rem' }}>
+                Haz clic en cualquier pieza o requisito para cargar el archivo ya preclasificado con su tipo y vigencia legal.
+              </p>
+            </div>
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => setVerPanelControl(false)}>✕ Cerrar</button>
+          </div>
+
+          {/* 1. Obligaciones Parafiscales */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '.6rem' }}>
+            {PARAFISCALES_CATALOGO.map((org) => (
+              <div
+                key={org.id}
+                style={{
+                  border: '1px solid var(--border)',
+                  borderRadius: '8px',
+                  padding: '.65rem .75rem',
+                  background: 'var(--surface-1)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '.45rem',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.3rem' }}>
+                  <strong style={{ fontSize: '.82rem', color: 'var(--text)' }}>{org.nombre}</strong>
+                  <span
+                    className="badge"
+                    style={{
+                      fontSize: '.66rem',
+                      background: org.periodicidad === 'trimestral' ? 'rgba(168, 85, 247, 0.14)' : 'rgba(56, 189, 248, 0.14)',
+                      color: org.periodicidad === 'trimestral' ? '#c084fc' : '#38bdf8',
+                      borderColor: org.periodicidad === 'trimestral' ? '#a855f7' : '#38bdf8',
+                      fontWeight: 700,
+                    }}
+                  >
+                    ⏱ {org.periodicidadLabel}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.3rem' }}>
+                  {org.piezas.map((p) => {
+                    const tipoP = p.tipoDocumento as TipoDocumento;
+                    const existentes = docs.filter((d) => d.tipo === tipoP);
+                    const alDia = existentes.some((d) => d.statusVencimiento === 'vigente' || d.statusVencimiento === 'por_vencer' || d.statusVencimiento === 'no_vence');
+                    return (
+                      <button
+                        key={p.key}
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        style={{
+                          fontSize: '.7rem',
+                          padding: '.18rem .45rem',
+                          borderRadius: 6,
+                          border: alDia ? '1px solid #10b981' : '1px solid var(--border)',
+                          background: alDia ? 'rgba(16, 185, 129, 0.12)' : 'rgba(255,255,255,0.03)',
+                          color: alDia ? '#10b981' : 'var(--text)',
+                        }}
+                        title={
+                          alDia
+                            ? `${p.label} cargado (${existentes.length}). Clic para subir otro soporte.`
+                            : `Subir ${org.nombre} · ${p.label}`
+                        }
+                        onClick={() => {
+                          if (!puedeEscribir) return;
+                          setTipoPreseleccionado({
+                            tipo: tipoP,
+                            titulo: `${org.nombre} · ${p.label} (${org.periodicidadLabel})`,
+                          });
+                          fileInputRef.current?.click();
+                        }}
+                      >
+                        {alDia ? '✓' : '+'} {p.label}
+                        {existentes.length > 0 && ` (${existentes.length})`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* 2. Lineamientos de Documentación Legal por Empresa */}
+          {(() => {
+            const empObj = empresaClave ? empresas.find((e) => e.clave === empresaClave) : null;
+            const reglas: ClasificacionLegalEsperada[] = clasificacionesLegalesParaEmpresa(empObj);
+            if (reglas.length === 0) return null;
+            return (
+              <div style={{ borderTop: '1px dashed var(--border)', paddingTop: '.65rem' }}>
+                <div style={{ fontSize: '.76rem', fontWeight: 700, color: '#ff8a00', marginBottom: '.45rem' }}>
+                  📜 Clasificación Legal Específica {empObj ? `· ${empObj.nombre}` : 'por Empresa (F. Gometal · MGG · M.I.T.S)'}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.4rem' }}>
+                  {reglas.map((r) => {
+                    const encontrado = docs.some((d) => d.tipo === r.tipo);
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        style={{
+                          fontSize: '.72rem',
+                          padding: '.25rem .55rem',
+                          borderRadius: 6,
+                          border: encontrado ? '1px solid #10b981' : '1px dashed #ff8a00',
+                          background: encontrado ? 'rgba(16, 185, 129, 0.1)' : 'rgba(255, 138, 0, 0.08)',
+                          color: encontrado ? '#10b981' : 'var(--text)',
+                        }}
+                        title={`Cargar ${r.tituloSugerido}`}
+                        onClick={() => {
+                          if (!puedeEscribir) return;
+                          setTipoPreseleccionado({
+                            tipo: r.tipo,
+                            titulo: r.tituloSugerido,
+                            socioNombre: r.contraparteSugerida,
+                          });
+                          fileInputRef.current?.click();
+                        }}
+                      >
+                        {encontrado ? '✓' : '+'} {!empObj && `${r.empresaEtiqueta}: `}
+                        <strong>{r.tituloSugerido}</strong>
+                        <span className="muted" style={{ marginLeft: '.3rem' }}>({r.vigenciaEtiqueta})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -917,6 +1257,21 @@ export function DocumentosTab({
                           <span className="adm-chip" style={{ fontSize: '.7rem' }}>
                             {TIPO_DOCUMENTO_LABEL[d.tipo] || d.tipo}
                           </span>
+                          {d.badgeTexto && (
+                            <span
+                              className="badge"
+                              style={{
+                                fontSize: '.66rem',
+                                background: 'rgba(255, 138, 0, 0.14)',
+                                color: '#ff8a00',
+                                borderColor: 'rgba(255, 138, 0, 0.45)',
+                                padding: '.05rem .32rem',
+                                fontWeight: 700,
+                              }}
+                            >
+                              🏷️ {d.badgeTexto}
+                            </span>
+                          )}
                           {!empresaClave && (
                             <span className="badge" style={{ fontSize: '.68rem', background: 'rgba(255,255,255,0.06)' }}>
                               🏢 {d.empresaClave}
@@ -1255,7 +1610,28 @@ export function DocumentosTab({
                     />
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '.6rem', alignItems: 'flex-start' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '.6rem', alignItems: 'flex-start' }}>
+                    {/* Empresa */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}>
+                      <span className="muted hint" style={{ fontSize: '.7rem' }}>Empresa</span>
+                      <select
+                        className="select select-sm"
+                        style={{ fontSize: '.78rem' }}
+                        value={item.empresaClave}
+                        disabled={subiendoLote}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setArchivosEnEspera(archivosEnEspera.map((x) => (x.id === item.id ? { ...x, empresaClave: val, subcarpetaId: '' } : x)));
+                        }}
+                      >
+                        {empresas.filter((em) => em.activa || em.clave === item.empresaClave).map((em) => (
+                          <option key={em.id} value={em.clave}>
+                            🏢 {em.nombre} ({em.clave})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
                     {/* Carpeta con Barra de Búsqueda */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}>
                       <span className="muted hint" style={{ fontSize: '.7rem' }}>Carpeta</span>
@@ -1281,6 +1657,30 @@ export function DocumentosTab({
                       />
                     </div>
 
+                    {/* Subcarpeta si existen subcarpetas configuradas */}
+                    {subcarpetas.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}>
+                        <span className="muted hint" style={{ fontSize: '.7rem' }}>Subcarpeta (Opcional)</span>
+                        <select
+                          className="select select-sm"
+                          style={{ fontSize: '.78rem' }}
+                          value={item.subcarpetaId}
+                          disabled={subiendoLote}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setArchivosEnEspera(archivosEnEspera.map((x) => (x.id === item.id ? { ...x, subcarpetaId: val } : x)));
+                          }}
+                        >
+                          <option value="">Sin subcarpeta</option>
+                          {subcarpetas
+                            .filter((sc) => !sc.empresaClave || sc.empresaClave === item.empresaClave)
+                            .map((sc) => (
+                              <option key={sc.id} value={sc.id}>📂 {sc.nombre}</option>
+                            ))}
+                        </select>
+                      </div>
+                    )}
+
                     {/* Tipo Documento con Barra de Búsqueda */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}>
                       <span className="muted hint" style={{ fontSize: '.7rem' }}>Tipo Documento</span>
@@ -1288,7 +1688,11 @@ export function DocumentosTab({
                         options={OPCIONES_TIPO_DOC}
                         value={item.tipo}
                         onChange={(val) => {
-                          setArchivosEnEspera(archivosEnEspera.map((x) => x.id === item.id ? { ...x, tipo: val as TipoDocumento } : x));
+                          setArchivosEnEspera(
+                            archivosEnEspera.map((x) =>
+                              x.id === item.id ? aplicarMetadatosSugeridosTipo(x, val as TipoDocumento, mapaCarpetas) : x,
+                            ),
+                          );
                         }}
                         placeholder="Buscar tipo de documento…"
                       />
@@ -1328,14 +1732,14 @@ export function DocumentosTab({
                       />
                     </div>
 
-                    {/* Nombre del Socio si aplica */}
+                    {/* Socio / Titular / Contraparte */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}>
-                      <span className="muted hint" style={{ fontSize: '.7rem' }}>Socio / Titular (Opcional)</span>
+                      <span className="muted hint" style={{ fontSize: '.7rem' }}>Socio / Titular / Contraparte</span>
                       <input
                         type="text"
                         className="input"
                         style={{ fontSize: '.78rem', padding: '.3rem .5rem' }}
-                        placeholder="Ej: Pedro Pérez"
+                        placeholder="Ej: Mineral Group, C.A. / Pedro Pérez"
                         value={item.socioNombre}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -1345,13 +1749,76 @@ export function DocumentosTab({
                     </div>
                   </div>
 
-                  {/* Campo Dual de Vigencia y Presets */}
+                  {/* Asistente contextual Parafiscal (INCES, BANAVIH, IVSS, MINTRAS/RNET) */}
+                  <AsistenteParafiscalDoc
+                    tipo={item.tipo}
+                    periodoRef={item.periodoRef}
+                    disabled={subiendoLote}
+                    onSelectTipo={(nuevoTipo) => {
+                      setArchivosEnEspera(
+                        archivosEnEspera.map((x) =>
+                          x.id === item.id ? aplicarMetadatosSugeridosTipo(x, nuevoTipo, mapaCarpetas) : x,
+                        ),
+                      );
+                    }}
+                    onChangePeriodo={(periodo) => {
+                      setArchivosEnEspera(
+                        archivosEnEspera.map((x) => {
+                          if (x.id !== item.id) return x;
+                          const pf = resolverParafiscalPorTipo(x.tipo);
+                          const badge = (pf?.pieza ? `${pf.pieza.label} ${periodo}` : periodo).trim().slice(0, 16);
+                          return { ...x, periodoRef: periodo, badgeTexto: badge };
+                        }),
+                      );
+                    }}
+                  />
+
+                  {/* Sugerencia legal de vigencia (ej. RUM 3 años, Licencia Act. Económicas 3 años) */}
+                  {SUGERENCIA_POR_TIPO_DOCUMENTO[item.tipo] && !resolverParafiscalPorTipo(item.tipo) && (
+                    <div
+                      style={{
+                        marginTop: '.45rem',
+                        padding: '.3rem .55rem',
+                        borderRadius: 6,
+                        background: 'rgba(255, 138, 0, 0.08)',
+                        border: '1px solid rgba(255, 138, 0, 0.3)',
+                        fontSize: '.72rem',
+                        color: '#ff8a00',
+                        fontWeight: 600,
+                      }}
+                    >
+                      ⭐ {TIPO_DOCUMENTO_LABEL[item.tipo]} · {SUGERENCIA_POR_TIPO_DOCUMENTO[item.tipo]?.vigenciaTexto}
+                    </div>
+                  )}
+
+                  {/* Campo Dual de Vigencia, Fecha de Emisión y Presets */}
                   <div style={{ marginTop: '.65rem', paddingTop: '.6rem', borderTop: '1px dashed var(--border)' }}>
                     <CampoVigenciaVencimiento
                       fechaEmision={item.fechaEmision || null}
+                      onChangeFechaEmision={(nuevaEmision) => {
+                        setArchivosEnEspera(
+                          archivosEnEspera.map((x) => {
+                            if (x.id !== item.id) return x;
+                            const emisionStr = nuevaEmision || '';
+                            const sug = SUGERENCIA_POR_TIPO_DOCUMENTO[x.tipo];
+                            const preset = sug ? PRESETS_TIEMPO_VIGENCIA.find((p) => p.id === sug.presetId) : undefined;
+                            if (emisionStr && preset && !preset.esNoVence) {
+                              const venc = sumarTiempoVigencia(emisionStr, preset.cantidad, preset.unidad);
+                              return {
+                                ...x,
+                                fechaEmision: emisionStr,
+                                fechaVencimiento: venc,
+                                statusVencimiento: calcularStatusPorCercania(venc).status,
+                              };
+                            }
+                            return { ...x, fechaEmision: emisionStr };
+                          }),
+                        );
+                      }}
                       fechaVencimiento={item.fechaVencimiento || null}
                       statusVencimiento={item.statusVencimiento}
                       notaTramite={item.notaTramite || null}
+                      presetSugeridoId={SUGERENCIA_POR_TIPO_DOCUMENTO[item.tipo]?.presetId ?? null}
                       disabled={subiendoLote}
                       compacto
                       onChange={(v) => {
@@ -1369,6 +1836,176 @@ export function DocumentosTab({
                         );
                       }}
                     />
+                  </div>
+
+                  {/* Registro, Organismo, Prioridad, Honorario y Nota */}
+                  <div
+                    style={{
+                      marginTop: '.6rem',
+                      paddingTop: '.55rem',
+                      borderTop: '1px dashed var(--border)',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+                      gap: '.5rem',
+                    }}
+                  >
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '.18rem' }}>
+                      <span className="muted hint" style={{ fontSize: '.7rem' }}>Entidad u Organismo Emisor</span>
+                      <input
+                        type="text"
+                        className="input input-sm"
+                        style={{ fontSize: '.76rem' }}
+                        placeholder="Ej: INCES, IVSS, Alcaldía, Registro Mercantil…"
+                        value={item.entidadEmisora}
+                        disabled={subiendoLote}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setArchivosEnEspera(archivosEnEspera.map((x) => (x.id === item.id ? { ...x, entidadEmisora: val } : x)));
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '.18rem' }}>
+                      <span className="muted hint" style={{ fontSize: '.7rem' }}>N° Registro / Planilla / Expediente</span>
+                      <input
+                        type="text"
+                        className="input input-sm"
+                        style={{ fontSize: '.76rem' }}
+                        placeholder="Ej: RUM-2026-001, Planilla N°…"
+                        value={item.numeroRegistro}
+                        disabled={subiendoLote}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setArchivosEnEspera(archivosEnEspera.map((x) => (x.id === item.id ? { ...x, numeroRegistro: val } : x)));
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '.18rem' }}>
+                      <span className="muted hint" style={{ fontSize: '.7rem' }}>Etiqueta corta / Período</span>
+                      <input
+                        type="text"
+                        maxLength={16}
+                        className="input input-sm"
+                        style={{ fontSize: '.76rem' }}
+                        placeholder="Ej: 2026-T4, 3 años"
+                        value={item.badgeTexto}
+                        disabled={subiendoLote}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setArchivosEnEspera(archivosEnEspera.map((x) => (x.id === item.id ? { ...x, badgeTexto: val } : x)));
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '.18rem' }}>
+                      <span className="muted hint" style={{ fontSize: '.7rem' }}>Prioridad</span>
+                      <select
+                        className="select select-sm"
+                        style={{ fontSize: '.76rem' }}
+                        value={item.prioridad}
+                        disabled={subiendoLote}
+                        onChange={(e) => {
+                          const val = e.target.value as '' | Prioridad;
+                          setArchivosEnEspera(archivosEnEspera.map((x) => (x.id === item.id ? { ...x, prioridad: val } : x)));
+                        }}
+                      >
+                        <option value="">Sin prioridad</option>
+                        <option value="alta">🔴 Alta</option>
+                        <option value="media">🟠 Media</option>
+                        <option value="baja">🟢 Baja</option>
+                      </select>
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '.18rem' }}>
+                      <span className="muted hint" style={{ fontSize: '.7rem' }}>Avisar (días antes)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={1}
+                        className="input input-sm"
+                        style={{ fontSize: '.76rem' }}
+                        placeholder="30"
+                        value={item.avisoDias}
+                        disabled={subiendoLote}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setArchivosEnEspera(archivosEnEspera.map((x) => (x.id === item.id ? { ...x, avisoDias: val } : x)));
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '.18rem' }}>
+                      <span className="muted hint" style={{ fontSize: '.7rem' }}>Costo / Arancel (Opcional)</span>
+                      <div style={{ display: 'flex', gap: '.25rem' }}>
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          className="input input-sm"
+                          style={{ fontSize: '.76rem', flex: 1 }}
+                          placeholder="0.00"
+                          value={item.costoGestion}
+                          disabled={subiendoLote}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setArchivosEnEspera(archivosEnEspera.map((x) => (x.id === item.id ? { ...x, costoGestion: val } : x)));
+                          }}
+                        />
+                        <select
+                          className="select select-sm"
+                          style={{ width: 64, fontSize: '.76rem' }}
+                          value={item.monedaCosto}
+                          disabled={subiendoLote}
+                          onChange={(e) => {
+                            const val = e.target.value === 'Bs' ? 'Bs' : 'USD';
+                            setArchivosEnEspera(archivosEnEspera.map((x) => (x.id === item.id ? { ...x, monedaCosto: val } : x)));
+                          }}
+                        >
+                          <option value="USD">USD</option>
+                          <option value="Bs">Bs</option>
+                        </select>
+                      </div>
+                    </label>
+
+                    {gestiones.length > 0 && (
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: '.18rem' }}>
+                        <span className="muted hint" style={{ fontSize: '.7rem' }}>Enlazar a Honorario / Gestión</span>
+                        <select
+                          className="select select-sm"
+                          style={{ fontSize: '.76rem' }}
+                          value={item.gestionId}
+                          disabled={subiendoLote}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setArchivosEnEspera(archivosEnEspera.map((x) => (x.id === item.id ? { ...x, gestionId: val } : x)));
+                          }}
+                        >
+                          <option value="">Sin enlazar</option>
+                          {gestiones.filter((g) => g.estado !== 'anulada').map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.concepto} · {nombreProf.get(g.profesionalId ?? '') ?? 'sin prof.'}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '.18rem', gridColumn: 'span 2' }}>
+                      <span className="muted hint" style={{ fontSize: '.7rem' }}>Nota / Observación / Referencia</span>
+                      <input
+                        type="text"
+                        className="input input-sm"
+                        style={{ fontSize: '.76rem' }}
+                        placeholder="Ej: Trimestre T4 2026 · Contrato a Mineral Group, C.A."
+                        value={item.notaTramite}
+                        disabled={subiendoLote}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setArchivosEnEspera(archivosEnEspera.map((x) => (x.id === item.id ? { ...x, notaTramite: val } : x)));
+                        }}
+                      />
+                    </label>
                   </div>
                 </div>
               );
@@ -1655,6 +2292,26 @@ export function DocumentosTab({
                   />
                 </div>
               </div>
+
+              <AsistenteParafiscalDoc
+                tipo={docDetalle.tipo}
+                disabled={!puedeEscribir}
+                onSelectTipo={async (nuevoTipo) => {
+                  try {
+                    const act = await repo.editarDocumento(
+                      docDetalle.id,
+                      { tipo: nuevoTipo },
+                      undefined,
+                      `Soporte parafiscal clasificado como: ${TIPO_DOCUMENTO_LABEL[nuevoTipo] || nuevoTipo}`,
+                    );
+                    setDocDetalle(act);
+                    toast('Clasificación parafiscal actualizada.', 'success');
+                    await cargar();
+                  } catch (err) {
+                    toast(err instanceof Error ? err.message : 'Error al actualizar', 'error');
+                  }
+                }}
+              />
             </div>
 
             {/* Formulario Interactivo de Vigencia y Presets */}
@@ -1665,9 +2322,25 @@ export function DocumentosTab({
 
               <CampoVigenciaVencimiento
                 fechaEmision={docDetalle.fechaEmision}
+                onChangeFechaEmision={async (nuevaEmision) => {
+                  try {
+                    const act = await repo.editarDocumento(
+                      docDetalle.id,
+                      { fechaEmision: nuevaEmision },
+                      undefined,
+                      `Fecha de emisión actualizada: ${nuevaEmision || 'Sin fecha'}`,
+                    );
+                    setDocDetalle(act);
+                    toast('Fecha de emisión actualizada.', 'success');
+                    await cargar();
+                  } catch (err) {
+                    toast(err instanceof Error ? err.message : 'Error al actualizar', 'error');
+                  }
+                }}
                 fechaVencimiento={docDetalle.fechaVencimiento}
                 statusVencimiento={docDetalle.statusVencimiento}
                 notaTramite={docDetalle.notaTramite}
+                presetSugeridoId={SUGERENCIA_POR_TIPO_DOCUMENTO[docDetalle.tipo]?.presetId ?? null}
                 disabled={!puedeEscribir}
                 onChange={async (vals) => {
                   try {

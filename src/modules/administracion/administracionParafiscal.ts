@@ -16,6 +16,101 @@ export interface TierFaov {
   label: string;
 }
 
+export type OrganismoParafiscalId = 'inces' | 'faov' | 'ivss' | 'mintras';
+export type PiezaParafiscalKey = 'declaracion' | 'planilla' | 'pago' | 'solvencia';
+
+export interface PiezaParafiscalDef {
+  key: PiezaParafiscalKey;
+  label: string;
+  tipoDocumento: string;
+}
+
+export interface OrganismoParafiscalDef {
+  id: OrganismoParafiscalId;
+  nombre: string;
+  proveedorNombre: string;
+  periodicidad: 'mensual' | 'trimestral';
+  periodicidadLabel: string;
+  entidadEmisora: string;
+  piezas: PiezaParafiscalDef[];
+}
+
+/**
+ * Catálogo normativo de organismos parafiscales y laborales.
+ * Define periodicidad oficial y las piezas documentales exigidas para cada uno:
+ *  - INCES: Trimestral (Declaración, Solvencia, Pagos)
+ *  - BANAVIH / FAOV: Mensual (Planilla, Pago, Solvencia)
+ *  - IVSS: Trimestral (Planilla, Pago, Solvencia)
+ *  - MINTRAS / RNET: Trimestral (Declaración, Pago, Solvencia)
+ */
+export const PARAFISCALES_CATALOGO: OrganismoParafiscalDef[] = [
+  {
+    id: 'inces',
+    nombre: 'INCES',
+    proveedorNombre: 'INCES',
+    periodicidad: 'trimestral',
+    periodicidadLabel: 'Trimestral',
+    entidadEmisora: 'INCES · Instituto Nacional de Capacitación y Educación Socialista',
+    piezas: [
+      { key: 'declaracion', label: 'Declaración', tipoDocumento: 'inces_declaracion' },
+      { key: 'pago', label: 'Pagos', tipoDocumento: 'inces_pago' },
+      { key: 'solvencia', label: 'Solvencia', tipoDocumento: 'inces_solvencia' },
+    ],
+  },
+  {
+    id: 'faov',
+    nombre: 'BANAVIH / FAOV',
+    proveedorNombre: 'BANAVIH',
+    periodicidad: 'mensual',
+    periodicidadLabel: 'Mensual',
+    entidadEmisora: 'BANAVIH · Fondo de Ahorro Obligatorio para la Vivienda (FAOV)',
+    piezas: [
+      { key: 'planilla', label: 'Planilla', tipoDocumento: 'faov_planilla' },
+      { key: 'pago', label: 'Pago', tipoDocumento: 'faov_pago' },
+      { key: 'solvencia', label: 'Solvencia', tipoDocumento: 'faov_solvencia' },
+    ],
+  },
+  {
+    id: 'ivss',
+    nombre: 'IVSS',
+    proveedorNombre: 'IVSS',
+    periodicidad: 'trimestral',
+    periodicidadLabel: 'Trimestral',
+    entidadEmisora: 'IVSS · Instituto Venezolano de los Seguros Sociales',
+    piezas: [
+      { key: 'planilla', label: 'Planilla', tipoDocumento: 'ivss_planilla' },
+      { key: 'pago', label: 'Pago', tipoDocumento: 'ivss_pago' },
+      { key: 'solvencia', label: 'Solvencia', tipoDocumento: 'ivss_solvencia' },
+    ],
+  },
+  {
+    id: 'mintras',
+    nombre: 'MINTRAS / RNET',
+    proveedorNombre: 'MINTRAS / RNET',
+    periodicidad: 'trimestral',
+    periodicidadLabel: 'Trimestral',
+    entidadEmisora: 'MINTRAS / RNET · Ministerio del Poder Popular para el Proceso Social de Trabajo',
+    piezas: [
+      { key: 'declaracion', label: 'Declaración', tipoDocumento: 'mintras_declaracion' },
+      { key: 'pago', label: 'Pago', tipoDocumento: 'mintras_pago' },
+      { key: 'solvencia', label: 'Solvencia', tipoDocumento: 'mintras_solvencia' },
+    ],
+  },
+];
+
+/** Resuelve el organismo y pieza parafiscal a partir de un `TipoDocumento`. */
+export function resolverParafiscalPorTipo(tipo: string): {
+  organismo: OrganismoParafiscalDef;
+  pieza: PiezaParafiscalDef | null;
+} | null {
+  for (const org of PARAFISCALES_CATALOGO) {
+    if (org.id === tipo) return { organismo: org, pieza: null };
+    const pieza = org.piezas.find((p) => p.tipoDocumento === tipo);
+    if (pieza) return { organismo: org, pieza };
+  }
+  return null;
+}
+
 export const FAOV_TIERS: TierFaov[] = [
   { nivel: 'hasta50', factor: 165, label: 'Nómina ≤ 50 trabajadores' },
   { nivel: 'hasta100', factor: 330, label: 'Nómina 51–100 trabajadores' },

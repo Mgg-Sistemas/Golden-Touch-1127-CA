@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { calcularFaov, tierPorTrabajadores, factoresValidos, FAOV_TIERS } from './administracionParafiscal';
+import {
+  calcularFaov,
+  tierPorTrabajadores,
+  factoresValidos,
+  FAOV_TIERS,
+  PARAFISCALES_CATALOGO,
+  resolverParafiscalPorTipo,
+} from './administracionParafiscal';
 
 describe('parafiscales FAOV', () => {
   it('elige el factor por el tamaño de la nómina', () => {
@@ -46,5 +53,36 @@ describe('factores ajustables · si cambia la Gaceta no hay que tocar codigo', (
     expect(factoresValidos([{ nivel: 'hasta50', factor: 0, label: 'x' }])).toBe(false);
     expect(factoresValidos([...nuevos.slice(0, 2)])).toBe(false);
     expect(factoresValidos([{ ...nuevos[0], factor: -5 }, nuevos[1], nuevos[2]])).toBe(false);
+  });
+});
+
+describe('PARAFISCALES_CATALOGO y piezas normativas', () => {
+  it('define INCES, BANAVIH/FAOV, IVSS y MINTRAS/RNET con sus piezas y periodicidades exactas', () => {
+    const porId = new Map(PARAFISCALES_CATALOGO.map((o) => [o.id, o]));
+
+    expect(porId.get('inces')?.periodicidad).toBe('trimestral');
+    expect(porId.get('inces')?.piezas.map((p) => p.label)).toEqual(['Declaración', 'Pagos', 'Solvencia']);
+
+    expect(porId.get('faov')?.periodicidad).toBe('mensual');
+    expect(porId.get('faov')?.piezas.map((p) => p.label)).toEqual(['Planilla', 'Pago', 'Solvencia']);
+
+    expect(porId.get('ivss')?.periodicidad).toBe('trimestral');
+    expect(porId.get('ivss')?.piezas.map((p) => p.label)).toEqual(['Planilla', 'Pago', 'Solvencia']);
+
+    expect(porId.get('mintras')?.periodicidad).toBe('trimestral');
+    expect(porId.get('mintras')?.piezas.map((p) => p.label)).toEqual(['Declaración', 'Pago', 'Solvencia']);
+  });
+
+  it('resuelve organismo y pieza desde subtipos específicos y tipos base', () => {
+    const ivssPlanilla = resolverParafiscalPorTipo('ivss_planilla');
+    expect(ivssPlanilla?.organismo.id).toBe('ivss');
+    expect(ivssPlanilla?.organismo.periodicidad).toBe('trimestral');
+    expect(ivssPlanilla?.pieza?.key).toBe('planilla');
+
+    const rnetDecl = resolverParafiscalPorTipo('mintras_declaracion');
+    expect(rnetDecl?.organismo.id).toBe('mintras');
+    expect(rnetDecl?.pieza?.key).toBe('declaracion');
+
+    expect(resolverParafiscalPorTipo('rupdae')).toBeNull();
   });
 });

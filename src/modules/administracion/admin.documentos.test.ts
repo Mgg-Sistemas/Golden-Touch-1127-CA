@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { crearRepoDemo } from './demo/datosDemoAdministracion';
+import { inferirCarpetaYTipo, TIPO_DOCUMENTO_LABEL } from './admin.repository';
 
 const fakeFile = { name: 'rupdae.pdf', type: 'application/pdf', size: 1234 } as unknown as File;
 
@@ -36,5 +37,32 @@ describe('AdminRepo · documentos ampliados (costo, aviso, prioridad, badge, sub
     const directo = resolverActorVisible('Administrador');
     expect(directo.nombre).toBe('Administrador');
     expect(directo.correo).toBeNull();
+  });
+
+  it('inferirCarpetaYTipo clasifica correctamente RUM, publicaciones mercantiles, contratos, licencia, alianzas y piezas parafiscales', () => {
+    expect(inferirCarpetaYTipo('RUM_MGG_2026.pdf')).toEqual({ carpeta: 'permisos_mineros', tipo: 'rum' });
+    expect(inferirCarpetaYTipo('Publicaciones_Mercantiles_F_Gometal.pdf')).toEqual({ carpeta: 'legal_constitutivo', tipo: 'publicacion_mercantil' });
+    expect(inferirCarpetaYTipo('Contrato_Arrendamiento_Mineral_Group.pdf')).toEqual({ carpeta: 'contratos_servicios', tipo: 'contrato_arrendamiento' });
+    expect(inferirCarpetaYTipo('Licencia_Actividades_Economicas_MGG.pdf')).toEqual({ carpeta: 'tributario_fiscal', tipo: 'licencia_actividades_economicas' });
+    expect(inferirCarpetaYTipo('Alianza_Estrategica_MITS_CA.pdf')).toEqual({ carpeta: 'contratos_servicios', tipo: 'alianza_estrategica' });
+
+    expect(inferirCarpetaYTipo('INCES_Declaracion_T4_2026.pdf').tipo).toBe('inces_declaracion');
+    expect(inferirCarpetaYTipo('INCES_Pago_T4.pdf').tipo).toBe('inces_pago');
+    expect(inferirCarpetaYTipo('Solvencia_INCES.pdf').tipo).toBe('inces_solvencia');
+
+    expect(inferirCarpetaYTipo('Banavih_Planilla_Nov.pdf').tipo).toBe('faov_planilla');
+    expect(inferirCarpetaYTipo('FAOV_Pago_Nov.pdf').tipo).toBe('faov_pago');
+    expect(inferirCarpetaYTipo('Banavih_Solvencia.pdf').tipo).toBe('faov_solvencia');
+
+    expect(inferirCarpetaYTipo('IVSS_Planilla_T4.pdf').tipo).toBe('ivss_planilla');
+    expect(inferirCarpetaYTipo('IVSS_Pago_T4.pdf').tipo).toBe('ivss_pago');
+    expect(inferirCarpetaYTipo('IVSS_Solvencia_T4.pdf').tipo).toBe('ivss_solvencia');
+
+    expect(inferirCarpetaYTipo('RNET_Declaracion_T4.pdf').tipo).toBe('mintras_declaracion');
+    expect(inferirCarpetaYTipo('Mintras_Pago_T4.pdf').tipo).toBe('mintras_pago');
+    expect(inferirCarpetaYTipo('RNET_Solvencia_T4.pdf').tipo).toBe('mintras_solvencia');
+
+    expect(TIPO_DOCUMENTO_LABEL.rum).toContain('3 años');
+    expect(TIPO_DOCUMENTO_LABEL.licencia_actividades_economicas).toContain('3 años');
   });
 });
