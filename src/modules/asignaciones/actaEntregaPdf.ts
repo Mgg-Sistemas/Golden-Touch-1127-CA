@@ -27,9 +27,10 @@ const NARANJA: [number, number, number] = [255, 138, 0];
 
 
 export async function verActaEntregaPdf(
-  acta: ActaAsignacion,
-  items: Asignacion[],
-  recibe: PersonaMin | null,
+  acta: Pick<ActaAsignacion, 'numero' | 'fecha' | 'empresa_clave' | 'destinatario_grupo'
+    | 'entrega_nombre' | 'entrega_cedula' | 'entrega_cargo' | 'observaciones'>,
+  items: readonly Pick<Asignacion, 'descripcion' | 'cantidad' | 'unidad' | 'serial' | 'numero_linea' | 'retornable' | 'categoria'>[],
+  recibe: Pick<PersonaMin, 'nombre' | 'cedula' | 'empresa'> & { apellido?: string | null } | null,
   fotos: { dataUrl: string; filename: string }[] = [],
   empresaActa?: Empresa,
 ): Promise<void> {
@@ -74,7 +75,7 @@ export async function verActaEntregaPdf(
   doc.text(pdfSafe(`ASIGNACIÓN ${acta.numero}`), W / 2, y, { align: 'center' });
   y += 26;
 
-  const recibeNombre = acta.destinatario_grupo || (recibe ? nombreCarta(recibe) : '—');
+  const recibeNombre = acta.destinatario_grupo || (recibe ? nombreCarta({ ...recibe, apellido: recibe.apellido ?? '' }) : '—');
   const parrafo = fragmentosParrafoActa({
     empresa,
     entregaNombre: acta.entrega_nombre ?? '', entregaCedula: acta.entrega_cedula ?? '', entregaCargo: acta.entrega_cargo ?? '',
