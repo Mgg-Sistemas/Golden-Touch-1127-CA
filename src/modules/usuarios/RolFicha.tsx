@@ -1,3 +1,4 @@
+import { PushRolPanel } from './PushRolPanel';
 /* ============================================================
    Golden Touch · Roles y permisos › Ficha de un rol
    Antes cada rol era una tarjeta con 26 filas × 3 casillas, y se
@@ -29,7 +30,7 @@ import {
 } from './permisos.repository';
 import { alcanceDeGrupo, gruposConTodos, INFO_MODULO } from './gruposModulos';
 
-type Tema = 'modulos' | 'telefono' | 'depositos';
+type Tema = 'modulos' | 'push' | 'telefono' | 'depositos';
 
 export type EstadoAutoguardado = 'idle' | 'guardando' | 'guardado' | 'error';
 
@@ -118,6 +119,9 @@ export function RolFicha({
         <button type="button" role="tab" aria-selected={tema === 'modulos'} className={tema === 'modulos' ? 'active' : ''} onClick={() => setTema('modulos')}>
           Módulos
         </button>
+        <button type="button" role="tab" aria-selected={tema === 'push'} className={tema === 'push' ? 'active' : ''} onClick={() => setTema('push')}>
+          Notificaciones push
+        </button>
         {rol.key !== 'admin' && (
           <>
             <button type="button" role="tab" aria-selected={tema === 'telefono'} className={tema === 'telefono' ? 'active' : ''} onClick={() => setTema('telefono')}>
@@ -129,6 +133,8 @@ export function RolFicha({
           </>
         )}
       </div>
+
+      {tema === 'push' && <PushRolPanel key={rol.key} rol={rol.key} permisos={permisos} readOnly={noEditable} />}
 
       {tema === 'modulos' && (
         <div>

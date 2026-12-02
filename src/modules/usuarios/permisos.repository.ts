@@ -1,3 +1,4 @@
+import { normalizarPushRol, type ConfigPushRol } from '@/shared/lib/pushRol';
 import { supabase } from '@/shared/lib/supabase';
 import { normalizarPermisosAlmacenes, type PermisosAlmacenes } from '@/modules/auth/permisosAlmacen';
 
@@ -211,16 +212,17 @@ function faltaColumnaAlmacenes(e: { code?: string; message?: string } | null): b
  * sus depósitos (`almacenes`, ver auth/permisosAlmacen.ts). `null` si no hay fila.
  * Si la columna `almacenes` aún no existe, sigue sin ella (= ningún depósito).
  */
-export async function loadAccesoRol(role: RoleKey): Promise<{ permisos: RolePermisos | null; telefono: AccesoTelefonoRol; almacenes: PermisosAlmacenes } | null> {
-  let res = await supabase.from(TABLE).select('permisos, vistas_telefono, solo_telefono, almacenes').eq('role', role).maybeSingle();
+export async function loadAccesoRol(role: RoleKey): Promise<{ permisos: RolePermisos | null; push: ConfigPushRol; telefono: AccesoTelefonoRol; almacenes: PermisosAlmacenes } | null> {
+  let res = await supabase.from(TABLE).select('permisos, notificaciones_push, vistas_telefono, solo_telefono, almacenes').eq('role', role).maybeSingle();
   if (res.error && faltaColumnaAlmacenes(res.error)) {
-    res = await supabase.from(TABLE).select('permisos, vistas_telefono, solo_telefono').eq('role', role).maybeSingle();
+    res = await supabase.from(TABLE).select('permisos, notificaciones_push, vistas_telefono, solo_telefono').eq('role', role).maybeSingle();
   }
   const { data, error } = res;
   if (error) throw error;
   if (!data) return null;
   return {
     permisos: ((data as { permisos?: RolePermisos }).permisos) ?? null,
+    push: normalizarPushRol(data.notificaciones_push),
     telefono: aAccesoTelefono(data as FilaTelefono),
     almacenes: normalizarPermisosAlmacenes((data as { almacenes?: unknown }).almacenes),
   };
@@ -313,4 +315,19 @@ export async function savePermisos(all: AllPermisos, actorEmail: string): Promis
 export async function eliminarPermisosRol(role: RoleKey): Promise<void> {
   const { error } = await supabase.from(TABLE).delete().eq('role', role);
   if (error) throw error;
+}
+
+export async function loadPushRol(role: RoleKey): Promise<ConfigPushRol> {
+  const { data, error } = await supabase.from(TABLE).select('notificaciones_push').eq('role', role).maybeSingle();
+  if (error) throw error;
+  return normalizarPushRol(data?.notificaciones_push);
+}
+
+export async function savePushRol(role: RoleKey, config: ConfigPushRol, actorEmail: string): Promise<void> {
+  const cambios = { notificaciones_push: normalizarPushRol(config), updated_by: actorEmail, updated_at: new Date().toISOString() };
+  const { data, error } = await supabase.from(TABLE).update(cambios).eq('role', role).select('role').maybeSingle();
+  if (error) throw error;
+  if (data) return;
+  const { error: errorInsert } = await supabase.from(TABLE).insert({ role, permisos: defaultsFor(role), ...cambios });
+  if (errorInsert) throw errorInsert;
 }

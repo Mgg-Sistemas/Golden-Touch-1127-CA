@@ -1,3 +1,4 @@
+import { rolPermitePush } from '@/shared/lib/pushRol';
 /* ============================================================
    Golden Touch · Retenciones · Notificaciones en Pantalla / Móvil
    (Web Notifications API + Vibración + Sonido + Título de Pestaña)
@@ -9,7 +10,7 @@
 
 import { reproducirSonidoFacturaNueva } from './soundRetenciones';
 import type { FacturaExternaBuzon } from './facturasBuzon.repository';
-import { normalizarRutaPush, registrarServiceWorkerPush } from '@/shared/lib/webpush';
+import { isModuloNotifActivo, isPushHabilitado, normalizarRutaPush, registrarServiceWorkerPush } from '@/shared/lib/webpush';
 
 const PREF_AVISOS_PANTALLA = 'gt.retenciones.avisos_pantalla';
 const SESSION_AVISADAS = 'gt.retenciones.buzon_avisadas';
@@ -179,7 +180,8 @@ export function lanzarAvisoFactura(
   activarAlertaTitulo(`(1) 🧾 ${empresa}: ${proveedor}`);
 
   // 5. Notificación nativa del sistema operativo (móvil y escritorio)
-  if (isNotificacionesSoportadas() && Notification.permission === 'granted') {
+  if (rolPermitePush(['retenciones']) && isPushHabilitado() && isModuloNotifActivo('retenciones') &&
+      isNotificacionesSoportadas() && Notification.permission === 'granted') {
     const urlDestino = normalizarRutaPush('/app/retenciones');
     const notifOptions: NotificationOptions = {
       body: cuerpo,

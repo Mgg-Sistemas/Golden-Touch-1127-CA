@@ -12,7 +12,7 @@ import { useEffect, useRef } from 'react';
 import { useSession } from '@/modules/auth/authStore';
 import { usePermissions } from '@/modules/auth/PermissionsContext';
 import { listLatest } from '@/modules/notificaciones/notif.repository';
-import { moduloDeNotificacion, notificacionPermitidaParaUsuario } from '@/modules/notificaciones/notifPermisos';
+import { modulosDeNotificacion, moduloDeNotificacion, notificacionPermitidaParaUsuario } from '@/modules/notificaciones/notifPermisos';
 import { listFacturasBuzon, ultimaCreacionBuzon } from '@/modules/retenciones/facturasBuzon.repository';
 import { lanzarAvisoFactura, yaFueAvisadaFactura } from '@/modules/retenciones/notificacionesDispositivo';
 import { crearRepoSupabase } from '@/modules/administracion/admin.repository';
@@ -144,6 +144,7 @@ export function useNotificacionesGlobalesPush(onRefreshUnread: () => void): void
               cuerpo: n.message || n.title,
               url: n.link || '/app/dashboard',
               modulo: mod,
+              categoriasRol: modulosDeNotificacion(n),
               tag: `gt-notif-${n.id}`,
               vibrar: true,
             });

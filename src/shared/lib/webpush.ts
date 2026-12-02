@@ -1,3 +1,5 @@
+import { rolPermitePush } from './pushRol';
+import { modulosDeNotificacion } from '@/modules/notificaciones/notifPermisos';
 /* ============================================================
    Golden Touch · Web Push (cliente) — BORRADOR
    El lado CLIENTE para que la PWA instalada reciba notificaciones aunque esté
@@ -168,6 +170,7 @@ export interface OpcionesWebPush {
   cuerpo: string;
   url?: string;
   modulo?: ModuloNotifKey;
+  categoriasRol?: readonly import('@/modules/usuarios/permisos.repository').ModuleKey[];
   tag?: string;
   vibrar?: boolean;
 }
@@ -179,6 +182,10 @@ export interface OpcionesWebPush {
 export async function emitirWebPush(opciones: OpcionesWebPush): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   if (!('Notification' in window)) return false;
+  const inferidas = modulosDeNotificacion({ link: opciones.url ?? null, title: opciones.titulo, message: opciones.cuerpo });
+  const modulos = opciones.categoriasRol ?? (opciones.modulo && inferidas[0] !== 'carga_pesada'
+    ? [opciones.modulo] : inferidas);
+  if (!rolPermitePush(modulos)) return false;
 
   // Si se especifica un módulo, verificar si el usuario tiene activas sus alertas
   if (opciones.modulo && !isModuloNotifActivo(opciones.modulo)) {
