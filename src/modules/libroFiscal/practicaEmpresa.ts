@@ -11,6 +11,7 @@
    ============================================================ */
 import { useCallback, useEffect, useState } from 'react';
 import { hoyVenezuela } from '@/shared/lib/rangosFecha';
+import { useRealtime } from '@/shared/lib/useRealtime';
 import { impuestosQuePractica } from './noAplica.repository';
 import { puedePracticar, TIPOS_IMPUESTO, type ConfigRetencion, type TipoImpuesto } from './retencionesCalculo';
 import { tipoAGt, tipoDeGt } from './retencionesFiscal.repository';
@@ -107,7 +108,7 @@ export async function resolverImpuestosPracticaEmpresa(
     listCondiciones(targetCondId).catch(() => null),
   ]);
   const condiciones = condicionesRaw && esGt
-    ? condicionesRaw.filter((c) => !c.empresaId || esEmpresaGt({ id: c.empresaId }))
+    ? condicionesRaw.filter((c) => !c.empresaId || c.empresaId === empresaId || esEmpresaGt({ id: c.empresaId }))
     : condicionesRaw;
   return reconciliarPracticaEmpresa({
     rpcClaves,
@@ -142,15 +143,22 @@ export function configConRegimenEfectivo(
 /**
  * Devuelve `puede(tipo, config)`: consulta la RPC y reconcilia con `retencion_agente_condiciones`
  * para TODAS las empresas (GT y secundarias), usando el régimen/parámetros solo como fallback mientras carga.
+ * Se actualiza en tiempo real al guardar Parámetros / Régimen / Gestión de empresas.
  */
 export function usePuedePracticarEmpresa(
   _empresaFicha: { esContribuyenteEspecial?: boolean } | unknown | null | undefined,
   empresaId: string | null | undefined,
   fecha: string,
+  refreshKey?: string | number | boolean,
 ): (tipo: TipoImpuesto, config: ConfigRetencion) => boolean {
   const [practica, setPractica] = useState<Set<TipoImpuesto> | null>(null);
+  const [tickRealtime, setTickRealtime] = useState(0);
   const esGt = !empresaId || esEmpresaGt({ id: empresaId }) || (_empresaFicha ? esEmpresaGt(_empresaFicha as any) : false);
   const esEspecialFicha = Boolean((_empresaFicha as { esContribuyenteEspecial?: boolean } | null | undefined)?.esContribuyenteEspecial);
+
+  useRealtime(['retencion_agente_condiciones', 'retencion_empresas_receptoras', 'parametros'], () => {
+    setTickRealtime((n) => n + 1);
+  });
 
   useEffect(() => {
     let vivo = true;
@@ -158,7 +166,7 @@ export function usePuedePracticarEmpresa(
     resolverImpuestosPracticaEmpresa(
       TIPOS_IMPUESTO.map((t) => tipoAGt(t.key)),
       f,
-      esGt ? 'empresa-golden-touch' : empresaId,
+      empresaId ?? 'empresa-golden-touch',
       esEspecialFicha,
     )
       .then((s) => {
@@ -170,14 +178,11 @@ export function usePuedePracticarEmpresa(
         if (vivo) setPractica(null);
       });
     return () => { vivo = false; };
-  }, [empresaId, fecha, esGt, esEspecialFicha]);
+  }, [empresaId, fecha, esGt, esEspecialFicha, refreshKey, tickRealtime]);
 
   return useCallback(
     (tipo: TipoImpuesto, config: ConfigRetencion) => {
-      if (practica) {
-        if (esGt && tipo === 'municipal' && practica.size > 0) return practica.has(tipo);
-        return practica.has(tipo);
-      }
+      if (practica) return practica.has(tipo);
       if (esGt) return puedePracticar(tipo, config);
       if (esEspecialFicha && (tipo === 'iva' || tipo === 'igtf' || tipo === 'islr' || tipo === 'municipal')) return true;
       return tipo === 'islr';

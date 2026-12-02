@@ -908,6 +908,8 @@ export function RetencionesPage() {
           puedeBorrarRegimen={isAdmin}
           onClose={() => {
             setParametros(false);
+            cargarPractica();
+            cargarImpuestosActivos();
             void reload();
           }}
         />

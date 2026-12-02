@@ -191,7 +191,8 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
   // D2b: ¿practica la empresa el impuesto? NO-GT lee la RPC (L6); GT/single, puedePracticar(config).
   // Una sola fuente, también en el libro. Fecha estable (hoy) para no re-consultar en cada render.
   const hoyRegimen = useMemo(() => hoyVenezuela().slice(0, 10), []);
-  const puedePracticarEmpresa = usePuedePracticarEmpresa(empresaFicha, empresaId, hoyRegimen);
+  const regimenSyncKey = `${config.esContribuyenteEspecial}|${config.retieneIslr}|${config.retieneMunicipal}|${config.retieneEstadal}`;
+  const puedePracticarEmpresa = usePuedePracticarEmpresa(empresaFicha, empresaId, hoyRegimen, regimenSyncKey);
   const [loading, setLoading] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [anular, setAnular] = useState<RetencionPracticada | null>(null);
@@ -369,6 +370,7 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
   }, []);
   useEffect(() => { cargarImpuestosActivos(); }, [cargarImpuestosActivos]);
   useRealtime(['retencion_impuestos'], () => { cargarImpuestosActivos(); });
+  useRealtime(['retenciones', 'parametros', 'retencion_agente_condiciones', 'retencion_empresas_receptoras'], () => { void reload(); });
 
   // La búsqueda, los filtros y el orden se aplican en pantalla: así cada opción
   // dice cuántas retenciones quedan con los demás filtros puestos.
