@@ -1,3 +1,4 @@
+import { NotificacionesSistema } from './NotificacionesSistema';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/shared/lib/supabase';
@@ -235,6 +236,8 @@ export function AjustesPage() {
           <p className="muted hint">Configura tu perfil y preferencias del sistema.</p>
         </div>
       </div>
+
+      <NotificacionesSistema />
 
       {/* El carnet: quién eres, una sola vez. Correo, rol y estado salían
           repetidos en Perfil y en Sesión. */}
