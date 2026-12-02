@@ -156,13 +156,13 @@ export function AsignacionesPage() {
         </div>
         <SelectorEmpresaAsignaciones empresas={empresas} empresa={empresa} error={errorEmpresas}
           elegir={(clave) => { setImportando(false); elegirEmpresa(clave); }} gestionar={can('administracion', 'full')} recargar={recargarEmpresas} />
-        {canWrite && <button type="button" className="btn btn-ghost" disabled={!empresa?.activa}
-          title="Selecciona una empresa activa para importar" onClick={() => setImportando(true)}>Importar asignaciones</button>}
+        {canWrite && <button type="button" className="btn btn-ghost"
+          onClick={() => setImportando(true)}>Importar asignaciones</button>}
       </div>
 
-      {canWrite && !empresa?.activa && <p className="muted">Selecciona una empresa activa para registrar o importar asignaciones.</p>}
-      {importando && empresa?.activa && <ImportarAsignacionesModal empresa={empresa} personal={personal}
-        numeros={actas.filter((a) => a.empresa_clave === empresa.clave).map((a) => a.numero)}
+      {canWrite && !empresa?.activa && <p className="muted">Selecciona una empresa activa para registrar asignaciones o importar desde Excel y CSV.</p>}
+      {importando && <ImportarAsignacionesModal empresa={empresa} empresas={empresas} personal={personal}
+        actasExistentes={actas}
         onClose={() => setImportando(false)} onChanged={() => void recargar()} />}
 
       <div className="view-toggle" role="tablist" aria-label="Apartado de asignaciones" style={{ marginBottom: '.9rem', flexWrap: 'wrap' }}>
