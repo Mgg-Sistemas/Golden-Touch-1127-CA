@@ -2953,6 +2953,23 @@ export function ConfiguracionFiscalModal({ puedeEditar, onClose, editorFiscalEmp
     setSaving(true); setError(null);
     try {
       await guardarConfigRetencion({ ...cfg, rif: rifEmpresa.rif || cfg.rif }, locales, { conservarRegimen: r1, conservarParametros: r3 });
+      if (seccion === 'compras') {
+        try {
+          const { guardarOActualizarCondicion } = await import('./agenteCondiciones.repository');
+          await guardarOActualizarCondicion(
+            {
+              impuestoClave: 'MUNICIPAL',
+              condicion: 'agente_retencion',
+              valor: cfg.retieneMunicipal === true,
+              desde: hoyVenezuela(),
+              motivo: cfg.retieneMunicipal === true
+                ? 'Activado ISAE Municipal en Flujo de compras'
+                : 'Desactivado ISAE Municipal en Flujo de compras',
+            },
+            empresaRegimenId ?? 'empresa-golden-touch',
+          );
+        } catch { /* sincronización best-effort */ }
+      }
       // C1: sin espejo en localStorage — «Original y Copia» se guarda en la config (su única fuente).
       toast('Parámetros fiscales guardados', 'success');
       onClose();

@@ -19,6 +19,84 @@ const T_CONDICIONES = 'retencion_agente_condiciones';
 
 export type CondicionAgente = 'agente_retencion' | 'agente_percepcion' | 'contribuyente_especial';
 
+export type ClaveImpuestoConfigurable = 'ISLR' | 'MUNICIPAL' | 'IVA' | 'IGTF' | 'ESTADAL';
+
+export interface ImpuestosEmpresaMap {
+  ISLR: boolean;
+  MUNICIPAL: boolean;
+  IVA: boolean;
+  IGTF: boolean;
+  ESTADAL: boolean;
+}
+
+export const IMPUESTOS_CONFIG_EMPRESA: {
+  clave: ClaveImpuestoConfigurable;
+  condicion: CondicionAgente;
+  corto: string;
+  titulo: string;
+  descripcion: string;
+  requiereEspecialHabitual?: boolean;
+}[] = [
+  {
+    clave: 'ISLR',
+    condicion: 'agente_retencion',
+    corto: 'ISLR',
+    titulo: 'ISLR · Impuesto Sobre la Renta',
+    descripcion: 'Retención Decreto 1.808 sobre servicios, honorarios y contratistas.',
+  },
+  {
+    clave: 'MUNICIPAL',
+    condicion: 'agente_retencion',
+    corto: 'ISAE',
+    titulo: 'ISAE · Impuesto Municipal (Actividades Económicas)',
+    descripcion: 'Retención municipal según la ordenanza de la jurisdicción donde opera esta empresa.',
+  },
+  {
+    clave: 'IVA',
+    condicion: 'agente_retencion',
+    corto: 'IVA',
+    titulo: 'IVA · Impuesto al Valor Agregado',
+    descripcion: 'Solo aplica si la empresa fue designada Agente de Retención / Contribuyente Especial por el SENIAT.',
+    requiereEspecialHabitual: true,
+  },
+  {
+    clave: 'IGTF',
+    condicion: 'agente_percepcion',
+    corto: 'IGTF',
+    titulo: 'IGTF · Percepción en Divisas',
+    descripcion: 'Percepción del 3 % sobre cobros en moneda extranjera (sujetos pasivos especiales / agentes designados).',
+    requiereEspecialHabitual: true,
+  },
+  {
+    clave: 'ESTADAL',
+    condicion: 'agente_retencion',
+    corto: 'Estadal',
+    titulo: 'Timbre Fiscal Estadal',
+    descripcion: 'Retención estadal sobre órdenes, contratos o gestiones sujetas a timbre fiscal.',
+  },
+];
+
+/** Calcula el mapa booleano de impuestos activos para una empresa a una fecha dada. */
+export function impuestosVigentesDeCondiciones(
+  conds: CondicionRegistrada[],
+  esEspecial: boolean,
+  fecha: string,
+  defaults?: Partial<ImpuestosEmpresaMap>,
+): ImpuestosEmpresaMap {
+  const f = fecha.slice(0, 10);
+  const res = (clave: ClaveImpuestoConfigurable, cond: CondicionAgente, def: boolean): boolean => {
+    const vig = condicionVigente(conds, clave, cond, f);
+    return vig ? vig.valor === true : def;
+  };
+  return {
+    ISLR: res('ISLR', 'agente_retencion', defaults?.ISLR ?? true),
+    MUNICIPAL: res('MUNICIPAL', 'agente_retencion', defaults?.MUNICIPAL ?? esEspecial),
+    IVA: res('IVA', 'agente_retencion', defaults?.IVA ?? esEspecial),
+    IGTF: res('IGTF', 'agente_percepcion', defaults?.IGTF ?? esEspecial),
+    ESTADAL: res('ESTADAL', 'agente_retencion', defaults?.ESTADAL ?? false),
+  };
+}
+
 export const CONDICIONES: { key: CondicionAgente; label: string; porImpuesto: boolean }[] = [
   { key: 'agente_retencion', label: 'Agente de retención', porImpuesto: true },
   { key: 'agente_percepcion', label: 'Agente de percepción', porImpuesto: true },
@@ -186,18 +264,26 @@ export async function aplicarRegimenMaestro({
   desde,
   motivo,
   fuente,
+  impuestos,
 }: {
   empresaId?: string | null;
   esEspecial: boolean;
   desde: string;
   motivo: string;
   fuente?: string | null;
+  impuestos?: Partial<ImpuestosEmpresaMap>;
 }): Promise<void> {
+  const retieneIva = impuestos?.IVA !== undefined ? impuestos.IVA : esEspecial;
+  const percibeIgtf = impuestos?.IGTF !== undefined ? impuestos.IGTF : esEspecial;
+  const retieneIslr = impuestos?.ISLR !== undefined ? impuestos.ISLR : true;
+  const retieneMun = impuestos?.MUNICIPAL !== undefined ? impuestos.MUNICIPAL : esEspecial;
+  const retieneEst = impuestos?.ESTADAL !== undefined ? impuestos.ESTADAL : false;
+
   const condiciones: CondicionNueva[] = [
     {
       impuestoClave: 'IVA',
       condicion: 'agente_retencion',
-      valor: esEspecial,
+      valor: retieneIva,
       desde,
       motivo,
       fuente: fuente || null,
@@ -213,7 +299,7 @@ export async function aplicarRegimenMaestro({
     {
       impuestoClave: 'IGTF',
       condicion: 'agente_percepcion',
-      valor: esEspecial,
+      valor: percibeIgtf,
       desde,
       motivo,
       fuente: fuente || null,
@@ -221,7 +307,7 @@ export async function aplicarRegimenMaestro({
     {
       impuestoClave: 'ISLR',
       condicion: 'agente_retencion',
-      valor: true,
+      valor: retieneIslr,
       desde,
       motivo,
       fuente: null,
@@ -229,7 +315,15 @@ export async function aplicarRegimenMaestro({
     {
       impuestoClave: 'MUNICIPAL',
       condicion: 'agente_retencion',
-      valor: true,
+      valor: retieneMun,
+      desde,
+      motivo,
+      fuente: null,
+    },
+    {
+      impuestoClave: 'ESTADAL',
+      condicion: 'agente_retencion',
+      valor: retieneEst,
       desde,
       motivo,
       fuente: null,
@@ -266,13 +360,45 @@ export async function aplicarRegimenMaestro({
       const { data: cfgRow } = await supabase.from('config').select('value').eq('key', 'retenciones.parametros').maybeSingle();
       if (cfgRow?.value) {
         const v = { ...(cfgRow.value as Record<string, unknown>) };
-        v.agente_retencion_iva = esEspecial;
+        v.agente_retencion_iva = retieneIva;
         v.contribuyente_especial = esEspecial;
+        v.retiene_islr = retieneIslr;
+        v.retiene_municipal = retieneMun;
         await supabase.from('config').update({ value: v }).eq('key', 'retenciones.parametros');
       }
     } catch {
       /* sincronización accesoria */
     }
+  }
+}
+
+/**
+ * Actualiza únicamente los interruptores individuales de impuestos activos para una empresa,
+ * preservando su condición de Ordinario / Especial.
+ */
+export async function guardarImpuestosEmpresa({
+  empresaId,
+  impuestos,
+  desde,
+  motivo,
+}: {
+  empresaId?: string | null;
+  impuestos: ImpuestosEmpresaMap;
+  desde: string;
+  motivo: string;
+}): Promise<void> {
+  const pares: { impuestoClave: ClaveImpuesto; condicion: CondicionAgente; valor: boolean }[] = [
+    { impuestoClave: 'ISLR', condicion: 'agente_retencion', valor: impuestos.ISLR },
+    { impuestoClave: 'MUNICIPAL', condicion: 'agente_retencion', valor: impuestos.MUNICIPAL },
+    { impuestoClave: 'IVA', condicion: 'agente_retencion', valor: impuestos.IVA },
+    { impuestoClave: 'IGTF', condicion: 'agente_percepcion', valor: impuestos.IGTF },
+    { impuestoClave: 'ESTADAL', condicion: 'agente_retencion', valor: impuestos.ESTADAL },
+  ];
+  for (const p of pares) {
+    await guardarOActualizarCondicion(
+      { impuestoClave: p.impuestoClave, condicion: p.condicion, valor: p.valor, desde, motivo },
+      empresaId,
+    );
   }
 }
 

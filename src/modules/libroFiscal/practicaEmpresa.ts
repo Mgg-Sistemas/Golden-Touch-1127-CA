@@ -81,13 +81,17 @@ export function reconciliarPracticaEmpresa({
   if (!esEspecial && !(explIva?.valor === true)) {
     out.delete('IVA');
   }
+  if (!esEspecial && !(explIgtf?.valor === true)) {
+    out.delete('IGTF');
+  }
 
   return out;
 }
 
 /**
- * Consulta la RPC `retencion_empresa_practica` y (para empresas secundarias) reconcilia con
- * `retencion_agente_condiciones` y la naturaleza fiscal de la empresa.
+ * Consulta la RPC `retencion_empresa_practica` y reconcilia con `retencion_agente_condiciones`
+ * y la naturaleza fiscal de la empresa (aplica tanto a GT como a empresas secundarias para
+ * que todas respondan a la misma fuente y configuración per-impuesto).
  */
 export async function resolverImpuestosPracticaEmpresa(
   claves: string[],
@@ -97,15 +101,14 @@ export async function resolverImpuestosPracticaEmpresa(
 ): Promise<Set<string> | null> {
   const f = (fecha || hoyVenezuela()).slice(0, 10);
   const esGt = !empresaId || esEmpresaGt({ id: empresaId });
-  if (esGt) {
-    const s = await impuestosQuePractica(claves, f, empresaId ?? 'empresa-golden-touch');
-    if (s && esEspecialEmpresa === false) s.delete('IVA');
-    return s;
-  }
-  const [rpcClaves, condiciones] = await Promise.all([
-    impuestosQuePractica(claves, f, empresaId).catch(() => null),
-    listCondiciones(empresaId).catch(() => null),
+  const targetCondId = esGt ? null : empresaId;
+  const [rpcClaves, condicionesRaw] = await Promise.all([
+    impuestosQuePractica(claves, f, empresaId ?? 'empresa-golden-touch').catch(() => null),
+    listCondiciones(targetCondId).catch(() => null),
   ]);
+  const condiciones = condicionesRaw && esGt
+    ? condicionesRaw.filter((c) => !c.empresaId || esEmpresaGt({ id: c.empresaId }))
+    : condicionesRaw;
   return reconciliarPracticaEmpresa({
     rpcClaves,
     condiciones,
@@ -136,7 +139,10 @@ export function configConRegimenEfectivo(
   };
 }
 
-/** Devuelve `puede(tipo, config)`: para GT se rige directamente por la gobernanza de Parámetros; para empresas externas consulta la RPC y reconcilia su régimen formal. */
+/**
+ * Devuelve `puede(tipo, config)`: consulta la RPC y reconcilia con `retencion_agente_condiciones`
+ * para TODAS las empresas (GT y secundarias), usando el régimen/parámetros solo como fallback mientras carga.
+ */
 export function usePuedePracticarEmpresa(
   _empresaFicha: { esContribuyenteEspecial?: boolean } | unknown | null | undefined,
   empresaId: string | null | undefined,
@@ -149,33 +155,32 @@ export function usePuedePracticarEmpresa(
   useEffect(() => {
     let vivo = true;
     const f = (fecha || hoyVenezuela()).slice(0, 10);
-    if (!esGt) {
-      resolverImpuestosPracticaEmpresa(TIPOS_IMPUESTO.map((t) => tipoAGt(t.key)), f, empresaId, esEspecialFicha)
-        .then((s) => {
-          if (vivo) {
-            setPractica(s ? new Set([...s].map((c) => tipoDeGt(c))) : null);
-          }
-        })
-        .catch(() => {
-          if (vivo) setPractica(null);
-        });
-    } else {
-      setPractica(null);
-    }
+    resolverImpuestosPracticaEmpresa(
+      TIPOS_IMPUESTO.map((t) => tipoAGt(t.key)),
+      f,
+      esGt ? 'empresa-golden-touch' : empresaId,
+      esEspecialFicha,
+    )
+      .then((s) => {
+        if (vivo) {
+          setPractica(s ? new Set([...s].map((c) => tipoDeGt(c))) : null);
+        }
+      })
+      .catch(() => {
+        if (vivo) setPractica(null);
+      });
     return () => { vivo = false; };
   }, [empresaId, fecha, esGt, esEspecialFicha]);
 
   return useCallback(
     (tipo: TipoImpuesto, config: ConfigRetencion) => {
-      if (esGt) {
-        // Golden Touch es Contribuyente Ordinario ante el SENIAT: NO retiene IVA a proveedores salvo designación formal como Contribuyente Especial
-        if (tipo === 'iva') return config.esContribuyenteEspecial === true;
-        if (tipo === 'municipal') return config.retieneMunicipal !== false;
-        return puedePracticar(tipo, config);
+      if (practica) {
+        if (esGt && tipo === 'municipal' && practica.size > 0) return practica.has(tipo);
+        return practica.has(tipo);
       }
-      if (practica) return practica.has(tipo);
+      if (esGt) return puedePracticar(tipo, config);
       if (esEspecialFicha && (tipo === 'iva' || tipo === 'igtf' || tipo === 'islr' || tipo === 'municipal')) return true;
-      return puedePracticar(tipo, config);
+      return tipo === 'islr';
     },
     [esGt, esEspecialFicha, practica],
   );

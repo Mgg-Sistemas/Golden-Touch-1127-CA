@@ -219,9 +219,6 @@ export function RetencionesPage() {
     ];
     resolverImpuestosPracticaEmpresa(claves, hoyVE(), empresaId ?? 'empresa-golden-touch', esEspecialEmpresa)
       .then((s) => {
-        if (s && !esEspecialEmpresa) {
-          s.delete('IVA');
-        }
         setPracticaClaves(s);
         setPractica(s ? new Set(IMPUESTOS_PENDIENTES.map((t) => t.key).filter((k) => s.has(tipoAGt(k)))) : null);
       })
