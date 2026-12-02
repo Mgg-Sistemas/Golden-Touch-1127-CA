@@ -34,6 +34,7 @@ export interface Asignacion {
   id: string;
   codigo: string;
   personal_id: string;
+  destinatario_grupo?: string | null;
   fecha: string;
   categoria: CategoriaAsignacion;
   descripcion: string;
@@ -170,7 +171,7 @@ export function filtrarAsignaciones(lista: Asignacion[], f: FiltrosAsignacion, p
     else if (f.estado && a.estado !== f.estado) return false;
     if (f.desde && a.fecha < f.desde) return false;
     if (f.hasta && a.fecha > f.hasta) return false;
-    if (f.empresa && p?.empresa !== f.empresa) return false;
+    if (f.empresa && (a.empresa_clave ?? p?.empresa) !== f.empresa) return false;
     if (f.origen === 'inventario' && !a.producto_id) return false;
     if (f.origen === 'externo' && a.producto_id) return false;
     if (f.retorna === 'si' && !a.retornable) return false;
@@ -178,7 +179,7 @@ export function filtrarAsignaciones(lista: Asignacion[], f: FiltrosAsignacion, p
     if (t) {
       const heno = normalizar([
         a.codigo, a.descripcion, a.serial, a.marca_modelo, a.numero_linea, a.operador, a.observacion, a.placa, a.talla, a.ruta_autorizada,
-        CATEGORIA[a.categoria]?.label, p ? nombreDe(p) : '', p?.cedula, p?.cargo, p?.ficha_nro, p?.departamento,
+        CATEGORIA[a.categoria]?.label, a.destinatario_grupo, p ? nombreDe(p) : '', p?.cedula, p?.cargo, p?.ficha_nro, p?.departamento,
       ].filter(Boolean).join(' '));
       if (!heno.includes(t)) return false;
     }
@@ -205,7 +206,7 @@ export function resumenAsignaciones(lista: Asignacion[], personas: Map<string, P
     valor: r2(lista.reduce((s, a) => s + valorTotal(a), 0)),
     pendientes: pend.length,
     valorPendiente: r2(pend.reduce((s, a) => s + valorTotal(a), 0)),
-    trabajadoresConPendientes: new Set(pend.map((a) => a.personal_id)).size,
+    trabajadoresConPendientes: new Set(pend.map((a) => a.personal_id).filter(Boolean)).size,
     devueltas: lista.filter((a) => a.estado === 'devuelto').length,
     entregadas: lista.filter((a) => a.estado === 'entregado').length,
     pendientesInactivos: pend.filter((a) => personas.get(a.personal_id)?.activo === false).length,

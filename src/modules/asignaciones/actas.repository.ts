@@ -27,7 +27,8 @@ export interface ActaAsignacion {
   id: string;
   numero: string;
   fecha: string;
-  personal_id: string;
+  personal_id: string | null;
+  destinatario_grupo?: string | null;
   firmante_id?: string | null;
   entrega_nombre?: string | null;
   entrega_cedula?: string | null;

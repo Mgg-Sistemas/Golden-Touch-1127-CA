@@ -30,7 +30,7 @@ function error(e: { message?: string } | null, def: string): Error {
 export async function listAsignaciones(): Promise<Asignacion[]> {
   const { data, error: e } = await supabase.from('asignaciones').select('*').order('fecha', { ascending: false }).order('created_at', { ascending: false });
   if (e) throw e;
-  return (data ?? []) as Asignacion[];
+  return ((data ?? []) as Asignacion[]).map((a) => ({ ...a, personal_id: a.personal_id ?? '' }));
 }
 
 /** Productos activos que se pueden sacar del inventario. */

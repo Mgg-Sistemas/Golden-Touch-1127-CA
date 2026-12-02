@@ -258,7 +258,7 @@ export function AsignacionModal({ empresa, asignacion, tipo = '', personal, prod
       {!esNueva && canWrite && modo === 'ver' && asignacion?.estado === 'asignado' && (
         <button className="btn btn-ghost" onClick={() => setModo('devolver')} disabled={saving}>↩ Devolver</button>
       )}
-      {!esNueva && canWrite && modo === 'ver' && (
+      {!esNueva && canWrite && modo === 'ver' && !asignacion?.destinatario_grupo && (
         <button className="btn btn-ghost" onClick={() => setModo('editar')} disabled={saving}>✏ Editar</button>
       )}
       {!esNueva && modo === 'ver' && actaNumero && onVerActa && (
@@ -591,7 +591,7 @@ export function AsignacionModal({ empresa, asignacion, tipo = '', personal, prod
           preview={
             <VistaPrevia titulo="Se va a eliminar">
               <Dato label="Código">{asignacion.codigo}</Dato>
-              <Dato label="Trabajador">{nombreDe(personal.find((p) => p.id === asignacion.personal_id))}</Dato>
+              <Dato label="Trabajador">{asignacion.destinatario_grupo || nombreDe(personal.find((p) => p.id === asignacion.personal_id))}</Dato>
               <Dato label="Qué">{asignacion.descripcion}</Dato>
               <Dato label="Cantidad"><span className="mono">{asignacion.cantidad}{asignacion.unidad ? ` ${asignacion.unidad}` : ''}</span></Dato>
               <Dato label="Fecha">{fmtDate(asignacion.fecha)}</Dato>
@@ -625,7 +625,7 @@ function VerAsignacion({ a, persona, vehiculo }: { a: Asignacion; persona: Perso
         </div>
       )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '.45rem .9rem', fontSize: '.88rem' }}>
-        <div><span className="muted">Trabajador:</span> <strong>{nombreDe(persona)}</strong></div>
+        <div><span className="muted">Trabajador:</span> <strong>{a.destinatario_grupo || nombreDe(persona)}</strong></div>
         <div><span className="muted">Cargo:</span> <strong>{persona?.cargo || '—'}</strong></div>
         <div><span className="muted">Fecha:</span> <strong>{fmtDate(a.fecha)}</strong></div>
         <div><span className="muted">Categoría:</span> <strong>{CATEGORIA[a.categoria]?.icono} {CATEGORIA[a.categoria]?.label}</strong></div>

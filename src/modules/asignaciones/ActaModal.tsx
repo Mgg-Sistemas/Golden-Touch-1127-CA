@@ -129,7 +129,7 @@ export function ActaModal({ empresa, acta: inicial, items, personal, firmantes, 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '.6rem', marginBottom: '.7rem' }}>
         <div className="card" style={{ padding: '.55rem .7rem', margin: 0 }}>
           <div className="muted" style={etiqueta}>RECIBE</div>
-          <strong>{nombreDe(recibe)}</strong>
+          <strong>{acta.destinatario_grupo || nombreDe(recibe)}</strong>
           <div className="muted" style={{ fontSize: '.76rem' }}>{[recibe?.cedula ? `C.I. ${cedulaConPuntos(recibe.cedula)}` : '', recibe?.cargo ?? ''].filter(Boolean).join(' · ') || '—'}</div>
         </div>
         <div className="card" style={{ padding: '.55rem .7rem', margin: 0 }}>

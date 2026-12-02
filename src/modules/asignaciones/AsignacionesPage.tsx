@@ -104,7 +104,7 @@ export function AsignacionesPage() {
   // Vehículo del catálogo → a quién está autorizado hoy.
   const vehiculosEnUso = useMemo(() => new Map(
     listaCompleta.filter((a) => a.vehiculo_id && a.estado === 'asignado')
-      .map((a) => [a.vehiculo_id as string, `${nombreDe(personas.get(a.personal_id))} (${a.codigo})`]),
+      .map((a) => [a.vehiculo_id as string, `${a.destinatario_grupo || nombreDe(personas.get(a.personal_id))} (${a.codigo})`]),
   ), [listaCompleta, personas]);
   // Para el catálogo: a quién está autorizado y cuántas asignaciones tiene (si tiene, no se borra).
   const usoVehiculos = useMemo(() => {
@@ -341,7 +341,7 @@ export function AsignacionesPage() {
                         </td>
                         <td>{fmtDate(a.fecha)}</td>
                         <td>
-                          {nombreDe(p)}
+                          {a.destinatario_grupo || nombreDe(p)}
                           {p?.cargo && <span className="lt-sub">{p.cargo}</span>}
                         </td>
                         <td>{CATEGORIA[a.categoria]?.icono} {CATEGORIA[a.categoria]?.label}</td>
@@ -505,7 +505,7 @@ function ListaModal({ tipo, pendientes, personas, onAbrir, onPersona, onClose }:
 
   const porPersona = useMemo(() => {
     const m = new Map<string, Asignacion[]>();
-    for (const a of pendientes) m.set(a.personal_id, [...(m.get(a.personal_id) ?? []), a]);
+    for (const a of pendientes) if (a.personal_id) m.set(a.personal_id, [...(m.get(a.personal_id) ?? []), a]);
     return [...m.entries()]
       .map(([id, items]) => ({ persona: personas.get(id), id, items, valor: items.reduce((s, x) => s + valorTotal(x), 0) }))
       .filter((x) => !t || normalizar(`${nombreDe(x.persona)} ${x.persona?.cargo ?? ''} ${x.persona?.cedula ?? ''}`).includes(t))
@@ -551,7 +551,7 @@ function ListaModal({ tipo, pendientes, personas, onAbrir, onPersona, onClose }:
                 {filas.map((a) => (
                   <tr key={a.id} style={{ cursor: 'pointer' }} onClick={() => onAbrir(a)}>
                     <td className="mono">{a.codigo}</td>
-                    <td>{nombreDe(personas.get(a.personal_id))}</td>
+                    <td>{a.destinatario_grupo || nombreDe(personas.get(a.personal_id))}</td>
                     <td>{CATEGORIA[a.categoria]?.icono} {a.descripcion}</td>
                     <td>{fmtDate(a.fecha)}</td>
                     <td className="mono" style={{ textAlign: 'right' }}>{money(valorTotal(a))}</td>
