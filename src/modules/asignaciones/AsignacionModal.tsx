@@ -1,3 +1,4 @@
+import type { Empresa } from '@/modules/administracion/admin.repository';
 /* ============================================================
    Golden Touch · Asignaciones · alta, edición, devolución y borrado
 
@@ -41,8 +42,9 @@ const EJEMPLO: Partial<Record<FormAsignacion['categoria'], string>> = {
 
 type Modo = 'ver' | 'editar' | 'devolver';
 
-export function AsignacionModal({ asignacion, tipo = '', personal, productos, vehiculos = [], vehiculosEnUso, canWrite, actor, actorName, onClose, onSaved, onCatalogo,
+export function AsignacionModal({ empresa, asignacion, tipo = '', personal, productos, vehiculos = [], vehiculosEnUso, canWrite, actor, actorName, onClose, onSaved, onCatalogo,
   actasNumeros = [], firmantes = [], onCatalogoFirmantes, onActaCreada, actaNumero, onVerActa }: {
+  empresa?: Empresa;
   asignacion: Asignacion | null;
   /** Apartado desde el que se abrió (limita las categorías). Vacío = todas. */
   tipo?: TipoAsignacion | '';
@@ -133,7 +135,7 @@ export function AsignacionModal({ asignacion, tipo = '', personal, productos, ve
     if (!asignacion) return;
     try {
       await descargarAutorizacionVehiculoPdf(asignacion, personal.find((p) => p.id === asignacion.personal_id) ?? null,
-        vehiculos.find((v) => v.id === asignacion.vehiculo_id) ?? null);
+        vehiculos.find((v) => v.id === asignacion.vehiculo_id) ?? null, empresa);
     } catch (e) { toast(e instanceof Error ? e.message : 'No se pudo generar la autorización', 'error'); }
   }
 
@@ -184,10 +186,11 @@ export function AsignacionModal({ asignacion, tipo = '', personal, productos, ve
         await editarAsignacion(asignacion.id, payloadDe(f), actor, actorName);
         toast('Asignación actualizada', 'success');
       } else {
+        if (!empresa?.activa) throw new Error('Selecciona una empresa activa para registrar la asignación.');
         // Primero el acta (da el número; si está repetido, no se registra nada).
         const firmante = await firmanteParaActa(entregaActa, firmantes, actor);
         let acta = await crearActa({
-          numero: numeroActa, fecha: items[0].fecha, personal_id: items[0].personal_id,
+          numero: numeroActa, fecha: items[0].fecha, personal_id: items[0].personal_id, empresa_clave: empresa.clave,
           entrega: entregaActa, firmanteId: firmante?.id ?? null, observaciones: obsActa,
         }, { actor, actorName });
         // De a uno y en orden: cada uno descuenta stock, y si falla el tercero

@@ -1,3 +1,4 @@
+import type { Empresa } from '@/modules/administracion/admin.repository';
 /* ============================================================
    Golden Touch · Asignaciones · Autorización de tránsito (PDF)
 
@@ -27,12 +28,16 @@ function fechaVe(iso: string | null | undefined): string {
   return a && m && d ? `${d}/${m}/${a}` : iso;
 }
 
-export async function descargarAutorizacionVehiculoPdf(a: Asignacion, persona: PersonaMin | null, v: VehiculoCatalogo | null): Promise<void> {
-  const emp = identidadEmpresa(persona?.empresa);
+export async function descargarAutorizacionVehiculoPdf(a: Asignacion, persona: PersonaMin | null, v: VehiculoCatalogo | null, empresa?: Empresa): Promise<void> {
+  if (a.empresa_clave && !empresa) throw new Error('No se pudo identificar la empresa del documento.');
+  const clave = a.empresa_clave ?? persona?.empresa;
+  const base = identidadEmpresa(clave);
+  const propia = !clave || (base.clave === clave && base.logoPropio);
+  const emp = empresa ? { ...base, nombre: empresa.nombre, rif: empresa.rif ?? '', domicilio: propia ? base.domicilio : '' } : base;
   const [{ jsPDF }, { default: autoTable }, logo] = await Promise.all([
     import('jspdf'),
     import('jspdf-autotable'),
-    loadLogoPdfEmpresa(persona?.empresa).catch(() => null),
+    propia ? loadLogoPdfEmpresa(clave).catch(() => null) : Promise.resolve(null),
   ]);
   const hoy = hoyVenezuela();
   const vig = vigenciaAutorizacion(a, hoy);
@@ -60,7 +65,7 @@ export async function descargarAutorizacionVehiculoPdf(a: Asignacion, persona: P
   y += Math.max(LOGO, 44) + 8;
 
   doc.setFontSize(8); doc.setTextColor(110);
-  const dom = doc.splitTextToSize(`Domicilio fiscal: ${pdfSafe(emp.domicilio)}`, ancho) as string[];
+  const dom = doc.splitTextToSize(emp.domicilio ? `Domicilio fiscal: ${pdfSafe(emp.domicilio)}` : '', ancho) as string[];
   doc.text(dom, M, y);
   y += dom.length * 10 + 2;
   doc.setDrawColor(...NARANJA); doc.setLineWidth(1.5);

@@ -1,3 +1,4 @@
+import type { Empresa } from '@/modules/administracion/admin.repository';
 /* ============================================================
    Golden Touch · Asignaciones · reporte PDF (vista previa)
 
@@ -13,7 +14,7 @@ import {
   CATEGORIA, CONDICION_LABEL, ESTADO_LABEL, detalleCorto, nombreDe, ordenarAsignaciones, porCategoria,
   resumenAsignaciones, valorTotal, type Asignacion, type PersonaMin,
 } from './asignacionesReglas';
-import { dibujarLogoPdf } from '@/shared/lib/pdfLogo';
+import { dibujarLogoPdf, loadLogoPdfEmpresa } from '@/shared/lib/pdfLogo';
 
 const NARANJA: [number, number, number] = [255, 138, 0];
 const usd = (v: number) => `$ ${Number(v || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -25,6 +26,7 @@ const dia = (f?: string | null) => {
 
 export interface OpcionesAsignacionesPdf {
   titulo: string;
+  empresa?: Empresa | null;
   /** Una línea con los filtros o el rango. */
   detalle?: string;
   lista: Asignacion[];
@@ -41,7 +43,11 @@ export async function descargarAsignacionesPdf(op: OpcionesAsignacionesPdf): Pro
   const [{ jsPDF }, { default: autoTable }, { loadLogoPdfDataUrl }] = await Promise.all([
     import('jspdf'), import('jspdf-autotable'), import('@/shared/lib/pdfLogo'),
   ]);
-  const logo = await loadLogoPdfDataUrl().catch(() => null);
+  const logo = op.empresa === undefined
+    ? await loadLogoPdfDataUrl().catch(() => null)
+    : op.empresa && ['GT', 'MTO'].includes(op.empresa.clave)
+      ? await loadLogoPdfEmpresa(op.empresa.clave).catch(() => null)
+      : null;
   const doc = new jsPDF({ unit: 'pt', format: 'letter', orientation: 'landscape' });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
@@ -53,7 +59,7 @@ export async function descargarAsignacionesPdf(op: OpcionesAsignacionesPdf): Pro
   doc.setTextColor(...NARANJA); doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
   doc.text(pdfSafe(op.titulo.toUpperCase()), W / 2, y + 16, { align: 'center' });
   doc.setTextColor(80, 80, 80); doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
-  doc.text(pdfSafe('GOLDEN TOUCH 1127 C.A.  ·  Asignaciones al personal'), W / 2, y + 31, { align: 'center' });
+  doc.text(pdfSafe(op.empresa?.nombre ?? (op.empresa === null ? 'Todas las empresas' : 'GOLDEN TOUCH 1127 C.A.')), W / 2, y + 31, { align: 'center' });
   y += 52;
   doc.setFontSize(8.5); doc.setTextColor(90, 90, 90);
   const emitido = `Emitido el ${dia(new Date().toISOString())}`;

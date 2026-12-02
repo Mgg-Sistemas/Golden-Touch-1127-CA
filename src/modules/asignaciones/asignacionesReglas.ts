@@ -30,6 +30,7 @@ export type CondicionDevolucion = 'bueno' | 'danado' | 'perdido';
 export type TipoAsignacion = 'bienes' | 'dotacion' | 'vehiculo';
 
 export interface Asignacion {
+  empresa_clave?: string | null;
   id: string;
   codigo: string;
   personal_id: string;

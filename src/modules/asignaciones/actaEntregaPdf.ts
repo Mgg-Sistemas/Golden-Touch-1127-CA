@@ -1,3 +1,4 @@
+import type { Empresa } from '@/modules/administracion/admin.repository';
 /* ============================================================
    Golden Touch · Asignaciones · Acta de entrega (PDF · vista previa)
 
@@ -29,11 +30,17 @@ export async function verActaEntregaPdf(
   items: Asignacion[],
   recibe: PersonaMin | null,
   fotos: { dataUrl: string; filename: string }[] = [],
+  empresaActa?: Empresa,
 ): Promise<void> {
-  const emp = identidadEmpresa(recibe?.empresa);
+  if (acta.empresa_clave && !empresaActa) throw new Error('No se pudo identificar la empresa del documento.');
+  const clave = acta.empresa_clave ?? recibe?.empresa;
+  const base = identidadEmpresa(clave);
+  const propia = !clave || (base.clave === clave && base.logoPropio);
+  const emp = empresaActa ? { ...base, nombre: empresaActa.nombre, rif: empresaActa.rif ?? '',
+    domicilio: propia ? base.domicilio : '', email: propia ? base.email : '', whatsapp: propia ? base.whatsapp : '' } : base;
   const empresa = razonSocialTexto(emp);
   const [{ jsPDF }, { default: autoTable }, logo] = await Promise.all([
-    import('jspdf'), import('jspdf-autotable'), loadLogoPdfEmpresa(recibe?.empresa).catch(() => null),
+    import('jspdf'), import('jspdf-autotable'), propia ? loadLogoPdfEmpresa(clave).catch(() => null) : Promise.resolve(null),
   ]);
   const doc = new jsPDF({ unit: 'pt', format: 'letter', orientation: 'portrait' });
   const W = doc.internal.pageSize.getWidth();
@@ -51,9 +58,9 @@ export async function verActaEntregaPdf(
   };
   const pie = () => {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...GRIS);
-    const dom = doc.splitTextToSize(pdfSafe(`Domicilio Fiscal: ${emp.domicilio}`), ancho) as string[];
+    const dom = doc.splitTextToSize(pdfSafe(emp.domicilio ? `Domicilio Fiscal: ${emp.domicilio}` : emp.nombre), ancho) as string[];
     doc.text(dom, W / 2, H - 46, { align: 'center' });
-    doc.text(pdfSafe(`RIF ${emp.rif} · ${emp.email} · WhatsApp ${emp.whatsapp}`), W / 2, H - 46 + dom.length * 9, { align: 'center' });
+    doc.text(pdfSafe([emp.rif && `RIF ${emp.rif}`, emp.email, emp.whatsapp && `WhatsApp ${emp.whatsapp}`].filter(Boolean).join(' · ')), W / 2, H - 46 + dom.length * 9, { align: 'center' });
     doc.setTextColor(...TINTA);
   };
 

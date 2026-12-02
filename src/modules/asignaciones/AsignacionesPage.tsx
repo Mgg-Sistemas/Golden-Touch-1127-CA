@@ -1,3 +1,5 @@
+import { ImportarAsignacionesModal } from './ImportarAsignacionesModal';
+import { SelectorEmpresaAsignaciones, useEmpresasAsignaciones } from './empresasAsignaciones';
 /* ============================================================
    Golden Touch · Asignaciones
 
@@ -44,7 +46,13 @@ export function AsignacionesPage() {
   const actorName = appUser?.nombre ?? null;
   const hoy = useMemo(hoyVenezuela, []);
 
-  const [lista, setLista] = useState<Asignacion[]>([]);
+  const [importando, setImportando] = useState(false);
+  const [listaCompleta, setLista] = useState<Asignacion[]>([]);
+  const { empresa, empresas, error: errorEmpresas, elegir: elegirEmpresa, recargar: recargarEmpresas } = useEmpresasAsignaciones();
+  const lista = useMemo(() => empresa ? listaCompleta.filter((a) => a.empresa_clave === empresa.clave) : listaCompleta, [listaCompleta, empresa]);
+  useRealtime(['admin_empresas'], () => { void recargarEmpresas(); });
+  const empresaDe = (clave?: string | null) => empresas.find((e) => e.clave === clave);
+
   const [personal, setPersonal] = useState<PersonaMin[]>([]);
   const [productos, setProductos] = useState<ProductoAsignable[]>([]);
   const [vehiculos, setVehiculos] = useState<VehiculoCatalogo[]>([]);
@@ -83,7 +91,7 @@ export function AsignacionesPage() {
   useEffect(() => { void recargar(); }, [recargar]);
   useRealtime(['asignaciones', 'asignaciones_actas', 'asignaciones_firmantes', 'personal', 'productos', 'vehiculos_catalogo'], () => { void recargar(); });
   const actaPorId = useMemo(() => new Map(actas.map((a) => [a.id, a])), [actas]);
-  const actasNumeros = useMemo(() => actas.map((a) => a.numero), [actas]);
+  const actasNumeros = useMemo(() => actas.filter((a) => !empresa || a.empresa_clave === empresa.clave).map((a) => a.numero), [actas, empresa]);
   const actaAbierta = verActa ? actaPorId.get(verActa) ?? null : null;
 
   const personas = useMemo(() => new Map(personal.map((p) => [p.id, p])), [personal]);
@@ -95,20 +103,20 @@ export function AsignacionesPage() {
   );
   // Vehículo del catálogo → a quién está autorizado hoy.
   const vehiculosEnUso = useMemo(() => new Map(
-    lista.filter((a) => a.vehiculo_id && a.estado === 'asignado')
+    listaCompleta.filter((a) => a.vehiculo_id && a.estado === 'asignado')
       .map((a) => [a.vehiculo_id as string, `${nombreDe(personas.get(a.personal_id))} (${a.codigo})`]),
-  ), [lista, personas]);
+  ), [listaCompleta, personas]);
   // Para el catálogo: a quién está autorizado y cuántas asignaciones tiene (si tiene, no se borra).
   const usoVehiculos = useMemo(() => {
     const m = new Map<string, UsoVehiculo>();
-    for (const a of lista) {
+    for (const a of listaCompleta) {
       if (!a.vehiculo_id) continue;
       const u = m.get(a.vehiculo_id) ?? { total: 0 };
       m.set(a.vehiculo_id, { ...u, total: u.total + 1 });
     }
     for (const [id, quien] of vehiculosEnUso) m.set(id, { ...(m.get(id) ?? { total: 1 }), autorizadoA: quien });
     return m;
-  }, [lista, vehiculosEnUso]);
+  }, [listaCompleta, vehiculosEnUso]);
   const vehiculosActivos = vehiculos.filter((v) => v.activo);
   const flotaLibre = vehiculosActivos.filter((v) => !vehiculosEnUso.has(v.id)).length;
   const vencidas = useMemo(() => lista.filter((a) => a.categoria === 'vehiculo' && vigenciaAutorizacion(a, hoy) === 'vencida').length, [lista, hoy]);
@@ -118,7 +126,7 @@ export function AsignacionesPage() {
   const set = <K extends keyof FiltrosAsignacion>(k: K, v: FiltrosAsignacion[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const detalleFiltros = () => {
-    const p = [];
+    const p = [empresa?.nombre ?? 'Todas las empresas'];
     if (f.desde || f.hasta) p.push(`Del ${f.desde ? fmtDate(f.desde) : 'inicio'} al ${f.hasta ? fmtDate(f.hasta) : hoy && fmtDate(hoy)}`);
     if (f.personalId) p.push(nombreDe(personas.get(f.personalId)));
     if (f.tipo) p.push(TIPO[f.tipo].label);
@@ -133,7 +141,7 @@ export function AsignacionesPage() {
   async function pdfListado() {
     try {
       await descargarAsignacionesPdf({
-        titulo: f.tipo ? `Reporte · ${TIPO[f.tipo].label}` : 'Reporte de asignaciones', detalle: detalleFiltros(), lista: filtradas, personas,
+        titulo: f.tipo ? `Reporte · ${TIPO[f.tipo].label}` : 'Reporte de asignaciones', detalle: detalleFiltros(), lista: filtradas, personas, empresa,
         archivo: nombreArchivoPdf(`asignaciones-${f.desde || 'inicio'}-${f.hasta || hoy}`),
       });
     } catch (e) { toast(e instanceof Error ? e.message : 'No se pudo generar el PDF', 'error'); }
@@ -146,7 +154,16 @@ export function AsignacionesPage() {
           <h1>🎒 Asignaciones</h1>
           <p className="muted">Bienes y equipo, dotación al personal y vehículos asignados.</p>
         </div>
+        <SelectorEmpresaAsignaciones empresas={empresas} empresa={empresa} error={errorEmpresas}
+          elegir={(clave) => { setImportando(false); elegirEmpresa(clave); }} gestionar={can('administracion', 'full')} recargar={recargarEmpresas} />
+        {canWrite && <button type="button" className="btn btn-ghost" disabled={!empresa?.activa}
+          title="Selecciona una empresa activa para importar" onClick={() => setImportando(true)}>Importar asignaciones</button>}
       </div>
+
+      {canWrite && !empresa?.activa && <p className="muted">Selecciona una empresa activa para registrar o importar asignaciones.</p>}
+      {importando && empresa?.activa && <ImportarAsignacionesModal empresa={empresa} personal={personal}
+        numeros={actas.filter((a) => a.empresa_clave === empresa.clave).map((a) => a.numero)}
+        onClose={() => setImportando(false)} onChanged={() => void recargar()} />}
 
       <div className="view-toggle" role="tablist" aria-label="Apartado de asignaciones" style={{ marginBottom: '.9rem', flexWrap: 'wrap' }}>
         <button className={!f.tipo ? 'active' : ''} onClick={() => setF((x) => ({ ...x, tipo: '', categoria: '' }))}>Todas</button>
@@ -277,7 +294,7 @@ export function AsignacionesPage() {
 
       <div className="lt-acciones">
         {canWrite && (
-          <button className="btn btn-primary" onClick={() => setModal({ abierto: true, asignacion: null })}>
+          <button className="btn btn-primary" disabled={!empresa?.activa} title={!empresa?.activa ? "Selecciona una empresa activa para registrar" : undefined} onClick={() => setModal({ abierto: true, asignacion: null })}>
             {f.tipo === 'vehiculo' ? '+ Asignar vehículo' : f.tipo === 'dotacion' ? '+ Nueva dotación' : f.tipo === 'bienes' ? '+ Asignar bien o equipo' : '+ Nueva asignación'}
           </button>
         )}
@@ -330,6 +347,7 @@ export function AsignacionesPage() {
                         <td>{CATEGORIA[a.categoria]?.icono} {CATEGORIA[a.categoria]?.label}</td>
                         <td>
                           {a.descripcion}
+                          {!empresa && a.empresa_clave && <small className="muted" style={{ display: 'block' }}>{empresaDe(a.empresa_clave)?.nombre ?? a.empresa_clave}</small>}
                           {det && <span className="lt-sub">{det}</span>}
                         </td>
                         <td className="mono" style={{ textAlign: 'right' }}>{a.cantidad}{a.unidad ? ` ${a.unidad}` : ''}</td>
@@ -354,7 +372,7 @@ export function AsignacionesPage() {
         )}
 
       {modal?.abierto && (
-        <AsignacionModal asignacion={modal.asignacion} tipo={f.tipo} personal={personal} productos={productos}
+        <AsignacionModal empresa={modal.asignacion ? empresaDe(modal.asignacion.empresa_clave) : empresa ?? undefined} asignacion={modal.asignacion} tipo={f.tipo} personal={personal} productos={productos}
           vehiculos={vehiculos} vehiculosEnUso={vehiculosEnUso} canWrite={canWrite}
           actor={actor} actorName={actorName} onClose={() => setModal(null)}
           onSaved={async () => { setModal(null); await recargar(); }}
@@ -366,7 +384,7 @@ export function AsignacionesPage() {
       )}
 
       {actaAbierta && (
-        <ActaModal acta={actaAbierta} items={lista.filter((a) => a.acta_id === actaAbierta.id)} personal={personal} firmantes={firmantes}
+        <ActaModal empresa={empresaDe(actaAbierta.empresa_clave)} acta={actaAbierta} items={lista.filter((a) => a.acta_id === actaAbierta.id)} personal={personal} firmantes={firmantes}
           canWrite={canWrite} actor={actor} onClose={() => setVerActa(null)} onChanged={recargar}
           onCatalogo={() => setCatalogoFirmantes(true)} />
       )}
@@ -381,7 +399,7 @@ export function AsignacionesPage() {
       )}
 
       {historial && (
-        <HistorialModal persona={historial} lista={lista.filter((a) => a.personal_id === historial.id)} personas={personas}
+        <HistorialModal empresa={empresa} persona={historial} lista={lista.filter((a) => a.personal_id === historial.id)} personas={personas}
           onAbrir={(a) => { setHistorial(null); setModal({ abierto: true, asignacion: a }); }} onClose={() => setHistorial(null)} />
       )}
 
@@ -396,7 +414,8 @@ export function AsignacionesPage() {
 }
 
 /* ───────── Historial de un trabajador (con rango de fechas y PDF) ───────── */
-function HistorialModal({ persona, lista, personas, onAbrir, onClose }: {
+function HistorialModal({ empresa, persona, lista, personas, onAbrir, onClose }: {
+  empresa: import('@/modules/administracion/admin.repository').Empresa | null;
   persona: PersonaMin; lista: Asignacion[]; personas: Map<string, PersonaMin>;
   onAbrir: (a: Asignacion) => void; onClose: () => void;
 }) {
@@ -415,7 +434,7 @@ function HistorialModal({ persona, lista, personas, onAbrir, onClose }: {
       await descargarAsignacionesPdf({
         titulo: 'Historial de asignaciones',
         detalle: `${nombreDe(persona)}  ·  ${desde || hasta ? `Del ${desde ? fmtDate(desde) : 'inicio'} al ${hasta ? fmtDate(hasta) : fmtDate(hoy)}` : 'Todo el historial'}`,
-        lista: enRango, personas, persona,
+        lista: enRango, personas, persona, empresa,
         archivo: nombreArchivoPdf(`historial-${nombreDe(persona)}-${desde || 'inicio'}-${hasta || hoy}`),
       });
     } catch (e) { toast(e instanceof Error ? e.message : 'No se pudo generar el PDF', 'error'); }

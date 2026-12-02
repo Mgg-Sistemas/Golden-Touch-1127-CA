@@ -23,6 +23,7 @@ const BUCKET = 'asignaciones-actas';
 export interface FotoActa { path: string; filename: string }
 
 export interface ActaAsignacion {
+  empresa_clave?: string | null;
   id: string;
   numero: string;
   fecha: string;
@@ -122,12 +123,13 @@ export async function firmanteParaActa(d: DatosFirmante, catalogo: readonly Firm
 /* ───────────── Actas ───────────── */
 
 export async function crearActa(input: {
-  numero: string; fecha: string; personal_id: string; entrega: DatosFirmante; firmanteId: string | null; observaciones?: string | null;
+  numero: string; fecha: string; personal_id: string; empresa_clave?: string | null; entrega: DatosFirmante; firmanteId: string | null; observaciones?: string | null;
 }, a: { actor: string; actorName?: string | null }): Promise<ActaAsignacion> {
   const { data, error } = await supabase.from(TABLE).insert({
     numero: input.numero.trim(),
     fecha: input.fecha,
     personal_id: input.personal_id,
+    empresa_clave: input.empresa_clave ?? null,
     firmante_id: input.firmanteId,
     entrega_nombre: input.entrega.nombre.trim().toUpperCase() || null,
     entrega_cedula: input.entrega.cedula.trim().toUpperCase() || null,

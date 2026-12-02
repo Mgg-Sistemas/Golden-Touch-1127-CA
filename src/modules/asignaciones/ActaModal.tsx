@@ -1,3 +1,4 @@
+import type { Empresa } from '@/modules/administracion/admin.repository';
 /* ============================================================
    Golden Touch · Asignaciones · La ventana del acta de entrega (12/10/2026)
 
@@ -19,7 +20,8 @@ import {
 } from './actas.repository';
 import { FirmanteCampos } from './FirmantesActa';
 
-export function ActaModal({ acta: inicial, items, personal, firmantes, canWrite, actor, onClose, onChanged, onCatalogo }: {
+export function ActaModal({ empresa, acta: inicial, items, personal, firmantes, canWrite, actor, onClose, onChanged, onCatalogo }: {
+  empresa?: Empresa;
   acta: ActaAsignacion;
   items: Asignacion[];
   personal: PersonaMin[];
@@ -99,7 +101,7 @@ export function ActaModal({ acta: inicial, items, personal, firmantes, canWrite,
         catch { /* una foto que no baja no frena el acta */ }
       }
       const { verActaEntregaPdf } = await import('./actaEntregaPdf');
-      await verActaEntregaPdf(acta, items, recibe, fotos);
+      await verActaEntregaPdf(acta, items, recibe, fotos, empresa);
     } catch (e) { toast(e instanceof Error ? e.message : 'No se pudo generar el acta', 'error'); }
     finally { setOcupado(null); }
   }
