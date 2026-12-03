@@ -1,3 +1,5 @@
+import { EsquemaRespaldo } from './EsquemaRespaldo';
+import { EMPRESA_NOMBRE } from '@/shared/lib/empresa';
 import { useEffect, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -127,7 +129,7 @@ export function RespaldoDataModal({ open, onClose, userEmail }: RespaldoDataModa
           <div className="respaldo-header-text">
             <h3>Copia de Seguridad de Base de Datos</h3>
             <p>
-              Genera una instantánea completa de la base de datos de <strong>GOLDEN TOUCH 1127 C.A.</strong> incluyendo catálogos, existencias, compras, tesorería, maquinaria y auditoría.
+              Genera una instantánea completa de la base de datos de <strong>{EMPRESA_NOMBRE}</strong> incluyendo catálogos, existencias, compras, tesorería, maquinaria y auditoría.
             </p>
           </div>
         </div>
@@ -266,6 +268,8 @@ export function RespaldoDataModal({ open, onClose, userEmail }: RespaldoDataModa
             </p>
           </div>
         )}
+
+        <EsquemaRespaldo />
 
         <p className="respaldo-footer-note">
           Nota de custodia: El respaldo de datos está protegido por políticas de control de acceso. Solo usuarios con el permiso <code>respaldo</code> activo en la matriz de seguridad pueden generar o descargar copias.

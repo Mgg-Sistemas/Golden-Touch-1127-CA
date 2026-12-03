@@ -283,3 +283,16 @@
   border-top: 1px solid var(--border);
   padding-top: 0.85rem;
 }
+
+.esquema-respaldo { margin-top: 1.25rem; }
+.esquema-acciones { display: flex; gap: .5rem; flex-wrap: wrap; margin: .75rem 0; }
+.esquema-diagrama { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; margin: .75rem 0; }
+.esquema-diagrama > div { display: grid; align-content: start; gap: .35rem; padding: .7rem; border: 1px solid var(--border); border-radius: .65rem; overflow-wrap: anywhere; }
+.esquema-diagrama .esquema-nodo { border-color: var(--primary-3, #ff8a00); align-content: center; text-align: center; }
+.esquema-diagrama .btn { white-space: normal; justify-content: start; }
+.esquema-tabla { overflow: auto; max-height: 26rem; margin-bottom: .6rem; }
+.esquema-tabla table { width: 100%; border-collapse: collapse; }
+.esquema-tabla th, .esquema-tabla td { text-align: left; padding: .45rem; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.esquema-respaldo details { padding: .35rem 0; overflow-wrap: anywhere; }
+.esquema-respaldo code { white-space: pre-wrap; }
+@media (max-width: 650px) { .esquema-diagrama { grid-template-columns: 1fr; } .esquema-nodo { grid-row: 1; } }
