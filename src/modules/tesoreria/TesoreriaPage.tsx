@@ -1,3 +1,4 @@
+import { rotuloAnticipo } from '@/modules/pedidos/anticipoTesoreria';
 import { skuVisible } from '@/modules/pedidos/nombresGenericos';
 import { ReintegrosProveedor } from '@/modules/pedidos/ReintegrosProveedor';
 import { Quien } from '@/shared/ui/Quien';
@@ -5069,6 +5070,7 @@ function CuentasCreditoModal({ cajas, actor, actorName, onClose, onChanged }: {
 
               <div className="card" style={{ padding: '.75rem', marginBottom: '.75rem' }}>
                 <div className="card-title" style={{ marginBottom: '.5rem' }}>Registrar abono (multipago)</div>
+                {rotuloAnticipo(o.anticipo_por_pagar, abonado) && <p className="badge warning">{rotuloAnticipo(o.anticipo_por_pagar, abonado)}</p>}
                 <div className="form-row" style={{ marginBottom: '.5rem' }}>
                   <label>Caja (de dónde sale el dinero)</label>
                   <SearchSelect value={cajaId} onChange={setCajaId} disabled={!cajas.length}
@@ -5348,6 +5350,7 @@ function CuentasPorPagarManualPanel({ cajas, actor, actorName, onChanged }: {
 
           <div className="card" style={{ marginBottom: '.75rem' }}>
             <div className="card-title"><span>Registrar abono (egreso de caja · {sel.moneda})</span></div>
+            {rotuloAnticipo(sel.anticipo_por_pagar, Number(sel.abonado) || 0) && <p className="badge warning">{rotuloAnticipo(sel.anticipo_por_pagar, Number(sel.abonado) || 0)}</p>}
             <div className="form-grid">
               <div className="form-row">
                 <label>Caja (egreso)</label>

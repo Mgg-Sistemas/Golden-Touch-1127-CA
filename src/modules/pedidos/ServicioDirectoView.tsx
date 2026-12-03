@@ -1,3 +1,4 @@
+import { AnticipoPagoBloque } from './AnticipoPagoBloque';
 import { CATEGORIA_SERVICIOS_TECNOLOGICOS, OPCIONES_SERVICIOS_TECNOLOGICOS, esCategoriaTecnologica, esTipoTecnologico, ERROR_TIPO_TECNOLOGICO } from './serviciosTecnologicos';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -192,7 +193,7 @@ export function ServicioDirectoView({ actor, actorName }: { actor: string; actor
       )}
 
       {ver && (
-        <ServicioDetalleModal servicio={ver} actor={actor} onClose={() => setVer(null)} onPdf={() => handlePdf(ver)}
+        <ServicioDetalleModal servicio={ver} actor={actor} onAnticipoGuardado={() => { setVer(null); void reload(); }} onClose={() => setVer(null)} onPdf={() => handlePdf(ver)}
           onReabrir={() => setReabrir(ver)} onEditar={() => { setEditar(ver); setVer(null); }} onMontar={() => { setFinalizar(ver); setVer(null); }} onEliminar={() => { setEliminar(ver); setVer(null); }} />
       )}
 
@@ -283,8 +284,8 @@ export function AdjuntoLink({ servicio }: { servicio: ServicioDirecto }) {
 
 /* ───────── Modal: detalle del servicio directo ───────── */
 
-function ServicioDetalleModal({ servicio, actor, onClose, onPdf, onReabrir, onEditar, onMontar, onEliminar }: {
-  servicio: ServicioDirecto; actor: string; onClose: () => void; onPdf: () => void; onReabrir: () => void; onEditar: () => void; onMontar: () => void; onEliminar: () => void;
+function ServicioDetalleModal({ servicio, actor, onAnticipoGuardado, onClose, onPdf, onReabrir, onEditar, onMontar, onEliminar }: {
+  servicio: ServicioDirecto; actor: string; onAnticipoGuardado: () => void; onClose: () => void; onPdf: () => void; onReabrir: () => void; onEditar: () => void; onMontar: () => void; onEliminar: () => void;
 }) {
   const footer = (
     <>
@@ -301,6 +302,10 @@ function ServicioDetalleModal({ servicio, actor, onClose, onPdf, onReabrir, onEd
   );
   return (
     <Modal title={`🔧 Servicio Directo ${servicio.codigo ?? ''}`} size="lg" onClose={onClose} footer={footer}>
+      <AnticipoPagoBloque id={servicio.id} directo total={Number(servicio.gasto) || 0} abonado={Number(servicio.abonado_total) || 0}
+        monedaOrden={servicio.moneda === 'Bs' ? 'Bs' : 'USD'} plan={servicio.anticipo_por_pagar}
+        pagadoMonto={servicio.anticipo_monto} pagadoMoneda={servicio.anticipo_moneda}
+        editable={servicio.estado === 'por_pagar' && !servicio.pago_externo} onSaved={onAnticipoGuardado} />
       {fila('Código', <span className="mono">{servicio.codigo ?? '—'}</span>)}
       {fila('Estado', servicio.estado === 'finalizada' ? '🏁 Finalizada (pagada)' : (ESTADO_LABEL[servicio.estado] ?? '⏳ En proceso'))}
       {fila('Proveedor', servicio.proveedor_nombre || '—')}
@@ -931,7 +936,9 @@ export function FinalizarServicioModal({ modo, servicio, cajas, actor, actorName
       try {
         for (const f of files) await agregarAdjuntoDirecto('servicio', servicio.id, f, actor, true);
         await enviarServicioAPagar({ servicio, items, moneda: monedaServicio, tasaConversion, conAbonos,
-          anticipoMonto: anticipoOn ? (Number(anticipoMonto) || 0) : 0, anticipoMoneda: anticipoOn ? anticipoMoneda : null,
+          ...(!servicio.anticipo_por_pagar ? {
+            anticipoMonto: anticipoOn ? (Number(anticipoMonto) || 0) : 0, anticipoMoneda: anticipoOn ? anticipoMoneda : null,
+          } : { conAbonos: true }),
           actor, actorName });
         notify(`Servicio ${servicio.codigo ?? ''} enviado a pagar · ${montoCaja(total, monedaServicio)} · Tesorería`, 'success', { link: '#/app/tesoreria' });
         onSaved();

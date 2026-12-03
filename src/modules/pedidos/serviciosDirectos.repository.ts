@@ -57,6 +57,7 @@ export interface ServicioDirectoItem {
 }
 
 export interface ServicioDirecto {
+  anticipo_por_pagar?: import('./anticipoTesoreria').AnticipoProgramado | null;
   id: string;
   codigo: string | null;
   descripcion: string;

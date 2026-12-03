@@ -1,3 +1,4 @@
+import { rotuloAnticipo } from '@/modules/pedidos/anticipoTesoreria';
 /* ============================================================
    Golden Touch · Tesorería · Directos por pagar
    Lista las COMPRAS y SERVICIOS DIRECTOS en estado "por pagar"
@@ -392,6 +393,8 @@ function AbonosServicioModal({ servicio, cajas, actor, actorName, onClose, onSav
 
   return (
     <Modal title={`📆 Abonos · ${servicio.codigo ?? servicio.descripcion}`} size="md" onClose={onClose} footer={footer}>
+      {rotuloAnticipo(servicio.anticipo_por_pagar, abonado) && <p className="badge warning">{rotuloAnticipo(servicio.anticipo_por_pagar, abonado)}</p>}
+
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '.5rem', marginBottom: '.6rem' }}>
         <div><span className="muted">Total:</span> <strong className="mono">{montoMoneda(total, moneda)}</strong></div>
         <div><span className="muted">Abonado:</span> <strong className="mono">{montoMoneda(abonado, moneda)}</strong></div>

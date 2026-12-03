@@ -127,7 +127,7 @@ import { FacturasDirectas } from './FacturasDirectas';
 import { agregarAdjuntoDirecto, listAdjuntosDirectos, urlAdjuntoDirecto, type AdjuntoDirecto } from './adjuntosDirectos.repository';
 import { useP03 } from './useP03';
 import { DetalleServicioBloque } from './DetalleServicioBloque';
-import { AnticipoServicioBloque } from './AnticipoServicioBloque';
+import { AnticipoPagoBloque } from './AnticipoPagoBloque';
 import { AgregarOfertaModal } from './AgregarOfertaModal';
 import { ChatOrden } from './ChatOrden';
 import { noLeidosPorOrden } from './ordenChat.repository';
@@ -263,6 +263,7 @@ function eventLabel(ev: string): string {
       confirmada_confirmada_por_recibir: 'OC confirmada · pendiente por recepción',
       confirmada_confirmada_cuenta_abierta: 'OC confirmada · crédito (cuenta abierta)',
       abono: 'Abono registrado (crédito)',
+      anticipo_por_pagar: 'Anticipo programado para Tesorería',
       anticipo: 'Pago anticipado registrado (adelanto)',
       anticipo_quitado: 'Pago anticipado quitado',
       credito_saldado: 'Crédito saldado · pendiente por recepción',
@@ -4269,9 +4270,12 @@ function OrdenDetailModal({
       {o.tipo === 'servicio' && (
         <DetalleServicioBloque detalleInicial={o.detalle_servicio} onGuardar={(d) => actualizarDetalleServicio(o.id, d)} onSaved={onAcceptedOffer} />
       )}
-      {o.tipo === 'servicio' && (
-        <AnticipoServicioBloque orden={o} actorEmail={actorEmail || 'sistema'} onSaved={onAcceptedOffer} />
-      )}
+      <AnticipoPagoBloque key={o.id + ':' + JSON.stringify(o.anticipo_por_pagar ?? o.anticipo_monto)}
+        id={o.id} total={Number(o.total) || 0} abonado={Number(o.abonado_total) || 0}
+        monedaOrden={o.total_moneda === 'Bs' ? 'Bs' : 'USD'} plan={o.anticipo_por_pagar}
+        pagadoMonto={o.anticipo_monto} pagadoMoneda={o.anticipo_moneda}
+        editable={canManageProcurement && ['oc_creada', 'confirmada_metodo', 'oc_aprobada', 'cuenta_abierta'].includes(o.estado)}
+        onSaved={onAcceptedOffer} />
       {/* Ficha técnica del equipo y marcas de filtros para compras (PC / Móvil) */}
       <FichaEquipoCompras
         equipoId={o.items?.find((it) => it.equipo_id)?.equipo_id}

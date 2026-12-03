@@ -21,6 +21,7 @@ export type TipoCxP = 'cliente' | 'proveedor';
 export type EstadoCxP = 'abierta' | 'saldada';
 
 export interface CuentaPorPagar {
+  anticipo_por_pagar?: import('@/modules/pedidos/anticipoTesoreria').AnticipoProgramado | null;
   id: string;
   tipo: TipoCxP;
   contraparte: string;

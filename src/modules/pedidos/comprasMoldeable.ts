@@ -175,6 +175,9 @@ export interface FilaReporteCompras {
   solicitante_nombre?: string | null;
   nota_oc?: string | null;
   finalidad_servicio?: string | null;
+  anticipo_pendiente?: string | null;
+  anticipo_metodo?: string | null;
+  anticipo_usd?: number;
   analista?: string | null;
   notas?: string | null;
   items_lista?: Array<{
