@@ -462,6 +462,7 @@ export interface BigbagRow {
   procedencia: string | null;
   peso_humedo: number | null;
   peso_seco: number | null;
+  solo_seco?: boolean;
   tipo?: string | null;
   pesada_id?: string | null;
   created_by?: string | null;
@@ -485,7 +486,7 @@ export async function listBigbags(
   return (data ?? []) as BigbagRow[];
 }
 
-export async function crearBigbag(input: { actor: string; actorName?: string | null; pesadaId?: string | null; tipo?: TipoPesaje }): Promise<BigbagRow> {
+export async function crearBigbag(input: { actor: string; actorName?: string | null; pesadaId?: string | null; tipo?: TipoPesaje; soloSeco?: boolean }): Promise<BigbagRow> {
   const pesadaId = input.pesadaId ?? null;
   // GT-INT-10 · El número lo pone la base. Aquí se manda 0 y el trigger
   // `asignar_numero_bigbag` asigna el siguiente bajo un lock del conjunto. Antes se
@@ -494,6 +495,7 @@ export async function crearBigbag(input: { actor: string; actorName?: string | n
   const { data, error } = await supabase.from(TABLE_BB).insert({
     numero: 0, procedencia: null, peso_humedo: null, peso_seco: null, pesada_id: pesadaId,
     tipo: input.tipo ?? 'bigbag',
+    solo_seco: input.soloSeco ?? false,
     created_by: input.actor, actor_name: input.actorName ?? null,
   }).select('*').single();
   if (error) throw error;

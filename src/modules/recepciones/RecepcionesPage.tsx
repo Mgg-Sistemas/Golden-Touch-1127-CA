@@ -294,13 +294,13 @@ export function RecepcionesPage() {
   // procedencia efectiva seleccionada; solo se muestran/editan los análisis de esa procedencia.
   const procTabs = (() => {
     const s = new Set<string>();
-    for (const p of catProc) { const nb = (p.nombre || '').toUpperCase(); if (nb) s.add(nb); }
-    for (const a of analisis) { const nb = (a.procedencia ?? 'PERAMANAL').toUpperCase(); if (nb) s.add(nb); }
+    for (const p of catProc) { const nb = p.nombre.trim().toUpperCase(); if (nb) s.add(nb); }
+    for (const a of analisis) s.add(a.procedencia?.trim().toUpperCase() || 'PERAMANAL');
     if (!s.size) s.add('PERAMANAL');
     return [...s].sort((a, b) => a.localeCompare(b, 'es-VE'));
   })();
   const procSel = procTabs.includes(procAnaSel) ? procAnaSel : (procTabs[0] ?? 'PERAMANAL');
-  const analisisProc = analisis.filter((a) => (a.procedencia ?? 'PERAMANAL').toUpperCase() === procSel);
+  const analisisProc = analisis.filter((a) => (a.procedencia?.trim().toUpperCase() || 'PERAMANAL') === procSel);
 
   /**
    * Renderiza UN mineral como bloque vertical (tipo columna): título arriba y, debajo,
@@ -563,7 +563,7 @@ export function RecepcionesPage() {
                   <span className="muted" style={{ fontSize: '.68rem' }}>· agrega procedencias en 🏷 Procedencias</span>
                 </div>
                 {barraAnalisis()}
-                <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                <div key={procSel} style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
                   <div style={{ flex: '1 1 360px', minWidth: 0 }}>{colIzq.map(mineralBlock)}</div>
                   <div style={{ flex: '1 1 360px', minWidth: 0 }}>{colDer.map(mineralBlock)}</div>
                 </div>
@@ -1049,9 +1049,9 @@ function PesosBigbagsModal({ canWrite, actor, actorName, onClose }: {
     }
     catch (e) { toast(e instanceof Error ? e.message : 'No se pudo guardar', 'error'); void cargar(vistaRef.current); }
   }
-  async function nuevo() {
+  async function nuevo(soloSeco: boolean) {
     setAdding(true);
-    try { await crearBigbag({ actor, actorName, pesadaId: vista, tipo: nuevoTipo }); await cargar(vista); await trasEditarPesada(); await sincronizarHF(); }
+    try { await crearBigbag({ actor, actorName, pesadaId: vista, tipo: nuevoTipo, soloSeco }); await cargar(vista); await trasEditarPesada(); await sincronizarHF(); }
     catch (e) { toast(e instanceof Error ? e.message : 'No se pudo añadir', 'error'); }
     finally { setAdding(false); }
   }
@@ -1102,6 +1102,7 @@ function PesosBigbagsModal({ canWrite, actor, actorName, onClose }: {
 
   /** Renderiza una tabla (húmedos o secos). `campo` = columna de peso editada. */
   function tabla(titulo: string, campo: 'peso_humedo' | 'peso_seco', formula: number, neto: number) {
+    const filasVisibles = rows.map((row, index) => ({ row, index })).filter(({ row }) => campo === 'peso_seco' || !row.solo_seco);
     return (
       <div className="card" style={{ padding: 0, overflow: 'hidden', flex: '1 1 360px', minWidth: 0 }}>
         <div style={{ fontWeight: 800, letterSpacing: '.04em', textAlign: 'center', padding: '.5rem', borderBottom: '1px solid var(--border, #2a2f3a)' }}>{titulo}</div>
@@ -1111,8 +1112,8 @@ function PesosBigbagsModal({ canWrite, actor, actorName, onClose }: {
               <tr><th className="num" style={{ width: 42 }}>Ítem</th><th>Procedencia</th><th className="num">Peso</th><th>Categoría</th>{canWrite && <th style={{ width: 30 }}></th>}</tr>
             </thead>
             <tbody>
-              {!rows.length && <tr><td colSpan={canWrite ? 5 : 4} className="muted" style={{ textAlign: 'center' }}>Sin pesajes. Usa «＋ Añadir».</td></tr>}
-              {rows.map((r, i) => {
+              {!filasVisibles.length && <tr><td colSpan={canWrite ? 5 : 4} className="muted" style={{ textAlign: 'center' }}>Sin pesajes.</td></tr>}
+              {filasVisibles.map(({ row: r, index: i }) => {
                 const t = tipoValido(r.tipo);
                 return (
                 <tr key={r.id}>
@@ -1182,8 +1183,11 @@ function PesosBigbagsModal({ canWrite, actor, actorName, onClose }: {
             <select className="select" value={nuevoTipo} onChange={(e) => setNuevoTipo(e.target.value as TipoPesaje)} style={{ width: 150 }} title="Categoría de la fila a añadir">
               {(['bigbag', 'saco', 'bolsa_hielo'] as TipoPesaje[]).map((t) => <option key={t} value={t}>{TIPO_LABEL[t]}</option>)}
             </select>
-            <button className="btn btn-ghost" onClick={() => void nuevo()} disabled={adding}>
-              {adding ? 'Añadiendo…' : `＋ Añadir ${TIPO_LABEL[nuevoTipo]}`}
+            <button className="btn btn-ghost" onClick={() => void nuevo(false)} disabled={adding}>
+              + Añadir húmedo y seco
+            </button>
+            <button className="btn btn-primary" onClick={() => void nuevo(true)} disabled={adding}>
+              + Añadir solo peso seco
             </button>
             {!vista && (
               <button className="btn btn-primary" onClick={() => void guardarPesos()} disabled={saving || !rows.length}>
