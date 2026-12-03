@@ -1907,7 +1907,7 @@ export function retencionAntesDePagar(
   return ret.total < montoBruto ? ret.total : 0;
 }
 
-function mapPorPagar(orden: Orden, pm: Map<string, Proveedor>): OrdenPorPagar {
+export function mapPorPagar(orden: Orden, pm: Map<string, Proveedor>): OrdenPorPagar {
   const esContraEntrega = orden.condiciones_pago === 'contra_entrega';
   const montoBruto = esContraEntrega && orden.recibido_total != null ? Number(orden.recibido_total) : Number(orden.total);
   const proveedor = (orden.proveedor_id && pm.get(orden.proveedor_id)) || null;
