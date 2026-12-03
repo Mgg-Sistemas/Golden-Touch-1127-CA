@@ -29,7 +29,7 @@ const NARANJA: [number, number, number] = [255, 138, 0];
 export async function verActaEntregaPdf(
   acta: Pick<ActaAsignacion, 'numero' | 'fecha' | 'empresa_clave' | 'destinatario_grupo'
     | 'entrega_nombre' | 'entrega_cedula' | 'entrega_cargo' | 'observaciones'>,
-  items: readonly Pick<Asignacion, 'descripcion' | 'cantidad' | 'unidad' | 'serial' | 'numero_linea' | 'retornable' | 'categoria'>[],
+  items: readonly Pick<Asignacion, 'descripcion' | 'cantidad' | 'unidad' | 'serial' | 'numero_linea' | 'retornable' | 'categoria' | 'categoria_personalizada' | 'serial_linea' | 'operador'>[],
   recibe: Pick<PersonaMin, 'nombre' | 'cedula' | 'empresa'> & { apellido?: string | null } | null,
   fotos: { dataUrl: string; filename: string }[] = [],
   empresaActa?: Empresa,
@@ -88,7 +88,7 @@ export async function verActaEntregaPdf(
     autoTable(doc as any, {
       startY: y,
       head: [['#', 'Tipo', 'Lo entregado', 'Vuelve']],
-      body: items.map((a, i) => [String(i + 1), pdfSafe(CATEGORIA[a.categoria]?.label ?? a.categoria), pdfSafe(textoItemActa(a)), a.retornable ? 'Sí' : 'No']),
+      body: items.map((a, i) => [String(i + 1), pdfSafe(a.categoria_personalizada || CATEGORIA[a.categoria]?.label || a.categoria), pdfSafe(textoItemActa(a)), a.retornable ? 'Sí' : 'No']),
       styles: { fontSize: 8.5, cellPadding: 3, textColor: 20, lineColor: [60, 60, 60], lineWidth: 0.5 },
       headStyles: { fillColor: [235, 235, 235], textColor: 20, fontStyle: 'bold' },
       columnStyles: { 0: { cellWidth: 22, halign: 'center' }, 1: { cellWidth: 95 }, 2: { fontStyle: 'bold' }, 3: { cellWidth: 46, halign: 'center' } },
@@ -113,32 +113,31 @@ export async function verActaEntregaPdf(
   doc.text('Atentamente:', M, y);
   y += 24;
 
-  // Cuadro ENTREGA / RECIBE: rótulo, espacio para firma y huella, nombre y cédula.
-  const entregaTxt = acta.entrega_nombre
-    ? [acta.entrega_nombre.toUpperCase(), acta.entrega_cedula ? `C.I. ${cedulaConPuntos(acta.entrega_cedula)}` : ''].filter(Boolean).join('\n')
-    : 'Nombre: ______________________\nC.I.: __________________';
-  const recibeTxt = [recibeNombre, recibe?.cedula ? `C.I. ${cedulaConPuntos(recibe.cedula)}` : ''].filter(Boolean).join('\n');
-  if (y + 190 > limite) { pie(); doc.addPage(); y = membrete(); }
-  autoTable(doc as any, {
-    startY: y,
-    head: [['ENTREGA:', 'RECIBE:']],
-    body: [['', ''], [pdfSafe(entregaTxt), pdfSafe(recibeTxt)]],
-    styles: { fontSize: 9, cellPadding: 6, textColor: 20, lineColor: [40, 40, 40], lineWidth: 0.75, valign: 'top' },
-    headStyles: { fillColor: [255, 255, 255], textColor: 20, fontStyle: 'bold', halign: 'left', minCellHeight: 22 },
-    bodyStyles: { fontStyle: 'bold' },
-    didParseCell: (d: any) => { if (d.section === 'body' && d.row.index === 0) d.cell.styles.minCellHeight = 96; },
-    didDrawCell: (d: any) => {
-      if (d.section !== 'body' || d.row.index !== 0) return;
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(170, 170, 170);
-      doc.text('Firma y huella', d.cell.x + d.cell.width - 6, d.cell.y + d.cell.height - 6, { align: 'right' });
-      doc.setTextColor(...TINTA);
-    },
-    margin: { left: M, right: M },
-    theme: 'grid',
+  // Firmas al pie de la última página del acta, antes de los anexos.
+  const firmas = [
+    { rol: 'Entrega', nombre: acta.entrega_nombre?.toUpperCase() || '—', cedula: acta.entrega_cedula },
+    { rol: 'Recibe', nombre: recibeNombre, cedula: recibe?.cedula },
+  ];
+  const anchoFirma = (ancho - 42) / 2;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
+  const nombres = firmas.map((f) => doc.splitTextToSize(pdfSafe(f.nombre), anchoFirma) as string[]);
+  const finFirmas = limite;
+  const inicioFirmas = finFirmas - 60 - Math.max(...nombres.map((n) => n.length)) * 11;
+  if (y + 12 > inicioFirmas) { pie(); doc.addPage(); membrete(); }
+  firmas.forEach((f, i) => {
+    const x = M + i * (anchoFirma + 42);
+    const centro = x + anchoFirma / 2;
+    doc.setDrawColor(55, 65, 81); doc.setLineWidth(.65);
+    doc.line(x, inicioFirmas + 22, x + anchoFirma, inicioFirmas + 22);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...TINTA);
+    doc.text(nombres[i], centro, inicioFirmas + 34, { align: 'center', lineHeightFactor: 1.15 });
+    const abajo = inicioFirmas + 36 + nombres[i].length * 11;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+    if (f.cedula) doc.text(pdfSafe(`C.I. ${cedulaConPuntos(f.cedula)}`), centro, abajo, { align: 'center' });
+    doc.text(f.rol, centro, abajo + 12, { align: 'center' });
   });
-  y = ((doc as any).lastAutoTable?.finalY ?? y) + 10;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...GRIS);
-  doc.text(pdfSafe(`Acta ${acta.numero} · entrega del ${fmtDate(acta.fecha)} · ${items.length} ítem(s) · generada por el sistema`), M, y);
+  doc.text(pdfSafe(`Acta ${acta.numero} · entrega del ${fmtDate(acta.fecha)} · ${items.length} ítem(s)`), M, finFirmas - 1);
   pie();
 
   // ── Anexo fotográfico ──

@@ -1,3 +1,4 @@
+import { CamposTelefonia, SelectorCategoriaAsignacion, useCategoriasAsignacion } from './catalogoCategoriasAsignacion';
 import type { Empresa } from '@/modules/administracion/admin.repository';
 /* ============================================================
    Golden Touch · Asignaciones · alta, edición, devolución y borrado
@@ -78,6 +79,7 @@ export function AsignacionModal({ empresa, asignacion, tipo = '', personal, prod
   // Categorías que se ofrecen: las del apartado (al editar, las del apartado de la asignación).
   const tipoForm: TipoAsignacion | '' = asignacion ? tipoDeCategoria(asignacion.categoria) : tipo;
   const categoriasForm = tipoForm ? CATEGORIAS.filter((c) => TIPO[tipoForm].categorias.includes(c.valor)) : CATEGORIAS;
+  const categorias = useCategoriasAsignacion();
   const esVehiculo = f.categoria === 'vehiculo';
   const [kmDev, setKmDev] = useState('');
   const [saving, setSaving] = useState(false);
@@ -110,8 +112,8 @@ export function AsignacionModal({ empresa, asignacion, tipo = '', personal, prod
 
   // Al cambiar de categoría se propone si retorna o no (dotación y oficina no).
   // Un vehículo no sale del inventario: es una unidad de la flota.
-  function cambiarCategoria(c: FormAsignacion['categoria']) {
-    setF((x) => ({ ...x, categoria: c, retornable: CATEGORIA[c].retorna, ...(c === 'vehiculo' ? { desdeInventario: false, producto_id: '' } : {}) }));
+  function cambiarCategoria(c: FormAsignacion['categoria'], nombre: string | null = null) {
+    setF((x) => ({ ...x, categoria: c, categoria_personalizada: nombre, retornable: CATEGORIA[c].retorna, ...(c === 'vehiculo' ? { desdeInventario: false, producto_id: '' } : {}) }));
   }
 
   // Al elegir un vehículo del catálogo se traen su nombre, placa, marca/modelo y serial.
@@ -396,10 +398,12 @@ export function AsignacionModal({ empresa, asignacion, tipo = '', personal, prod
             </div>
             <div className="form-row">
               <label htmlFor="asig-cat">Categoría *</label>
-              <select id="asig-cat" className="select" value={f.categoria} disabled={categoriasForm.length === 1}
-                onChange={(e) => cambiarCategoria(e.target.value as FormAsignacion['categoria'])}>
-                {categoriasForm.map((c) => <option key={c.valor} value={c.valor}>{c.icono} {c.label}</option>)}
-              </select>
+              <SelectorCategoriaAsignacion id="asig-cat" base={f.categoria} nombre={f.categoria_personalizada}
+                alcance={tipoDeCategoria(f.categoria)} crear={categorias.guardar}
+                catalogo={categorias.catalogo.filter((c) => !tipoForm || c.alcance === tipoForm)}
+                opciones={categoriasForm.map((c) => ({ value: c.valor, label: c.label }))}
+                onChange={(base, nombre, alcance) => cambiarCategoria(
+                  (nombre ? alcance === 'dotacion' ? 'dotacion' : alcance === 'vehiculo' ? 'vehiculo' : 'otro' : base) as FormAsignacion['categoria'], nombre)} />
             </div>
           </div>
 
@@ -492,16 +496,10 @@ export function AsignacionModal({ empresa, asignacion, tipo = '', personal, prod
             </div>
           </div>
 
-          {f.categoria === 'linea' && (
+          {['equipo', 'equipo_linea', 'linea'].includes(f.categoria) && (
             <div className="form-grid" style={{ marginTop: '.5rem' }}>
-              <div className="form-row">
-                <label htmlFor="asig-linea">Número de la línea *</label>
-                <input id="asig-linea" className="input" value={f.numero_linea} onChange={(e) => set('numero_linea', e.target.value)} placeholder="0416-1234567" />
-              </div>
-              <div className="form-row">
-                <label htmlFor="asig-oper">Operadora</label>
-                <input id="asig-oper" className="input" value={f.operador} onChange={(e) => set('operador', e.target.value)} placeholder="Movistar, Movilnet, Digitel…" />
-              </div>
+              <CamposTelefonia linea={f.numero_linea} serial={f.serial_linea ?? ''} operadora={f.operador}
+                requerida={f.categoria !== 'equipo'} onChange={(campo, valor) => set(campo, valor)} />
             </div>
           )}
 
@@ -511,7 +509,7 @@ export function AsignacionModal({ empresa, asignacion, tipo = '', personal, prod
               <input id="asig-marca" className="input" value={f.marca_modelo} onChange={(e) => set('marca_modelo', e.target.value)} />
             </div>
             <div className="form-row">
-              <label htmlFor="asig-serial">Serial</label>
+              <label htmlFor="asig-serial">{['equipo', 'equipo_linea'].includes(f.categoria) ? 'Serial del equipo' : 'Serial'}</label>
               <input id="asig-serial" className="input" value={f.serial} onChange={(e) => set('serial', e.target.value)} />
             </div>
             <div className="form-row" style={{ gridColumn: '1 / -1' }}>
@@ -628,7 +626,7 @@ function VerAsignacion({ a, persona, vehiculo }: { a: Asignacion; persona: Perso
         <div><span className="muted">Trabajador:</span> <strong>{a.destinatario_grupo || nombreDe(persona)}</strong></div>
         <div><span className="muted">Cargo:</span> <strong>{persona?.cargo || '—'}</strong></div>
         <div><span className="muted">Fecha:</span> <strong>{fmtDate(a.fecha)}</strong></div>
-        <div><span className="muted">Categoría:</span> <strong>{CATEGORIA[a.categoria]?.icono} {CATEGORIA[a.categoria]?.label}</strong></div>
+        <div><span className="muted">Categoría:</span> <strong>{CATEGORIA[a.categoria]?.icono} {a.categoria_personalizada || CATEGORIA[a.categoria]?.label}</strong></div>
         <div><span className="muted">Cantidad:</span> <strong className="mono">{a.cantidad}{a.unidad ? ` ${a.unidad}` : ''}</strong></div>
         <div><span className="muted">Valor:</span> <strong className="mono">{money(valorTotal(a))}</strong></div>
         <div><span className="muted">Origen:</span> <strong>{a.producto_id ? 'Salió del inventario' : 'No es del inventario'}</strong></div>

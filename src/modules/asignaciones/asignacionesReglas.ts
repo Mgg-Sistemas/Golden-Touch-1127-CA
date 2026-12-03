@@ -24,7 +24,7 @@
    hasta» opcional y ruta/zona autorizada, y se imprime la autorización.
    ============================================================ */
 
-export type CategoriaAsignacion = 'dotacion' | 'linea' | 'equipo' | 'oficina' | 'herramienta' | 'vehiculo' | 'otro';
+export type CategoriaAsignacion = 'dotacion' | 'linea' | 'equipo' | 'equipo_linea' | 'oficina' | 'herramienta' | 'vehiculo' | 'otro';
 export type EstadoAsignacion = 'asignado' | 'devuelto' | 'entregado';
 export type CondicionDevolucion = 'bueno' | 'danado' | 'perdido';
 export type TipoAsignacion = 'bienes' | 'dotacion' | 'vehiculo';
@@ -37,6 +37,8 @@ export interface Asignacion {
   destinatario_grupo?: string | null;
   fecha: string;
   categoria: CategoriaAsignacion;
+  categoria_personalizada?: string | null;
+  serial_linea?: string | null;
   descripcion: string;
   producto_id?: string | null;
   cantidad: number;
@@ -79,7 +81,8 @@ export interface Asignacion {
 export const CATEGORIAS: { valor: CategoriaAsignacion; label: string; icono: string; retorna: boolean }[] = [
   { valor: 'dotacion', label: 'Dotación / uniformes / EPP', icono: '🦺', retorna: false },
   { valor: 'linea', label: 'Línea telefónica', icono: '📱', retorna: true },
-  { valor: 'equipo', label: 'Equipo electrónico', icono: '💻', retorna: true },
+  { valor: 'equipo', label: 'Equipo', icono: '💻', retorna: true },
+  { valor: 'equipo_linea', label: 'Equipo + línea', icono: '📲', retorna: true },
   { valor: 'oficina', label: 'Material de oficina', icono: '📎', retorna: false },
   { valor: 'herramienta', label: 'Herramienta', icono: '🔧', retorna: true },
   { valor: 'vehiculo', label: 'Vehículo', icono: '🚙', retorna: true },
@@ -90,7 +93,7 @@ export const CATEGORIA = Object.fromEntries(CATEGORIAS.map((c) => [c.valor, c]))
 
 /** Los tres apartados del módulo y qué categorías caben en cada uno. */
 export const TIPOS: { valor: TipoAsignacion; label: string; corto: string; icono: string; categorias: CategoriaAsignacion[] }[] = [
-  { valor: 'bienes', label: 'Asignación de bienes y equipo', corto: 'Bienes y equipo', icono: '📦', categorias: ['equipo', 'linea', 'herramienta', 'oficina', 'otro'] },
+  { valor: 'bienes', label: 'Asignación de bienes y equipo', corto: 'Bienes y equipo', icono: '📦', categorias: ['equipo', 'equipo_linea', 'linea', 'herramienta', 'oficina', 'otro'] },
   { valor: 'dotacion', label: 'Dotación al personal', corto: 'Dotación', icono: '🦺', categorias: ['dotacion'] },
   { valor: 'vehiculo', label: 'Asignación de vehículos', corto: 'Vehículos', icono: '🚙', categorias: ['vehiculo'] },
 ];
@@ -178,7 +181,7 @@ export function filtrarAsignaciones(lista: Asignacion[], f: FiltrosAsignacion, p
     if (f.retorna === 'no' && a.retornable) return false;
     if (t) {
       const heno = normalizar([
-        a.codigo, a.descripcion, a.serial, a.marca_modelo, a.numero_linea, a.operador, a.observacion, a.placa, a.talla, a.ruta_autorizada,
+        a.codigo, a.descripcion, a.categoria_personalizada, a.serial_linea, a.serial, a.marca_modelo, a.numero_linea, a.operador, a.observacion, a.placa, a.talla, a.ruta_autorizada,
         CATEGORIA[a.categoria]?.label, a.destinatario_grupo, p ? nombreDe(p) : '', p?.cedula, p?.cargo, p?.ficha_nro, p?.departamento,
       ].filter(Boolean).join(' '));
       if (!heno.includes(t)) return false;
@@ -229,6 +232,8 @@ export interface FormAsignacion {
   personal_id: string;
   fecha: string;
   categoria: CategoriaAsignacion;
+  categoria_personalizada?: string | null;
+  serial_linea?: string;
   descripcion: string;
   desdeInventario: boolean;
   producto_id: string;
@@ -280,7 +285,7 @@ export function erroresForm(f: FormAsignacion, stock?: number | null): string[] 
     if (!f.producto_id) e.push('Elige el producto del inventario.');
     else if (stock != null && cant > stock) e.push(`No alcanza el stock: hay ${stock} y se quieren asignar ${cant}.`);
   }
-  if (f.categoria === 'linea' && !f.numero_linea.trim()) e.push('Indica el número de la línea.');
+  if ((f.categoria === 'linea' || f.categoria === 'equipo_linea') && !f.numero_linea.trim()) e.push('Indica el número de la línea.');
   if (f.categoria === 'vehiculo') {
     if (!f.vehiculo_id) e.push('Elige el vehículo del catálogo (si no está, agrégalo en 🚙 Catálogo de vehículos).');
     if (f.autorizacion_hasta && f.fecha && f.autorizacion_hasta < f.fecha) e.push('«Autorizado hasta» no puede ser antes de la fecha de la asignación.');
@@ -295,6 +300,8 @@ export function payloadDe(f: FormAsignacion): Record<string, unknown> {
     personal_id: f.personal_id,
     fecha: f.fecha,
     categoria: f.categoria,
+    categoria_personalizada: f.categoria_personalizada || null,
+    serial_linea: f.serial_linea?.trim() || null,
     descripcion: f.descripcion.trim(),
     producto_id: f.desdeInventario ? f.producto_id || null : null,
     cantidad: aNumero(f.cantidad),
@@ -318,7 +325,7 @@ export function payloadDe(f: FormAsignacion): Record<string, unknown> {
 
 export function formDesde(a: Asignacion): FormAsignacion {
   return {
-    personal_id: a.personal_id, fecha: a.fecha, categoria: a.categoria, descripcion: a.descripcion,
+    personal_id: a.personal_id, fecha: a.fecha, categoria: a.categoria, categoria_personalizada: a.categoria_personalizada, serial_linea: a.serial_linea ?? (a.categoria === 'linea' ? a.serial ?? '' : ''), descripcion: a.descripcion,
     desdeInventario: !!a.producto_id, producto_id: a.producto_id ?? '', cantidad: String(a.cantidad),
     unidad: a.unidad ?? '', valor_unitario: a.valor_unitario ? String(a.valor_unitario) : '',
     serial: a.serial ?? '', marca_modelo: a.marca_modelo ?? '', numero_linea: a.numero_linea ?? '', operador: a.operador ?? '',
@@ -335,7 +342,7 @@ export function detalleCorto(a: Asignacion): string {
     a.ruta_autorizada ? `Ruta: ${a.ruta_autorizada}` : null,
     a.km_entrega != null ? `${a.km_entrega} km al entregar${a.km_devolucion != null ? ` · ${a.km_devolucion} km al devolver` : ''}` : null,
     a.talla ? `Talla ${a.talla}` : null,
-    a.marca_modelo, a.serial ? `S/N ${a.serial}` : null,
+    a.marca_modelo, a.serial_linea && a.serial_linea !== a.serial ? `SIM ${a.serial_linea}` : null, a.serial ? `S/N ${a.serial}` : null,
     a.numero_linea ? `Línea ${a.numero_linea}${a.operador ? ` (${a.operador})` : ''}` : null,
   ].filter(Boolean).join(' · ');
 }
@@ -360,7 +367,7 @@ export function comprometido(renglones: FormAsignacion[], productoId: string): n
 
 /** Deja el trabajador, la fecha y la categoría; limpia lo del artículo. */
 export function limpiarItem(f: FormAsignacion): FormAsignacion {
-  return { ...formVacio(f.fecha), personal_id: f.personal_id, categoria: f.categoria, retornable: f.retornable, talla: f.categoria === 'dotacion' ? f.talla : '' };
+  return { ...formVacio(f.fecha), personal_id: f.personal_id, categoria: f.categoria, categoria_personalizada: f.categoria_personalizada, retornable: f.retornable, talla: f.categoria === 'dotacion' ? f.talla : '' };
 }
 
 /** Total en dólares de los renglones cargados. */

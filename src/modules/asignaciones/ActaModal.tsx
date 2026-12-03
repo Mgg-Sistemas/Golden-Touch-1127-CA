@@ -172,7 +172,7 @@ export function ActaModal({ empresa, acta: inicial, items, personal, firmantes, 
               <tr key={a.id}>
                 <td className="muted">{i + 1}</td>
                 <td className="mono">{a.codigo}</td>
-                <td>{CATEGORIA[a.categoria]?.icono} {CATEGORIA[a.categoria]?.label ?? a.categoria}</td>
+                <td>{CATEGORIA[a.categoria]?.icono} {a.categoria_personalizada || CATEGORIA[a.categoria]?.label || a.categoria}</td>
                 <td>{a.descripcion}{a.serial ? <span className="muted"> · S/N {a.serial}</span> : null}{a.numero_linea ? <span className="muted"> · línea {a.numero_linea}</span> : null}{Number(a.cantidad) > 1 ? <span className="muted"> · {a.cantidad} {a.unidad ?? 'und'}</span> : null}</td>
                 <td>{ESTADO_LABEL[a.estado] ?? a.estado}</td>
               </tr>

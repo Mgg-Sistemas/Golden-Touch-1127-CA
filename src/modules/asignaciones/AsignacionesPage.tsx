@@ -344,7 +344,7 @@ export function AsignacionesPage() {
                           {a.destinatario_grupo || nombreDe(p)}
                           {p?.cargo && <span className="lt-sub">{p.cargo}</span>}
                         </td>
-                        <td>{CATEGORIA[a.categoria]?.icono} {CATEGORIA[a.categoria]?.label}</td>
+                        <td>{CATEGORIA[a.categoria]?.icono} {a.categoria_personalizada || CATEGORIA[a.categoria]?.label}</td>
                         <td>
                           {a.descripcion}
                           {!empresa && a.empresa_clave && <small className="muted" style={{ display: 'block' }}>{empresaDe(a.empresa_clave)?.nombre ?? a.empresa_clave}</small>}
