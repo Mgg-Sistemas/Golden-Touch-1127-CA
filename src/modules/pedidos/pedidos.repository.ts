@@ -738,7 +738,7 @@ async function sincronizarOfertaAceptada(ordenId: string, items: ItemOrden[]): P
  */
 export async function editarPreciosOrdenPorPagar(
   o: Orden,
-  items: ItemOrden[],
+  items: ItemOrden[] | null,
   actorEmail: string,
   /** Ajuste de IVA/IGTF desde la misma pantalla (10/09/2026). Si no viene, se conserva
    *  lo que la OC ya tenía (comportamiento anterior). Si viene, MANDA: se puede prender,
@@ -747,9 +747,22 @@ export async function editarPreciosOrdenPorPagar(
     conIva: boolean; ivaPct: number; ivaMonto: number;
     conIgtf: boolean; igtfPct: number; igtfMonto: number;
   } | null,
+  notaSp?: string,
 ): Promise<Orden> {
   if (o.estado !== 'confirmada_metodo' && o.estado !== 'oc_aprobada') {
     throw new Error('Solo se pueden editar los precios de una OC confirmada para pagar.');
+  }
+  const nota = notaSp === undefined || notaSp.trim() === (o.notas ?? '').trim()
+    ? undefined
+    : notaSp.trim() || null;
+  if (items === null) {
+    if (nota === undefined) return o;
+    const { data, error } = await supabase.from(TABLE).update({
+      notas: nota,
+      historial: appendHistorial(o, 'nota_editada', actorEmail),
+    }).eq('id', o.id).eq('estado', o.estado).select('*').single();
+    if (error) throw error;
+    return data as Orden;
   }
   if (!items.length) throw new Error('La OC debe tener al menos un ítem.');
   const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
@@ -808,11 +821,13 @@ export async function editarPreciosOrdenPorPagar(
   });
   const upd: Record<string, unknown> = {
     items,
+    ...(nota !== undefined ? { notas: nota } : {}),
     total: totalNuevo,
     historial: appendHistorial(o, 'precios_editados', actorEmail, {
       total_anterior: r2(Number(o.total) || 0), total_nuevo: totalNuevo, delta: enDivisa ? deltaUsd : deltaBs,
       iva_anterior: ivaPrev, iva_nuevo: ivaNuevo, igtf_anterior: igtfPrev, igtf_nuevo: igtfNuevo,
       ...(cantidades.length ? { cantidades } : {}),
+      ...(nota !== undefined ? { nota_editada: true } : {}),
     }),
   };
   if (impuestos) {
@@ -830,7 +845,7 @@ export async function editarPreciosOrdenPorPagar(
   }
   if (enDivisa) upd.total_divisa = totalNuevo;
   else if (o.total_divisa != null) upd.total_divisa = Math.max(0, r2((Number(o.total_divisa) || 0) + deltaUsd));
-  const { data, error } = await supabase.from(TABLE).update(upd).eq('id', o.id).select('*').single();
+  const { data, error } = await supabase.from(TABLE).update(upd).eq('id', o.id).eq('estado', o.estado).select('*').single();
   if (error) throw error;
   return data as Orden;
 }

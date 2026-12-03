@@ -26,6 +26,8 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
   const moneda = enDivisa ? 'USD' : (o.total_moneda ?? 'USD');
   const priceKey: 'precio' | 'precio_usd' = enDivisa ? 'precio_usd' : 'precio';
   const [items, setItems] = useState<ItemOrden[]>(() => (o.items ?? []).map((i) => ({ ...i })));
+  const [notaSp, setNotaSp] = useState(o.notas ?? '');
+  const impuestosTocados = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Los ítems ORIGINALES de la OC ocupan los primeros `origLen` índices; los que se
@@ -108,16 +110,16 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
   }, [igtfPct, baseIgtf]);
   const igtfMonto = conIgtf ? Math.max(0, r2(Number(igtfMontoStr) || 0)) : 0;
 
-  function onIvaPct(v: string) { ivaManualRef.current = false; setConIva(true); setIvaPct(v); }
+  function onIvaPct(v: string) { impuestosTocados.current = true; ivaManualRef.current = false; setConIva(true); setIvaPct(v); }
   function onIvaMonto(v: string) {
-    ivaManualRef.current = true; setConIva(true); setIvaMontoStr(v);
+    impuestosTocados.current = true; ivaManualRef.current = true; setConIva(true); setIvaMontoStr(v);
     const m = Number(v) || 0;
     const baseCalc = baseGravadaNueva > 0 ? baseGravadaNueva : baseNueva;
     setIvaPct(m > 0 && baseCalc > 0 ? String(porcentajeDesdeIva(baseCalc, m, ivaIncl)) : '0');
   }
-  function onIgtfPct(v: string) { igtfManualRef.current = false; setConIgtf(true); setIgtfPct(v); }
+  function onIgtfPct(v: string) { impuestosTocados.current = true; igtfManualRef.current = false; setConIgtf(true); setIgtfPct(v); }
   function onIgtfMonto(v: string) {
-    igtfManualRef.current = true; setConIgtf(true); setIgtfMontoStr(v);
+    impuestosTocados.current = true; igtfManualRef.current = true; setConIgtf(true); setIgtfMontoStr(v);
     const m = Number(v) || 0;
     setIgtfPct(m > 0 && baseIgtf > 0 ? String(Math.round((m / baseIgtf) * 10000) / 100) : '0');
   }
@@ -126,6 +128,19 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
 
   async function guardar() {
     setError(null);
+    const editaPrecios = impuestosTocados.current || JSON.stringify(items) !== JSON.stringify(o.items ?? []);
+    if (!editaPrecios) {
+      setSaving(true);
+      try {
+        const guardada = await editarPreciosOrdenPorPagar(o, null, actor, null, notaSp);
+        toast(guardada === o ? 'Sin cambios que guardar' : 'Nota de la SP actualizada', guardada === o ? 'info' : 'success');
+        await onSaved();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'No se pudo guardar la nota');
+        setSaving(false);
+      }
+      return;
+    }
     // Los ítems agregados aquí deben tener nombre y cantidad válida.
     const nuevosInvalidos = items.slice(origLen).some((it) => !it.nombre.trim() || !(Number(it.cantidad) > 0));
     if (nuevosInvalidos) { setError('Completa nombre y cantidad (> 0) de los productos agregados.'); return; }
@@ -139,7 +154,7 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
       await editarPreciosOrdenPorPagar(o, limpios, actor, {
         conIva, ivaPct: ivaPctNum, ivaMonto,
         conIgtf, igtfPct: igtfPctNum, igtfMonto,
-      });
+      }, notaSp);
       toast('OC actualizada · el total a pagar quedó sincronizado', 'success');
       await onSaved();
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar'); setSaving(false); }
@@ -156,6 +171,10 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
       <p className="muted" style={{ marginTop: 0, fontSize: '.82rem' }}>
         Ajusta la <strong>cantidad</strong> y el <strong>precio unitario</strong> de cada ítem y, si hace falta, <strong>agrega productos</strong> (hasta {MAX_NUEVOS}). También puedes <strong>corregir el IVA y el IGTF</strong> aquí abajo. El <strong>total a pagar</strong> se recompone desde cero (base + IVA + IGTF), el cambio queda en la <strong>traza</strong> de la OC y se sincroniza solo en Tesorería.
       </p>
+      <div className="form-row">
+        <label htmlFor="oc-nota-sp">Nota de la SP</label>
+        <textarea id="oc-nota-sp" className="input" rows={3} value={notaSp} onChange={(e) => setNotaSp(e.target.value)} disabled={saving} />
+      </div>
       <div className="table-wrap">
         <table className="table" style={{ fontSize: '.82rem' }}>
           <thead>
@@ -239,7 +258,7 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
         </div>
 
         <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap', fontSize: '.84rem', marginBottom: '.4rem' }}>
-          <input type="checkbox" checked={conIva} onChange={(e) => setConIva(e.target.checked)} disabled={saving} />
+          <input type="checkbox" checked={conIva} onChange={(e) => { impuestosTocados.current = true; setConIva(e.target.checked); }} disabled={saving} />
           <strong style={{ minWidth: 42 }}>IVA</strong>
           <input className="input mono" type="number" min={0} max={100} step="any" value={ivaPct}
             onChange={(e) => onIvaPct(e.target.value)} disabled={saving}
@@ -260,7 +279,7 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
         )}
 
         <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap', fontSize: '.84rem' }}>
-          <input type="checkbox" checked={conIgtf} onChange={(e) => setConIgtf(e.target.checked)} disabled={saving} />
+          <input type="checkbox" checked={conIgtf} onChange={(e) => { impuestosTocados.current = true; setConIgtf(e.target.checked); }} disabled={saving} />
           <strong style={{ minWidth: 42 }}>IGTF</strong>
           <input className="input mono" type="number" min={0} max={100} step="any" value={igtfPct}
             onChange={(e) => onIgtfPct(e.target.value)} disabled={saving}

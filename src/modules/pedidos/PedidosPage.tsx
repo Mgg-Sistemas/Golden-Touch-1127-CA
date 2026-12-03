@@ -246,6 +246,7 @@ function eventLabel(ev: string): string {
       confirmada_cuenta_abierta: 'OC confirmada · crédito (cuenta abierta)',
       metodo_pago: 'Método de pago indicado · enviada a pagar',
       oc_aprobada: 'Confirmada pagar',
+      nota_editada: 'Nota de la SP actualizada',
       precios_editados: 'Precios o cantidades editados · total a pagar actualizado',
       orden_modificada: 'Orden modificada',
       items_actualizados: 'Ítems actualizados',
