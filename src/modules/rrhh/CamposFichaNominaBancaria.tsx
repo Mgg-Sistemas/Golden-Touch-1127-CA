@@ -16,6 +16,7 @@
    ============================================================ */
 
 import { useMemo } from 'react';
+import './fichaNominaBancaria.css';
 import { SearchSelect } from '@/shared/ui/SearchSelect';
 import {
   CATALOGO_CIUDADES_PRINCIPALES,
@@ -81,17 +82,13 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
   };
 
   return (
-    <div>
-      <div className="divider" />
-      <div className="card-title" style={{ marginBottom: '.25rem' }}>
-        🏠 Domicilio detallado y ubicación (Carga Masiva - Nómina)
-      </div>
-      <small className="muted" style={{ display: 'block', marginBottom: '.65rem' }}>
-        Estos datos alimentan directamente las columnas de dirección, ubicación geográfica y vivienda en el reporte de <strong>CARGA MASIVA - NOMINA</strong>.
-      </small>
-
-      <div className="form-grid">
-        <div className="form-row">
+    <section className="card ficha-nomina" aria-label="Dirección detallada y códigos para Carga Masiva - Nómina">
+      <div className="ficha-nomina-titulo">🏠 Dirección detallada y códigos para Carga Masiva - Nómina</div>
+      <p className="muted ficha-nomina-ayuda">
+        Estos campos nutren el reporte <strong>CARGA MASIVA - NOMINA</strong>. Los valores en «Automático» se completan al generar el reporte.
+      </p>
+      <div className="ficha-nomina-grid ficha-nomina-direccion">
+        <div className="form-row ficha-nomina-amplio">
           <label>Calle / Avenida</label>
           <input
             className="input"
@@ -102,9 +99,8 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             maxLength={40}
           />
         </div>
-
         <div className="form-row">
-          <label>Casa / Edificio / Residencia</label>
+          <label>Casa / Edificio / Manzana</label>
           <input
             className="input"
             value={value.casa_edificio ?? ''}
@@ -114,7 +110,6 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             maxLength={25}
           />
         </div>
-
         <div className="form-row">
           <label>Piso / Nivel</label>
           <input
@@ -126,7 +121,6 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             maxLength={6}
           />
         </div>
-
         <div className="form-row">
           <label>N° Casa / Apto / Ofic. / Local</label>
           <input
@@ -138,8 +132,7 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             maxLength={12}
           />
         </div>
-
-        <div className="form-row">
+        <div className="form-row ficha-nomina-amplio">
           <label>Punto de referencia</label>
           <input
             className="input"
@@ -150,74 +143,6 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             maxLength={35}
           />
         </div>
-
-        <div className="form-row">
-          <label>Teléfono local / habitación</label>
-          <input
-            className="input mono"
-            value={value.telefono_local ?? ''}
-            onChange={(e) => onChange({ telefono_local: e.target.value })}
-            onKeyDown={evitarSubmitEnter}
-            placeholder="0286-9610000"
-            inputMode="tel"
-          />
-        </div>
-
-        <div className="form-row">
-          <label>Condición del inmueble</label>
-          <SearchSelect
-            pageSize={15}
-            value={value.condicion_inmueble ?? ''}
-            onChange={(v) => onChange({
-                condicion_inmueble: v as FichaNominaBancaria['condicion_inmueble'],
-              })
-            }
-            options={[{ value: '', label: "Sin indicar (usa valor del lote)" }, ...CATALOGO_CONDICION_INMUEBLE.map((c) => ({ value: c.codigo, label: `${c.codigo} · ${c.descripcion}` }))]}
-            placeholder="Buscar por código o nombre…"
-          />
-        </div>
-
-        <div className="form-row">
-          <label>Tipo de vivienda</label>
-          <SearchSelect
-            pageSize={15}
-            value={value.tipo_vivienda ?? ''}
-            onChange={(v) => onChange({ tipo_vivienda: v as FichaNominaBancaria['tipo_vivienda'] })
-            }
-            options={[{ value: '', label: "Sin indicar (usa valor del lote)" }, ...CATALOGO_TIPO_VIVIENDA.map((v) => ({ value: v.codigo, label: `${v.codigo} · ${v.descripcion}` }))]}
-            placeholder="Buscar por código o nombre…"
-          />
-        </div>
-
-        <div className="form-row">
-          <label>Tiempo de residencia (años)</label>
-          <input
-            className="input mono"
-            type="number"
-            min={1}
-            max={99}
-            value={value.tiempo_residencia ?? ''}
-            onChange={(e) =>
-              onChange({
-                tiempo_residencia: e.target.value === '' ? null : Math.max(1, Number(e.target.value) || 1),
-              })
-            }
-            onKeyDown={evitarSubmitEnter}
-            placeholder="Ej. 3"
-          />
-        </div>
-
-        <div className="form-row">
-          <label>País de nacimiento</label>
-          <SearchSelect
-            pageSize={15}
-            value={value.pais_nacimiento ?? ''}
-            onChange={(v) => onChange({ pais_nacimiento: v })}
-            options={[{ value: '', label: "Automático según nacionalidad (VE)" }, ...CATALOGO_PAISES_ISO2.map((p) => ({ value: p.codigo, label: `${p.codigo} · ${p.descripcion}` }))]}
-            placeholder="Buscar por código o nombre…"
-          />
-        </div>
-
         <div className="form-row">
           <label>Región</label>
           <SearchSelect
@@ -228,7 +153,6 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             placeholder="Buscar por código o nombre…"
           />
         </div>
-
         <div className="form-row">
           <label>Estado</label>
           <SearchSelect
@@ -239,7 +163,6 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             placeholder="Buscar por código o nombre…"
           />
         </div>
-
         <div className="form-row">
           <label>Ciudad</label>
           <SearchSelect
@@ -258,7 +181,6 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             placeholder="Buscar por código o nombre…"
           />
         </div>
-
         <div className="form-row">
           <label>Municipio</label>
           <SearchSelect
@@ -269,9 +191,8 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             placeholder="Buscar por código o nombre…"
           />
         </div>
-
-        <div className="form-row">
-          <label>Parroquia</label>
+        <div className="form-row ficha-nomina-amplio">
+          <label>Parroquia (código 6 dígitos)</label>
           <SearchSelect
             pageSize={15}
             value={value.parroquia ?? ''}
@@ -280,7 +201,6 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             placeholder="Buscar por código o nombre…"
           />
         </div>
-
         <div className="form-row">
           <label>Zona postal</label>
           <input
@@ -292,30 +212,86 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             inputMode="numeric"
           />
         </div>
-      </div>
-
-      <div className="divider" />
-      <div className="card-title" style={{ marginBottom: '.25rem' }}>
-        🏛️ Códigos de Nómina y Clasificación Bancaria
-      </div>
-      <small className="muted" style={{ display: 'block', marginBottom: '.65rem' }}>
-        Si los dejas en «Automático», el reporte asigna el código oficial a partir del cargo, grado de instrucción y configuración del lote.
-      </small>
-
-      <div className="form-grid">
         <div className="form-row">
-          <label>Nivel de educación (Cód. Banco)</label>
+          <label>Condición del inmueble</label>
           <SearchSelect
             pageSize={15}
-            value={value.nivel_educacion_cod ?? ''}
-            onChange={(v) => onChange({ nivel_educacion_cod: v })}
-            options={[{ value: '', label: "Automático según instrucción" }, ...CATALOGO_NIVEL_EDUCACION.map((n) => ({ value: n.codigo, label: `${n.codigo} · ${n.descripcion}` }))]}
+            value={value.condicion_inmueble ?? ''}
+            onChange={(v) => onChange({
+                condicion_inmueble: v as FichaNominaBancaria['condicion_inmueble'],
+              })
+            }
+            options={[{ value: '', label: "Sin indicar (usa valor del lote)" }, ...CATALOGO_CONDICION_INMUEBLE.map((c) => ({ value: c.codigo, label: `${c.codigo} · ${c.descripcion}` }))]}
             placeholder="Buscar por código o nombre…"
           />
         </div>
-
         <div className="form-row">
-          <label>Profesión (Catálogo Bancario)</label>
+          <label>Tipo de vivienda</label>
+          <SearchSelect
+            pageSize={15}
+            value={value.tipo_vivienda ?? ''}
+            onChange={(v) => onChange({ tipo_vivienda: v as FichaNominaBancaria['tipo_vivienda'] })
+            }
+            options={[{ value: '', label: "Sin indicar (usa valor del lote)" }, ...CATALOGO_TIPO_VIVIENDA.map((v) => ({ value: v.codigo, label: `${v.codigo} · ${v.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
+        </div>
+        <div className="form-row">
+          <label>Tiempo de residencia (años)</label>
+          <input
+            className="input mono"
+            type="number"
+            min={1}
+            max={99}
+            value={value.tiempo_residencia ?? ''}
+            onChange={(e) =>
+              onChange({
+                tiempo_residencia: e.target.value === '' ? null : Math.max(1, Number(e.target.value) || 1),
+              })
+            }
+            onKeyDown={evitarSubmitEnter}
+            placeholder="Ej. 3"
+          />
+        </div>
+        <div className="form-row">
+          <label>País de nacimiento</label>
+          <SearchSelect
+            pageSize={15}
+            value={value.pais_nacimiento ?? ''}
+            onChange={(v) => onChange({ pais_nacimiento: v })}
+            options={[{ value: '', label: "Automático según nacionalidad (VE)" }, ...CATALOGO_PAISES_ISO2.map((p) => ({ value: p.codigo, label: `${p.codigo} · ${p.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
+        </div>
+        <div className="form-row">
+          <label>Teléfono local / habitación</label>
+          <input
+            className="input mono"
+            value={value.telefono_local ?? ''}
+            onChange={(e) => onChange({ telefono_local: e.target.value })}
+            onKeyDown={evitarSubmitEnter}
+            placeholder="0286-9610000"
+            inputMode="tel"
+          />
+        </div>
+      </div>
+      <div className="ficha-nomina-subtitulo">🏦 Cuenta nómina (20 dígitos para el TXT Hoja1) y clasificación bancaria</div>
+      <div className="ficha-nomina-grid ficha-nomina-banco">
+        <div className="form-row ficha-nomina-amplio">
+          <label>Cuenta bancaria nómina (20 dígitos) <span className="mono muted">({(value.cuenta_bancaria_nomina ?? '').length}/20)</span></label>
+          <input
+            className="input"
+            inputMode="numeric"
+            maxLength={20}
+            value={value.cuenta_bancaria_nomina ?? ''}
+            onChange={(e) =>
+              onChange({ cuenta_bancaria_nomina: e.target.value.replace(/\D/g, '').slice(0, 20) })
+            }
+            placeholder="Vacía si aún no hay cuenta nómina"
+          />
+        </div>
+        <div className="form-row">
+          <label>Profesión bancaria</label>
           <SearchSelect
             pageSize={15}
             options={opcionesProfesion}
@@ -324,9 +300,8 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             placeholder="Buscar profesión bancaria…"
           />
         </div>
-
         <div className="form-row">
-          <label>Tipo de cargo (Catálogo Bancario)</label>
+          <label>Tipo de cargo bancario</label>
           <SearchSelect
             pageSize={15}
             options={opcionesCargoBanco}
@@ -335,7 +310,6 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             placeholder="Buscar tipo de cargo bancario…"
           />
         </div>
-
         <div className="form-row">
           <label>Fuente de ingreso</label>
           <SearchSelect
@@ -347,7 +321,6 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             placeholder="Buscar por código o nombre…"
           />
         </div>
-
         <div className="form-row">
           <label>Tipo de contrato</label>
           <SearchSelect
@@ -359,7 +332,6 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             placeholder="Buscar por código o nombre…"
           />
         </div>
-
         <div className="form-row">
           <label>Tipo de nómina</label>
           <SearchSelect
@@ -371,9 +343,8 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             placeholder="Buscar por código o nombre…"
           />
         </div>
-
         <div className="form-row">
-          <label>Tipo de cuenta nómina</label>
+          <label>Tipo de cuenta</label>
           <SearchSelect
             pageSize={15}
             value={value.tipo_cuenta_nomina ?? ''}
@@ -385,27 +356,8 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             placeholder="Buscar por código o nombre…"
           />
         </div>
-
         <div className="form-row">
-          <label>Cuenta bancaria nómina (20 dígitos)</label>
-          <input
-            className="input"
-            inputMode="numeric"
-            maxLength={20}
-            value={value.cuenta_bancaria_nomina ?? ''}
-            onChange={(e) =>
-              onChange({ cuenta_bancaria_nomina: e.target.value.replace(/\D/g, '').slice(0, 20) })
-            }
-            placeholder="Vacía si aún no hay cuenta nómina"
-          />
-          <small className="muted" style={{ display: 'block' }}>
-            {(value.cuenta_bancaria_nomina ?? '').length}/20 dígitos. Se captura aquí a mano; no se copia de la
-            cuenta de transferencia de Datos Bancarios.
-          </small>
-        </div>
-
-        <div className="form-row">
-          <label>Oficina bancaria principal</label>
+          <label>Oficina principal</label>
           <SearchSelect
             pageSize={15}
             options={opcionesOficina}
@@ -419,9 +371,8 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             placeholder="Buscar agencia Banco del Tesoro…"
           />
         </div>
-
         <div className="form-row">
-          <label>Oficina bancaria secundaria</label>
+          <label>Oficina secundaria</label>
           <SearchSelect
             pageSize={15}
             options={opcionesOficina}
@@ -430,7 +381,17 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
             placeholder="Buscar agencia secundaria…"
           />
         </div>
+        <div className="form-row">
+          <label>Nivel de educación (Cód. Banco)</label>
+          <SearchSelect
+            pageSize={15}
+            value={value.nivel_educacion_cod ?? ''}
+            onChange={(v) => onChange({ nivel_educacion_cod: v })}
+            options={[{ value: '', label: "Automático según instrucción" }, ...CATALOGO_NIVEL_EDUCACION.map((n) => ({ value: n.codigo, label: `${n.codigo} · ${n.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
+        </div>
       </div>
-    </div>
+    </section>
   );
 }
