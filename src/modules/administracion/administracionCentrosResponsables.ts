@@ -104,6 +104,13 @@ export function normalizarNombreResponsable(nombre: string): string {
   return t;
 }
 
+/** Coloca el nombre del analista actual como primera opción en la lista de responsables al cargar. */
+export function ordenarResponsablesParaCarga(opciones: string[], analistaActual?: string | null): string[] {
+  const actual = (analistaActual ?? '').trim();
+  const base = opciones.filter((r) => r && r.trim().toLowerCase() !== actual.toLowerCase());
+  return actual ? [actual, ...base] : base;
+}
+
 export function obtenerListaResponsables(
   centros: CentroAcopio[] = [],
   documentos: DocumentoEmpresa[] = [],

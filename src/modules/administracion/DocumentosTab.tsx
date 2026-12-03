@@ -27,7 +27,7 @@ import { SearchSelect, SearchCreateSelect, type SearchOption } from '@/shared/ui
 import { ExportarDocumentosModal } from './ExportarDocumentosModal';
 import { RenovarDocumentoModal } from './RenovarDocumentoModal';
 import { CampoVigenciaVencimiento } from './CampoVigenciaVencimiento';
-import { obtenerListaResponsables, type CentroAcopio } from './administracionCentrosResponsables';
+import { obtenerListaResponsables, ordenarResponsablesParaCarga, type CentroAcopio } from './administracionCentrosResponsables';
 import { mensajeErrorSubidaAdmin } from './adminErrores';
 import { responsablesEfectivosDocumento, nombrePorEmail } from './administracionResponsabilidad';
 import { gestionDelDocumento } from './administracionHonorarios';
@@ -52,11 +52,8 @@ import {
   PRESETS_TIEMPO_VIGENCIA,
   sumarTiempoVigencia,
   calcularStatusPorCercania,
-  clasificacionesLegalesParaEmpresa,
-  type ClasificacionLegalEsperada,
 } from './administracionVigencia';
 import {
-  PARAFISCALES_CATALOGO,
   resolverParafiscalPorTipo,
 } from './administracionParafiscal';
 import { tokenPeriodo, type Moneda } from './administracionCalculo';
@@ -128,8 +125,9 @@ const OPCIONES_TIPO_DOC: SearchOption[] = [
   { value: 'rupdae', label: 'RUPDAE · Registro Único de Actividades Económicas', hint: 'Min. Minas', group: 'Permisos Mineros y Ambientales', groupIcon: '⛏️' },
   { value: 'ragda', label: 'RAGDA · Registro Ambiental y Degradación', hint: 'MinEc', group: 'Permisos Mineros y Ambientales', groupIcon: '⛏️' },
   { value: 'rum', label: 'RUM · Registro Único Minero (Vigencia 3 años)', hint: '3 años', group: 'Permisos Mineros y Ambientales', groupIcon: '⛏️', keywords: ['rum', 'registro unico minero', 'minero', '3 anos'] },
+  { value: 'guia_movilizacion', label: 'Guía de Movilización / Circulación Minera', hint: 'Tránsito', group: 'Permisos Mineros y Ambientales', groupIcon: '⛏️', keywords: ['guia', 'movilizacion', 'circulacion', 'minera'] },
   { value: 'permiso_minero', label: 'Permiso / Concesión Minera Oficial', hint: 'Minas', group: 'Permisos Mineros y Ambientales', groupIcon: '⛏️' },
-  { value: 'permiso_ambiental', label: 'Permiso Ambiental / MINEC / Rasda', hint: 'Ambiental', group: 'Permisos Mineros y Ambientales', groupIcon: '⛏️' },
+  { value: 'permiso_ambiental', label: 'Permiso Ambiental / MINEC / RASDA', hint: 'Ambiental', group: 'Permisos Mineros y Ambientales', groupIcon: '⛏️' },
   // Laboral y Parafiscales
   { value: 'inces_declaracion', label: 'INCES · Declaración (Trimestral)', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['inces', 'declaracion', 'trimestral'] },
   { value: 'inces_pago', label: 'INCES · Pagos / Comprobante (Trimestral)', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['inces', 'pago', 'pagos', 'trimestral'] },
@@ -147,22 +145,32 @@ const OPCIONES_TIPO_DOC: SearchOption[] = [
   { value: 'mintras_pago', label: 'MINTRAS / RNET · Pago (Trimestral)', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['mintras', 'rnet', 'pago', 'trimestral'] },
   { value: 'mintras_solvencia', label: 'MINTRAS / RNET · Solvencia (Trimestral)', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['mintras', 'rnet', 'solvencia', 'trimestral'] },
   { value: 'mintras', label: 'MINTRAS / RNET · Registro Laboral Obligatorio', hint: 'Trimestral', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['mintras', 'rnet', 'trabajo'] },
+  { value: 'inpsasel', label: 'INPSASEL / LOPCIMAT · Seguridad y Salud Laboral', hint: 'Seguridad', group: 'Laboral y Parafiscales', groupIcon: '⚖️', keywords: ['inpsasel', 'lopcymat', 'seguridad', 'laboral'] },
   // Legal y Estatutario
   { value: 'acta_constitutiva', label: 'Carta / Acta Constitutiva de la Empresa', hint: 'Registro', group: 'Legal y Estatutario', groupIcon: '📜' },
   { value: 'acta_modificacion', label: 'Acta de Asamblea / Modificación Estatutos', hint: 'Estatutos', group: 'Legal y Estatutario', groupIcon: '📜' },
   { value: 'publicacion_mercantil', label: 'Publicaciones Mercantiles (Registro Mercantil)', hint: 'Legal', group: 'Legal y Estatutario', groupIcon: '📜', keywords: ['publicacion mercantil', 'publicaciones mercantiles', 'gaceta', 'gometal'] },
+  { value: 'registro_mercantil', label: 'Registro Mercantil / SAREN (Expediente)', hint: 'SAREN', group: 'Legal y Estatutario', groupIcon: '📜', keywords: ['registro mercantil', 'saren', 'planilla mercantil'] },
+  { value: 'poder_legal', label: 'Poder Notariado / Representación Legal', hint: 'Notaría', group: 'Legal y Estatutario', groupIcon: '📜', keywords: ['poder', 'notariado', 'representacion legal'] },
   { value: 'rif', label: 'RIF Jurídico de la Empresa (SENIAT)', hint: 'SENIAT', group: 'Legal y Estatutario', groupIcon: '📜' },
   // Socios y Representantes
   { value: 'cedula_socio', label: 'Cédula de Identidad de Socio', hint: 'Identificación', group: 'Socios y Representantes', groupIcon: '👥' },
   { value: 'rif_socio', label: 'RIF Personal de Socio (SENIAT)', hint: 'SENIAT', group: 'Socios y Representantes', groupIcon: '👥' },
   { value: 'cedula', label: 'Cédula de Identidad Representante Legal', hint: 'Identificación', group: 'Socios y Representantes', groupIcon: '👥' },
   // Tributario y Municipal
+  { value: 'islr', label: 'ISLR · Impuesto Sobre la Renta (Declaración / Pago)', hint: 'SENIAT', group: 'Tributario y Municipal', groupIcon: '🏛️', keywords: ['islr', 'impuesto sobre la renta', 'renta', 'dpj', 'ari', 'forma 99026'] },
+  { value: 'iva', label: 'IVA · Impuesto al Valor Agregado (Declaración / Libro)', hint: 'SENIAT', group: 'Tributario y Municipal', groupIcon: '🏛️', keywords: ['iva', 'impuesto al valor agregado', 'valor agregado', 'forma 30', 'libro'] },
+  { value: 'igtf', label: 'IGTF · Grandes Transacciones Financieras', hint: 'SENIAT', group: 'Tributario y Municipal', groupIcon: '🏛️', keywords: ['igtf', 'grandes transacciones', 'financieras'] },
+  { value: 'isae', label: 'ISAE · Impuesto Sobre Actividades Económicas', hint: 'Municipal', group: 'Tributario y Municipal', groupIcon: '🏛️', keywords: ['isae', 'impuesto actividades economicas', 'municipal', 'hacienda'] },
+  { value: 'comprobante_retencion', label: 'Comprobantes de Retención (IVA / ISLR / ISAE)', hint: 'Retenciones', group: 'Tributario y Municipal', groupIcon: '🏛️', keywords: ['retencion', 'retenciones', 'comprobante', 'arc'] },
+  { value: 'solvencia_fiscal', label: 'Solvencia Tributaria / SENIAT / Timbre Fiscal', hint: 'Tributos', group: 'Tributario y Municipal', groupIcon: '🏛️', keywords: ['seniat', 'solvencia fiscal', 'timbre fiscal', 'estadal', 'locti', 'fona'] },
   { value: 'licencia_actividades_economicas', label: 'Licencia de Actividades Económicas (Vigencia 3 años)', hint: '3 años', group: 'Tributario y Municipal', groupIcon: '🏛️', keywords: ['licencia', 'actividades economicas', 'municipal', 'mgg', '3 anos'] },
   { value: 'patente_municipal', label: 'Patente de Industria y Comercio', hint: 'Alcaldía', group: 'Tributario y Municipal', groupIcon: '🏛️' },
-  { value: 'solvencia_municipal', label: 'Solvencia Municipal / Aseo / Inmuebles', hint: 'Alcaldía', group: 'Tributario y Municipal', groupIcon: '🏛️' },
+  { value: 'solvencia_municipal', label: 'Solvencia Municipal / Aseo / Inmuebles / Bomberos', hint: 'Alcaldía', group: 'Tributario y Municipal', groupIcon: '🏛️', keywords: ['solvencia municipal', 'aseo', 'bomberos', 'catastro', 'inmuebles'] },
   // Contratos y Acuerdos
   { value: 'contrato_arrendamiento', label: 'Contrato de Arrendamiento', hint: 'Contrato', group: 'Contratos y Acuerdos', groupIcon: '📑', keywords: ['contrato', 'arrendamiento', 'alquiler', 'gometal', 'mineral group'] },
   { value: 'alianza_estrategica', label: 'Alianza Estratégica', hint: 'Acuerdo', group: 'Contratos y Acuerdos', groupIcon: '📑', keywords: ['alianza', 'estrategica', 'mits', 'convenio'] },
+  { value: 'contrato_servicio', label: 'Contrato de Servicio / Suministro / Convenio', hint: 'Contrato', group: 'Contratos y Acuerdos', groupIcon: '📑', keywords: ['contrato', 'servicio', 'suministro', 'convenio', 'acuerdo'] },
   // Otros
   { value: 'otro', label: 'Otro Documento / Respaldo General', hint: 'General', group: 'Otros Archivos', groupIcon: '📁' },
 ];
@@ -382,14 +390,16 @@ export function DocumentosTab({
   const nombreProf = useMemo(() => new Map(profesionales.map((p) => [p.id, p.nombre])), [profesionales]);
   const mapaCentros = useMemo(() => new Map(centros.map((c) => [c.id, c.nombre])), [centros]);
   const opcionesResponsables = useMemo(() => obtenerListaResponsables(centros, docs, [], carpetas, usuariosResp), [centros, docs, carpetas, usuariosResp]);
+  const opcionesResponsablesCarga = useMemo(
+    () => ordenarResponsablesParaCarga(opcionesResponsables, currentActor),
+    [opcionesResponsables, currentActor],
+  );
 
   // Drag & drop staging
   const [isDragging, setIsDragging] = useState(false);
   const [archivosEnEspera, setArchivosEnEspera] = useState<StagedFile[] | null>(null);
   const [subiendoLote, setSubiendoLote] = useState(false);
   const [progresoLote, setProgresoLote] = useState<{ actual: number; total: number; nombre: string } | null>(null);
-  const [tipoPreseleccionado, setTipoPreseleccionado] = useState<{ tipo: TipoDocumento; titulo?: string; socioNombre?: string } | null>(null);
-  const [verPanelControl, setVerPanelControl] = useState(false);
 
   // Modales
   const [docDetalle, setDocDetalle] = useState<DocumentoEmpresa | null>(null);
@@ -562,8 +572,6 @@ export function DocumentosTab({
 
     const permitidos = rawFiles.slice(0, MAX_ARCHIVOS_POR_INTENTO);
     const validos: StagedFile[] = [];
-    const presetClick = tipoPreseleccionado;
-    if (presetClick) setTipoPreseleccionado(null);
 
     for (const f of permitidos) {
       if (f.size > MAX_TAMANO_BYTES) {
@@ -572,7 +580,7 @@ export function DocumentosTab({
       }
 
       const inferido = inferirCarpetaYTipo(f.name);
-      const tipoFinal = presetClick?.tipo ?? inferido.tipo;
+      const tipoFinal = inferido.tipo;
       const carpetaFinal = SUGERENCIA_POR_TIPO_DOCUMENTO[tipoFinal]?.carpetaSugerida ?? inferido.carpeta;
       const carpetaObj = carpetas.find((cp) => cp.id === carpetaFinal);
       const baseItem: StagedFile = {
@@ -582,13 +590,13 @@ export function DocumentosTab({
         carpeta: carpetaFinal,
         subcarpetaId: '',
         centroAcopioId: carpetaObj?.centroAcopioId || (filtroCentro !== 'todos' && filtroCentro !== 'general' && filtroCentro !== 'centros' ? filtroCentro : undefined),
-        responsable: carpetaObj?.responsable || (filtroResponsable !== 'todos' ? filtroResponsable : ''),
+        responsable: currentActor || carpetaObj?.responsable || (filtroResponsable !== 'todos' ? filtroResponsable : ''),
         tipo: tipoFinal,
-        nombre: presetClick?.titulo || limpiarNombreArchivo(f.name),
+        nombre: limpiarNombreArchivo(f.name),
         fechaEmision: '',
         fechaVencimiento: '',
         statusVencimiento: 'vigente',
-        socioNombre: presetClick?.socioNombre || '',
+        socioNombre: '',
         entidadEmisora: '',
         numeroRegistro: '',
         notaTramite: '',
@@ -643,7 +651,7 @@ export function DocumentosTab({
             carpeta: item.carpeta,
             subcarpetaId: item.subcarpetaId || null,
             centroAcopioId: item.centroAcopioId || mapaCarpetas.get(item.carpeta)?.centroAcopioId || null,
-            responsable: item.responsable || mapaCarpetas.get(item.carpeta)?.responsable || null,
+            responsable: item.responsable || mapaCarpetas.get(item.carpeta)?.responsable || currentActor || null,
             fechaEmision: item.fechaEmision || null,
             fechaVencimiento: item.fechaVencimiento || null,
             statusVencimiento: item.statusVencimiento,
@@ -798,14 +806,6 @@ export function DocumentosTab({
           >
             💬 Alerta WhatsApp
           </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => setVerPanelControl((v) => !v)}
-            title="Ver matriz de obligaciones parafiscales (INCES, BANAVIH, IVSS, MINTRAS/RNET) y clasificación legal por empresa"
-          >
-            ⚖ Control Parafiscal y Legal {verPanelControl ? '▲' : '▼'}
-          </button>
           {puedeEscribir && (
             <button
               type="button"
@@ -848,143 +848,6 @@ export function DocumentosTab({
             <button type="button" className="btn btn-ghost btn-xs" onClick={() => setVerAlertaWsp(false)}>✕ Cerrar</button>
           </div>
           <CompartirWhatsapp texto={textoAlertaWsp} />
-        </div>
-      )}
-
-      {/* Panel de Control Parafiscal (INCES, BANAVIH, IVSS, MINTRAS/RNET) y Clasificación Legal */}
-      {verPanelControl && (
-        <div className="card" style={{ margin: 0, padding: '.85rem 1rem', display: 'flex', flexDirection: 'column', gap: '.85rem', borderColor: 'rgba(255, 138, 0, 0.45)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '.5rem' }}>
-            <div>
-              <strong style={{ fontSize: '.92rem', color: 'var(--text)' }}>
-                ⚖ Matriz Parafiscal y Clasificación Legal por Empresa
-              </strong>
-              <p className="muted hint" style={{ margin: '.15rem 0 0', fontSize: '.74rem' }}>
-                Haz clic en cualquier pieza o requisito para cargar el archivo ya preclasificado con su tipo y vigencia legal.
-              </p>
-            </div>
-            <button type="button" className="btn btn-ghost btn-xs" onClick={() => setVerPanelControl(false)}>✕ Cerrar</button>
-          </div>
-
-          {/* 1. Obligaciones Parafiscales */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '.6rem' }}>
-            {PARAFISCALES_CATALOGO.map((org) => (
-              <div
-                key={org.id}
-                style={{
-                  border: '1px solid var(--border)',
-                  borderRadius: '8px',
-                  padding: '.65rem .75rem',
-                  background: 'var(--surface-1)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '.45rem',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.3rem' }}>
-                  <strong style={{ fontSize: '.82rem', color: 'var(--text)' }}>{org.nombre}</strong>
-                  <span
-                    className="badge"
-                    style={{
-                      fontSize: '.66rem',
-                      background: org.periodicidad === 'trimestral' ? 'rgba(168, 85, 247, 0.14)' : 'rgba(56, 189, 248, 0.14)',
-                      color: org.periodicidad === 'trimestral' ? '#c084fc' : '#38bdf8',
-                      borderColor: org.periodicidad === 'trimestral' ? '#a855f7' : '#38bdf8',
-                      fontWeight: 700,
-                    }}
-                  >
-                    ⏱ {org.periodicidadLabel}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.3rem' }}>
-                  {org.piezas.map((p) => {
-                    const tipoP = p.tipoDocumento as TipoDocumento;
-                    const existentes = docs.filter((d) => d.tipo === tipoP);
-                    const alDia = existentes.some((d) => d.statusVencimiento === 'vigente' || d.statusVencimiento === 'por_vencer' || d.statusVencimiento === 'no_vence');
-                    return (
-                      <button
-                        key={p.key}
-                        type="button"
-                        className="btn btn-ghost btn-xs"
-                        style={{
-                          fontSize: '.7rem',
-                          padding: '.18rem .45rem',
-                          borderRadius: 6,
-                          border: alDia ? '1px solid #10b981' : '1px solid var(--border)',
-                          background: alDia ? 'rgba(16, 185, 129, 0.12)' : 'rgba(255,255,255,0.03)',
-                          color: alDia ? '#10b981' : 'var(--text)',
-                        }}
-                        title={
-                          alDia
-                            ? `${p.label} cargado (${existentes.length}). Clic para subir otro soporte.`
-                            : `Subir ${org.nombre} · ${p.label}`
-                        }
-                        onClick={() => {
-                          if (!puedeEscribir) return;
-                          setTipoPreseleccionado({
-                            tipo: tipoP,
-                            titulo: `${org.nombre} · ${p.label} (${org.periodicidadLabel})`,
-                          });
-                          fileInputRef.current?.click();
-                        }}
-                      >
-                        {alDia ? '✓' : '+'} {p.label}
-                        {existentes.length > 0 && ` (${existentes.length})`}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* 2. Lineamientos de Documentación Legal por Empresa */}
-          {(() => {
-            const empObj = empresaClave ? empresas.find((e) => e.clave === empresaClave) : null;
-            const reglas: ClasificacionLegalEsperada[] = clasificacionesLegalesParaEmpresa(empObj);
-            if (reglas.length === 0) return null;
-            return (
-              <div style={{ borderTop: '1px dashed var(--border)', paddingTop: '.65rem' }}>
-                <div style={{ fontSize: '.76rem', fontWeight: 700, color: '#ff8a00', marginBottom: '.45rem' }}>
-                  📜 Clasificación Legal Específica {empObj ? `· ${empObj.nombre}` : 'por Empresa (F. Gometal · MGG · M.I.T.S)'}
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.4rem' }}>
-                  {reglas.map((r) => {
-                    const encontrado = docs.some((d) => d.tipo === r.tipo);
-                    return (
-                      <button
-                        key={r.id}
-                        type="button"
-                        className="btn btn-ghost btn-xs"
-                        style={{
-                          fontSize: '.72rem',
-                          padding: '.25rem .55rem',
-                          borderRadius: 6,
-                          border: encontrado ? '1px solid #10b981' : '1px dashed #ff8a00',
-                          background: encontrado ? 'rgba(16, 185, 129, 0.1)' : 'rgba(255, 138, 0, 0.08)',
-                          color: encontrado ? '#10b981' : 'var(--text)',
-                        }}
-                        title={`Cargar ${r.tituloSugerido}`}
-                        onClick={() => {
-                          if (!puedeEscribir) return;
-                          setTipoPreseleccionado({
-                            tipo: r.tipo,
-                            titulo: r.tituloSugerido,
-                            socioNombre: r.contraparteSugerida,
-                          });
-                          fileInputRef.current?.click();
-                        }}
-                      >
-                        {encontrado ? '✓' : '+'} {!empObj && `${r.empresaEtiqueta}: `}
-                        <strong>{r.tituloSugerido}</strong>
-                        <span className="muted" style={{ marginLeft: '.3rem' }}>({r.vigenciaEtiqueta})</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })()}
         </div>
       )}
 
@@ -1104,7 +967,7 @@ export function DocumentosTab({
             Arrastra y suelta tus archivos aquí (PDF o Imágenes)
           </div>
           <div className="muted" style={{ fontSize: '.75rem', marginTop: '.25rem' }}>
-            Hasta {MAX_ARCHIVOS_POR_INTENTO} archivos por intento · Admite archivos pesados de +50 MB (hasta 150 MB, optimizados automáticamente en el navegador a ~2-3 MB para cuidar el almacenamiento) · El sistema clasifica automáticamente Rupdae, Mintras, Inces, IVSS, Carta Constitutiva, Cédulas, etc.
+            Hasta {MAX_ARCHIVOS_POR_INTENTO} archivos por intento · Admite archivos pesados de +50 MB (hasta 150 MB, optimizados automáticamente en el navegador a ~2-3 MB para cuidar el almacenamiento) · El sistema clasifica automáticamente ISLR, IVA, IGTF, ISAE, RUPDAE, RUM, MINTRAS, INCES, IVSS, BANAVIH, Cartas Constitutivas, Contratos, Cédulas, etc.
           </div>
         </div>
       )}
@@ -1647,7 +1510,7 @@ export function DocumentosTab({
                                     ...x,
                                     carpeta: val,
                                     centroAcopioId: cp?.centroAcopioId ?? x.centroAcopioId,
-                                    responsable: cp?.responsable ?? x.responsable,
+                                    responsable: x.responsable || cp?.responsable || currentActor,
                                   }
                                 : x,
                             ),
@@ -1723,7 +1586,7 @@ export function DocumentosTab({
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}>
                       <span className="muted hint" style={{ fontSize: '.7rem' }}>Analista / Responsable</span>
                       <SearchCreateSelect
-                        options={opcionesResponsables}
+                        options={opcionesResponsablesCarga}
                         value={item.responsable || ''}
                         onChange={(val) => {
                           setArchivosEnEspera(archivosEnEspera.map((x) => x.id === item.id ? { ...x, responsable: val } : x));

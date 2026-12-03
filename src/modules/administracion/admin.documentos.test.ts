@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { crearRepoDemo } from './demo/datosDemoAdministracion';
-import { inferirCarpetaYTipo, TIPO_DOCUMENTO_LABEL } from './admin.repository';
+import { CARPETAS_DOCUMENTOS, inferirCarpetaYTipo, TIPO_DOCUMENTO_LABEL, type TipoDocumento } from './admin.repository';
+import { ordenarResponsablesParaCarga } from './administracionCentrosResponsables';
+import { SUGERENCIA_POR_TIPO_DOCUMENTO } from './administracionVigencia';
 
 const fakeFile = { name: 'rupdae.pdf', type: 'application/pdf', size: 1234 } as unknown as File;
 
@@ -64,5 +66,83 @@ describe('AdminRepo · documentos ampliados (costo, aviso, prioridad, badge, sub
 
     expect(TIPO_DOCUMENTO_LABEL.rum).toContain('3 años');
     expect(TIPO_DOCUMENTO_LABEL.licencia_actividades_economicas).toContain('3 años');
+  });
+
+  it('recomienda Tributario y Municipal para ISLR, IVA, IGTF, ISAE y evita falsos positivos con "constitutiva"', () => {
+    expect(inferirCarpetaYTipo('ISLR_Definitiva_2025.pdf')).toEqual({ carpeta: 'tributario_fiscal', tipo: 'islr' });
+    expect(inferirCarpetaYTipo('Declaracion Impuesto Sobre La Renta GT.pdf')).toEqual({ carpeta: 'tributario_fiscal', tipo: 'islr' });
+    expect(inferirCarpetaYTipo('IVA_Primera_Quincena_Nov.pdf')).toEqual({ carpeta: 'tributario_fiscal', tipo: 'iva' });
+    expect(inferirCarpetaYTipo('Impuesto al Valor Agregado Oct.pdf')).toEqual({ carpeta: 'tributario_fiscal', tipo: 'iva' });
+    expect(inferirCarpetaYTipo('IGTF_Nov_2026.pdf')).toEqual({ carpeta: 'tributario_fiscal', tipo: 'igtf' });
+    expect(inferirCarpetaYTipo('Declaracion_ISAE_Caroni.pdf')).toEqual({ carpeta: 'tributario_fiscal', tipo: 'isae' });
+    expect(inferirCarpetaYTipo('Comprobante_Retencion_Proveedor.pdf')).toEqual({ carpeta: 'tributario_fiscal', tipo: 'comprobante_retencion' });
+    expect(inferirCarpetaYTipo('Timbre_Fiscal_SENIAT.pdf')).toEqual({ carpeta: 'tributario_fiscal', tipo: 'solvencia_fiscal' });
+
+    // No confundir "constitutiva" (contiene "iva") ni "RIF_SENIAT" con tributos
+    expect(inferirCarpetaYTipo('Acta_Constitutiva_GT.pdf')).toEqual({ carpeta: 'legal_constitutivo', tipo: 'acta_constitutiva' });
+    expect(inferirCarpetaYTipo('RIF_SENIAT_GT.pdf')).toEqual({ carpeta: 'legal_constitutivo', tipo: 'rif' });
+
+    // Nuevas clasificaciones adicionales disponibles
+    expect(TIPO_DOCUMENTO_LABEL.islr).toContain('Impuesto Sobre la Renta');
+    expect(TIPO_DOCUMENTO_LABEL.iva).toContain('Valor Agregado');
+    expect(TIPO_DOCUMENTO_LABEL.igtf).toContain('IGTF');
+    expect(TIPO_DOCUMENTO_LABEL.isae).toContain('ISAE');
+    expect(TIPO_DOCUMENTO_LABEL.poder_legal).toBeTruthy();
+    expect(TIPO_DOCUMENTO_LABEL.contrato_servicio).toBeTruthy();
+  });
+
+  it('ordenarResponsablesParaCarga coloca al analista que carga como primera opción sin duplicarlo', () => {
+    const lista = ordenarResponsablesParaCarga(['Ana López', 'Carlos Ruiz', 'Zuleima Vera'], 'Carlos Ruiz');
+    expect(lista).toEqual(['Carlos Ruiz', 'Ana López', 'Zuleima Vera']);
+
+    const nuevoAnalista = ordenarResponsablesParaCarga(['Ana López', 'Carlos Ruiz'], 'Impuestos y Tributos GT');
+    expect(nuevoAnalista[0]).toBe('Impuestos y Tributos GT');
+    expect(nuevoAnalista).toHaveLength(3);
+  });
+
+  it('aborda cada archivo y cada TipoDocumento en su carpeta correspondiente', () => {
+    const carpetasValidas = new Set<string>(CARPETAS_DOCUMENTOS.map((c) => c.id));
+    const todosLosTipos = Object.keys(TIPO_DOCUMENTO_LABEL) as TipoDocumento[];
+
+    for (const tipo of todosLosTipos) {
+      const sug = SUGERENCIA_POR_TIPO_DOCUMENTO[tipo];
+      expect(sug, `Falta sugerencia para ${tipo}`).toBeDefined();
+      expect(carpetasValidas.has(sug!.carpetaSugerida ?? ''), `Carpeta inválida para ${tipo}`).toBe(true);
+    }
+
+    const casos: Array<[string, string, TipoDocumento]> = [
+      // Permisos Mineros y Ambientales
+      ['RUPDAE_MGG.pdf', 'permisos_mineros', 'rupdae'],
+      ['RAGDA_2026.pdf', 'permisos_mineros', 'ragda'],
+      ['Guia_Movilizacion_Mineral.pdf', 'permisos_mineros', 'guia_movilizacion'],
+      ['Permiso_Ambiental_MINEC.pdf', 'permisos_mineros', 'permiso_ambiental'],
+      ['Concesion_Minera_El_Callao.pdf', 'permisos_mineros', 'permiso_minero'],
+      // Laboral y Parafiscales
+      ['Aporte_INCES_T4.pdf', 'laboral_parafiscal', 'inces_pago'],
+      ['Solvencia_Laboral_2026.pdf', 'laboral_parafiscal', 'mintras_solvencia'],
+      ['INPSASEL_Comite_Seguridad.pdf', 'laboral_parafiscal', 'inpsasel'],
+      // Legal y Estatutario
+      ['Publicaciones_Gometal.pdf', 'legal_constitutivo', 'publicacion_mercantil'],
+      ['Acta_Asamblea_Extraordinaria.pdf', 'legal_constitutivo', 'acta_modificacion'],
+      ['Expediente_SAREN_Registro_Mercantil.pdf', 'legal_constitutivo', 'registro_mercantil'],
+      ['Poder_Notariado_Representante.pdf', 'legal_constitutivo', 'poder_legal'],
+      // Socios y Representantes
+      ['RIF_Socio_Maria.pdf', 'socios_representantes', 'rif_socio'],
+      ['CI_Socio_Pedro.pdf', 'socios_representantes', 'cedula_socio'],
+      ['Cedula_Representante_Legal.pdf', 'socios_representantes', 'cedula'],
+      // Tributario y Municipal
+      ['Impuesto_Municipal_Caroni.pdf', 'tributario_fiscal', 'isae'],
+      ['Patente_Industria_Comercio.pdf', 'tributario_fiscal', 'patente_municipal'],
+      ['Aseo_Urbano_Caroni.pdf', 'tributario_fiscal', 'solvencia_municipal'],
+      ['Certificado_Bomberos.pdf', 'tributario_fiscal', 'solvencia_municipal'],
+      // Contratos y Acuerdos
+      ['Contrato_Servicios_Transporte.pdf', 'contratos_servicios', 'contrato_servicio'],
+      // Otros
+      ['Soporte_Sin_Clasificacion_Especifica.pdf', 'otros', 'otro'],
+    ];
+
+    for (const [archivo, carpetaEsperada, tipoEsperado] of casos) {
+      expect(inferirCarpetaYTipo(archivo), archivo).toEqual({ carpeta: carpetaEsperada, tipo: tipoEsperado });
+    }
   });
 });
