@@ -9,6 +9,7 @@
    ============================================================ */
 import { loadLogoPdfDataUrl, anchoLogoPdf, dibujarLogoPdf } from '@/shared/lib/pdfLogo';
 import { previewPdf } from '@/shared/lib/reportePreview';
+import { kgRecepcion, totalesRecepcion, type ResumenProcedencia } from './resumenGeneralRecepcion';
 
 export interface ResumenRecepcionData {
   numero: string;
@@ -168,4 +169,30 @@ async function construirDoc(d: ResumenRecepcionData) {
 export async function descargarResumenRecepcionPdf(d: ResumenRecepcionData): Promise<void> {
   const doc = await construirDoc(d);
   previewPdf(doc, NOMBRE_ARCHIVO);
+}
+
+export async function descargarRecepcionGeneralPdf(filas: ResumenProcedencia[]): Promise<void> {
+  const [logo, { jsPDF }, { default: autoTable }] = await Promise.all([
+    loadLogoPdfDataUrl().catch(() => null), import('jspdf'), import('jspdf-autotable'),
+  ]);
+  const doc = new jsPDF({ unit: 'pt', format: 'letter' });
+  const margen = 42;
+  if (logo) dibujarLogoPdf(doc, logo, margen, margen, 42);
+  const x = logo ? margen + anchoLogoPdf(42) + 12 : margen;
+  doc.setFont('helvetica', 'bold').setFontSize(17);
+  doc.text('Recepción General', x, margen + 16);
+  doc.setFont('helvetica', 'normal').setFontSize(9);
+  doc.text('GOLDEN TOUCH 1127 C.A. · Procedencias seleccionadas', x, margen + 31);
+  const t = totalesRecepcion(filas);
+  autoTable(doc, {
+    startY: margen + 62,
+    margin: { left: margen, right: margen },
+    head: [['Procedencia', 'Recepciones', 'Recibido (kg)', 'Neto húmedo (kg)', 'Neto seco (kg)']],
+    body: filas.map((f) => [f.nombre, f.recepciones.length, kgRecepcion(f.recibido), kgRecepcion(f.humedo), kgRecepcion(f.seco)]),
+    foot: [['Total seleccionado', t.cantidad, kgRecepcion(t.recibido), kgRecepcion(t.humedo), kgRecepcion(t.seco)]],
+    headStyles: { fillColor: [30, 41, 59] },
+    footStyles: { fillColor: [255, 242, 204], textColor: 20 },
+    showFoot: 'lastPage',
+  });
+  previewPdf(doc, 'recepcion-general.pdf');
 }

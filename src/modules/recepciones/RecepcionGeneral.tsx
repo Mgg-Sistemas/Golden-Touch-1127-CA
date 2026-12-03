@@ -1,0 +1,78 @@
+import { useState } from 'react';
+import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
+import { Modal } from '@/shared/ui/Modal';
+import { toast } from '@/shared/ui/Toast';
+import { kgRecepcion, totalesRecepcion, whatsappResumenRecepcion, type ResumenProcedencia } from './resumenGeneralRecepcion';
+
+export function RecepcionWhatsapp({ texto, onClose }: { texto: string; onClose: () => void }) {
+  return (
+    <Modal title="Resumen por WhatsApp" size="md" onClose={onClose}>
+      <CompartirWhatsapp texto={texto} />
+    </Modal>
+  );
+}
+
+export function RecepcionGeneral({ filas, onClose }: { filas: ResumenProcedencia[]; onClose: () => void }) {
+  const [checks, setChecks] = useState<Record<string, boolean>>({});
+  const [mensaje, setMensaje] = useState<string | null>(null);
+  const visibles = filas.filter((f) => checks[f.nombre] ?? f.tieneDatos);
+  const t = totalesRecepcion(visibles);
+  const sinDatos = !visibles.some((f) => f.tieneDatos);
+  async function verPdf() {
+    try {
+      const { descargarRecepcionGeneralPdf } = await import('./recepcionResumenPdf');
+      await descargarRecepcionGeneralPdf(visibles);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'No se pudo generar el reporte', 'error');
+    }
+  }
+  return (
+    <Modal title="📥 Recepción General" size="xl" onClose={onClose} footer={
+      <>
+        <button className="btn btn-ghost" onClick={onClose}>Cerrar</button>
+        <button className="btn btn-ghost" disabled={sinDatos} onClick={() => setMensaje(whatsappResumenRecepcion('RECEPCIÓN GENERAL · RESUMEN', visibles))}>💬 Resumen por WhatsApp</button>
+        <button className="btn btn-primary" disabled={sinDatos} onClick={() => void verPdf()}>↓ PDF (vista previa)</button>
+      </>
+    }>
+      <details className="card" style={{ marginBottom: '1rem' }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 700, marginBottom: '.65rem' }}>
+          Procedencias para mostrar <span className="badge">{visibles.length} de {filas.length}</span>
+        </summary>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.5rem', marginBottom: '.65rem' }}>
+          <button className="btn btn-sm btn-ghost" onClick={() => setChecks({})}>Procedencias con datos</button>
+          <button className="btn btn-sm btn-ghost" onClick={() => setChecks(Object.fromEntries(filas.map((f) => [f.nombre, true])))}>Marcar todas</button>
+          <button className="btn btn-sm btn-ghost" onClick={() => setChecks(Object.fromEntries(filas.map((f) => [f.nombre, false])))}>Desmarcar todas</button>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.55rem' }}>
+          {filas.map((f) => (
+            <label key={f.nombre} style={{ display: 'flex', alignItems: 'center', gap: '.45rem' }}>
+              <input type="checkbox" checked={checks[f.nombre] ?? f.tieneDatos} onChange={(e) => {
+                const marcado = e.currentTarget.checked;
+                setChecks((prev) => ({ ...prev, [f.nombre]: marcado }));
+              }} />
+              <span>{f.nombre}{!f.tieneDatos && <small className="muted"> · Sin datos</small>}</span>
+            </label>
+          ))}
+        </div>
+      </details>
+      {visibles.length > 0 ? (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>Procedencia</th><th className="num">Recepciones</th><th className="num">Recibido (kg)</th><th className="num">Neto húmedo (kg)</th><th className="num">Neto seco (kg)</th><th>Resumen</th></tr></thead>
+            <tbody>
+              {visibles.map((f) => (
+                <tr key={f.nombre}>
+                  <td>{f.nombre}</td><td className="num mono">{f.recepciones.length}</td>
+                  <td className="num mono">{kgRecepcion(f.recibido)}</td><td className="num mono">{kgRecepcion(f.humedo)}</td><td className="num mono">{kgRecepcion(f.seco)}</td>
+                  <td><button className="btn btn-sm btn-ghost" disabled={!f.tieneDatos} onClick={() => setMensaje(whatsappResumenRecepcion('RECEPCIÓN DE CASITERITA · RESUMEN', [f]))}>WhatsApp</button></td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr><th>Total seleccionado</th><th className="num">{t.cantidad}</th><th className="num">{kgRecepcion(t.recibido)}</th><th className="num">{kgRecepcion(t.humedo)}</th><th className="num">{kgRecepcion(t.seco)}</th><th /></tr></tfoot>
+          </table>
+        </div>
+      ) : <p className="hint muted">Selecciona una procedencia para ver el resumen.</p>}
+      {mensaje && <RecepcionWhatsapp texto={mensaje} onClose={() => setMensaje(null)} />}
+    </Modal>
+  );
+}

@@ -1,5 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { descargarResumenRecepcionPdf, type ResumenRecepcionData } from './recepcionResumenPdf';
+import { RecepcionGeneral, RecepcionWhatsapp } from './RecepcionGeneral';
+import { resumirProcedencias, whatsappRecepcionIndividual, whatsappResumenRecepcion } from './resumenGeneralRecepcion';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -18,7 +20,7 @@ import {
   listHumedadFinal, mermaH2OFinal, pctHumedadFinal, mermaFinalProc, pctFinalProc,
   sincronizarHumedadFinalPorProcedencia, listProcedenciasConocidas,
   listProcedencias, crearProcedencia, renombrarProcedencia, eliminarProcedencia, type ProcedenciaRow,
-  listBigbags, crearBigbag, actualizarBigbag, eliminarBigbag, totalesBigbags,
+  listBigbags, listBigbagsActivos, crearBigbag, actualizarBigbag, eliminarBigbag, totalesBigbags,
   TARA_TIPO, TIPO_LABEL, TIPO_SINGULAR, tipoValido, type TipoPesaje,
   guardarPesada, listPesadas, recomputarPesada, actualizarPesada, eliminarPesada,
   listConciliaciones, crearConciliacion, actualizarConciliacion, eliminarConciliacion, calcConciliacion,
@@ -82,6 +84,9 @@ export function RecepcionesPage() {
   const [catProc, setCatProc] = useState<ProcedenciaRow[]>([]);
   const [procAnaSel, setProcAnaSel] = useState('PERAMANAL');
   const [resumenOpen, setResumenOpen] = useState(false);
+  const [generalOpen, setGeneralOpen] = useState(false);
+  const [mensajeWhatsapp, setMensajeWhatsapp] = useState<string | null>(null);
+  const [bigbagsActivos, setBigbagsActivos] = useState<BigbagRow[]>([]);
   const [concilOpen, setConcilOpen] = useState(false);
   const [totalesOpen, setTotalesOpen] = useState(false);
   const [cierresOpen, setCierresOpen] = useState(false);
@@ -95,12 +100,13 @@ export function RecepcionesPage() {
 
   const reload = useCallback(async () => {
     try {
-      const [recs, anas, mins, hp, hf, cons, tt, pes, cproc] = await Promise.all([
+      const [recs, anas, mins, hp, hf, cons, tt, pes, cproc, bigbags] = await Promise.all([
         listRecepciones(), listAnalisis(), listMinerales(true), listHumedadProv(), listHumedadFinal(),
-        listConciliaciones(), listTotales(), listPesadas(), listProcedencias(),
+        listConciliaciones(), listTotales(), listPesadas(), listProcedencias(), listBigbagsActivos(),
       ]);
       setFilas(recs); setAnalisis(anas); setMinerales(mins); setHumProv(hp); setHumFin(hf);
       setConcils(cons); setTots(tt); setPesadasList(pes); setCatProc(cproc);
+      setBigbagsActivos(bigbags);
     } catch (e) { toast(e instanceof Error ? e.message : 'No se pudieron cargar las recepciones', 'error'); }
   }, []);
 
@@ -402,6 +408,7 @@ export function RecepcionesPage() {
   const mitad = Math.ceil(minerales.length / 2);
   const colIzq = minerales.slice(0, mitad);
   const colDer = minerales.slice(mitad);
+  const resumenGeneral = useMemo(() => resumirProcedencias(filas, analisis, humFin, minerales, catProc.map((p) => p.nombre), bigbagsActivos), [filas, analisis, humFin, minerales, catProc, bigbagsActivos]);
 
   return (
     <div>
@@ -443,6 +450,7 @@ export function RecepcionesPage() {
         <button className="btn btn-primary" onClick={() => setCierresOpen(true)} title="Ver el histórico de recepciones cerradas (con todos los detalles)">
           📚 Histórico de recepciones
         </button>
+        <button className="btn btn-ghost" onClick={() => setGeneralOpen(true)} disabled={loading}>📥 Recepción General</button>
         <button className="btn" style={{ background: '#334155', color: '#fff', border: 'none' }} onClick={() => setCierresOpen(true)} title="Cerrar la recepción y guardar todo en el histórico">
           🔒 Cerrar recepción
         </button>
@@ -451,6 +459,8 @@ export function RecepcionesPage() {
       {resumenOpen && (
         <ResumenRecepcionModal resumen={resumen} onClose={() => setResumenOpen(false)} />
       )}
+      {generalOpen && <RecepcionGeneral filas={resumenGeneral} onClose={() => setGeneralOpen(false)} />}
+      {mensajeWhatsapp && <RecepcionWhatsapp texto={mensajeWhatsapp} onClose={() => setMensajeWhatsapp(null)} />}
 
       {concilOpen && <ConciliacionModal canWrite={canWrite} actor={actor} actorName={actorName} pesoTotal={pesoTotal} pesoHumedoRecep={pesoTotal} desgloseProc={desgloseProcHumedo} onClose={() => setConcilOpen(false)} />}
       {totalesOpen && <TotalesModal canWrite={canWrite} actor={actor} actorName={actorName} pesoTotal={pesoTotal} netoHumedoTotal={finNetoHumedoTotal} desgloseProc={desgloseProc} cajaTasa={cajaTasa} mermaProvTotal={provMermaTotal} mermaFinalTotal={finMermaTotal} onClose={() => setTotalesOpen(false)} />}
@@ -473,7 +483,7 @@ export function RecepcionesPage() {
               <table className="table" style={{ fontSize: '.85rem' }}>
                 <thead>
                   <tr>
-                    <th>Ítem</th><th>Fecha y hora</th><th className="num">Peso KG</th><th>Procedencia</th>{canWrite && <th></th>}
+                    <th>Ítem</th><th>Fecha y hora</th><th className="num">Peso KG</th><th>Procedencia</th><th>Resumen</th>{canWrite && <th></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -499,6 +509,7 @@ export function RecepcionesPage() {
                           onBlur={(e) => { const v = e.target.value.trim() || 'PERAMANAL'; if (v !== f.procedencia) void guardarCampo(f.id, { procedencia: v }); }}
                           style={{ width: 200 }} />
                       </td>
+                      <td><button className="btn btn-sm btn-ghost" onClick={() => setMensajeWhatsapp(whatsappRecepcionIndividual(f))}>WhatsApp</button></td>
                       {canWrite && <td><button className="btn btn-sm btn-ghost" title="Eliminar recepción" onClick={() => setABorrar(f)}>🗑</button></td>}
                     </tr>
                   ))}
@@ -507,7 +518,7 @@ export function RecepcionesPage() {
                   <tr style={{ fontWeight: 700 }}>
                     <td colSpan={2} style={{ textAlign: 'right' }}>Total</td>
                     <td className="num mono">{fmt(pesoTotal)}</td>
-                    <td colSpan={canWrite ? 2 : 1}></td>
+                    <td colSpan={canWrite ? 3 : 2}></td>
                   </tr>
                 </tfoot>
               </table>
@@ -1835,6 +1846,7 @@ function CierresModal({ canWrite, actor, actorName, onCerrado, onClose }: {
   onCerrado?: () => void;
   onClose: () => void;
 }) {
+  const [mensajeWhatsapp, setMensajeWhatsapp] = useState<string | null>(null);
   const [lista, setLista] = useState<CierreRecepcion[]>([]);
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState<'list' | 'cerrar' | 'detalle'>('list');
@@ -1901,6 +1913,15 @@ function CierresModal({ canWrite, actor, actorName, onCerrado, onClose }: {
 
   const snap = (ver?.snapshot ?? {}) as Record<string, unknown>;
   const arr = (k: string): unknown[] => (Array.isArray(snap[k]) ? snap[k] as unknown[] : []);
+  function compartirCierre(cierre: CierreRecepcion) {
+    const filas = resumirProcedencias(
+      arr('recepciones') as RecepcionLab[], arr('analisis') as AnalisisRow[],
+      arr('humedad_final') as HumedadFinalRow[], arr('minerales') as MineralLab[],
+      [], arr('bigbags') as BigbagRow[],
+    );
+    const total = (arr('totales') as TotalesDoc[]).find((t) => Number(t.numero) === Number(cierre.numero));
+    setMensajeWhatsapp(whatsappResumenRecepcion(`RECEPCIÓN CERRADA N.º ${cierre.numero} · RESUMEN`, filas, cierre.observacion, total?.tasa_final));
+  }
 
   const footer = mode === 'cerrar' ? (
     <>
@@ -1910,6 +1931,7 @@ function CierresModal({ canWrite, actor, actorName, onCerrado, onClose }: {
   ) : mode === 'detalle' ? (
     <>
       <button className="btn btn-ghost" onClick={() => { setVer(null); setMode('list'); }}>← Volver</button>
+      {ver && <button className="btn btn-ghost" onClick={() => compartirCierre(ver)}>💬 Resumen por WhatsApp</button>}
       {canWrite && ver && <button className="btn" style={{ background: 'var(--warning)', color: '#111', border: 'none' }} onClick={() => setAReabrir(ver)} disabled={reabriendo} title="Devolver esta recepción a la hoja de trabajo para modificarla (revierte su ingreso al inventario)">{reabriendo ? 'Reabriendo…' : '✏️ Reabrir / Modificar'}</button>}
     </>
   ) : (
@@ -2091,6 +2113,7 @@ function CierresModal({ canWrite, actor, actorName, onCerrado, onClose }: {
           <div className="muted" style={{ fontSize: '.72rem' }}>La foto guarda todos los datos de la recepción al momento del cierre.</div>
         </div>
       )}
+      {mensajeWhatsapp && <RecepcionWhatsapp texto={mensajeWhatsapp} onClose={() => setMensajeWhatsapp(null)} />}
 
       {aBorrar && (
         <ConfirmDialog title="Eliminar cierre" message={`¿Eliminar el cierre de la Recepción N° ${aBorrar.numero}? (no revierte el inventario ya ingresado)`}
