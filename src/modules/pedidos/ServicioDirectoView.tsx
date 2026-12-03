@@ -1,3 +1,4 @@
+import { CATEGORIA_SERVICIOS_TECNOLOGICOS, OPCIONES_SERVICIOS_TECNOLOGICOS, esCategoriaTecnologica, esTipoTecnologico, ERROR_TIPO_TECNOLOGICO } from './serviciosTecnologicos';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -400,7 +401,7 @@ function CrearServicioModal({ proveedores, equipos, editServicio, actor, actorNa
   useEffect(() => { listServiciosActivos().then(setCatalogo).catch(() => setCatalogo([])); }, []);
   // Categorías sugeridas: las base + las que ya existen en el catálogo (creable).
   const categoriaOptions = useMemo(() => {
-    const set = new Set<string>([...CATEGORIAS_SERVICIO, CATEGORIA_ELECTRODOMESTICOS]);
+    const set = new Set<string>([...CATEGORIAS_SERVICIO, CATEGORIA_ELECTRODOMESTICOS, CATEGORIA_SERVICIOS_TECNOLOGICOS]);
     for (const c of catalogo) if (c.categoria) set.add(c.categoria);
     return Array.from(set);
   }, [catalogo]);
@@ -470,6 +471,7 @@ function CrearServicioModal({ proveedores, equipos, editServicio, actor, actorNa
     for (const l of lineas) {
       const cat = l.categoria.trim();
       const tipo = l.tipo.trim();
+      if (esCategoriaTecnologica(cat) && !esTipoTecnologico(tipo)) { setError(ERROR_TIPO_TECNOLOGICO); return; }
       const gas = esRecargaGas(cat, tipo);
       // En recargas la cantidad la dan las bombonas (no hay campo Cantidad).
       const cant = gas ? (Number(l.bombonas) || 0) : (Number(l.cantidad) || 0);
@@ -655,13 +657,16 @@ function CrearServicioModal({ proveedores, equipos, editServicio, actor, actorNa
             <div className="form-grid">
               <div className="form-row">
                 <label>Categoría del servicio *</label>
-                <SearchCreateSelect options={categoriaOptions} value={l.categoria} onChange={(v) => set(l.id, { categoria: v })}
+                <SearchCreateSelect options={categoriaOptions} value={l.categoria} onChange={(v) => set(l.id, { categoria: v, tipo: esCategoriaTecnologica(v) || esCategoriaTecnologica(l.categoria) ? '' : l.tipo })}
                   placeholder="Busca o escribe (mantenimiento de vehículos…)" emptyText="Escribe para crear una categoría" />
               </div>
               <div className="form-row">
                 <label>Tipo de servicio</label>
-                <SearchCreateSelect options={tiposDe(l.categoria)} value={l.tipo} onChange={(v) => set(l.id, { tipo: v })}
-                  placeholder="Elige el tipo (caucho, aceite, pintura…)" emptyText="Escribe para crear un tipo" />
+                {esCategoriaTecnologica(l.categoria)
+                  ? <SearchSelect options={OPCIONES_SERVICIOS_TECNOLOGICOS} value={l.tipo} onChange={(v) => set(l.id, { tipo: v })}
+                      placeholder="Selecciona un servicio tecnológico…" />
+                  : <SearchCreateSelect options={tiposDe(l.categoria)} value={l.tipo} onChange={(v) => set(l.id, { tipo: v })}
+                  placeholder="Elige el tipo (caucho, aceite, pintura…)" emptyText="Escribe para crear un tipo" />}
               </div>
             </div>
             {/* En recargas (gas / oxígeno / extintores) NO se pide equipo ni cantidad:

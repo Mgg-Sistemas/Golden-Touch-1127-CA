@@ -1,3 +1,4 @@
+import { CATEGORIA_SERVICIOS_TECNOLOGICOS, OPCIONES_SERVICIOS_TECNOLOGICOS, esCategoriaTecnologica, esTipoTecnologico, ERROR_TIPO_TECNOLOGICO } from './serviciosTecnologicos';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { SearchSelect, SearchCreateSelect } from '@/shared/ui/SearchSelect';
@@ -84,7 +85,7 @@ export function CrearServicioModal({
 
   const esMantenimiento = categoria === CATEGORIA_MANTENIMIENTO;
   const esElectro = esElectrodomestico(categoria);
-  const categoriaOpts = useMemo(() => Array.from(new Set<string>([...CATEGORIAS_SERVICIO, CATEGORIA_ELECTRODOMESTICOS])), []);
+  const categoriaOpts = useMemo(() => Array.from(new Set<string>([...CATEGORIAS_SERVICIO, CATEGORIA_ELECTRODOMESTICOS, CATEGORIA_SERVICIOS_TECNOLOGICOS])), []);
   const productoOptions = useMemo(
     () => productos.filter((p) => p.estado === 'activo').map((p) => ({ value: p.id, label: `${p.nombre} · ${p.sku}` })),
     [productos],
@@ -126,6 +127,7 @@ export function CrearServicioModal({
    *  catálogo). Devuelve el ítem o null si falta algo. NO toca el estado. */
   async function buildItem(): Promise<ItemOrden | null> {
     const nom = servicio.trim();
+    if (esCategoriaTecnologica(categoria) && !esTipoTecnologico(nom)) { toast(ERROR_TIPO_TECNOLOGICO, 'error'); return null; }
     if (!nom) { toast('Elige o escribe el servicio', 'error'); return null; }
     const gas = esRecargaGas(categoria, nom);
     const etq = etiquetasRecarga(categoria, nom);
@@ -282,9 +284,12 @@ export function CrearServicioModal({
             </div>
             <div>
               <label className="label">{esMantenimiento ? 'Tipo de servicio' : 'Servicio'}</label>
-              <SearchCreateSelect options={serviciosCat} value={servicio} onChange={setServicio}
+              {esCategoriaTecnologica(categoria)
+                ? <SearchSelect options={OPCIONES_SERVICIOS_TECNOLOGICOS} value={servicio} onChange={setServicio}
+                    placeholder="Selecciona un servicio tecnológico…" />
+                : <SearchCreateSelect options={serviciosCat} value={servicio} onChange={setServicio}
                 placeholder={esMantenimiento ? 'Elige el tipo (caucho, repuesto, aceite, pintura…)' : 'Elige o escribe un servicio…'}
-                emptyText="Sin servicios en esta categoría" />
+                emptyText="Sin servicios en esta categoría" />}
             </div>
           </div>
           {esMantenimiento && (
