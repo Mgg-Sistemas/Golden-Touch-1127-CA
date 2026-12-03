@@ -307,7 +307,7 @@ function detectarMonedasAbono(
     else if (u === 'USDT') tieneUsdt = true;
     else if (u === 'USD' || u === '$') tieneUsd = true;
   };
-  for (const p of pagos) marcar(p.moneda);
+  for (const p of pagos) if (p.monto > 0) marcar(p.moneda);
   for (const ab of abonos) {
     if (ab.nota && /Multipago:/i.test(ab.nota)) {
       for (const m of ab.nota.matchAll(/\b(USDT|USD|Bs|VES)\b/gi)) marcar(m[1]);
@@ -328,6 +328,9 @@ function detectarMonedasAbono(
   }
   if (!tieneBs && !tieneUsd && !tieneUsdt && (Number(o.anticipo_monto) || 0) > 0) {
     marcar(o.anticipo_moneda ?? 'USD');
+  }
+  if (!tieneBs && !tieneUsd && !tieneUsdt && Array.isArray(o.metodo_pago)) {
+    for (const leg of o.metodo_pago) if (Number(leg.monto) > 0) marcar(leg.moneda);
   }
   return { tieneBs, tieneUsd, tieneUsdt };
 }
@@ -471,8 +474,8 @@ export function armarFilas(ordenes: Orden[], ctx: ContextoConciliacion): FilaCon
     }
 
     // No arrastrar un NO CUADRA bancario sobre cuentas pagadas en divisas/USDT o sin pago en Bs.
-    const drive = nota?.drive?.estado === 'no_cuadra'
-      && (monedaPago === 'USD' || (!estaPagada && monedaPago !== 'Bs' && monedaPago !== 'Mixto'))
+    const drive = monedaPago === 'USD' || (nota?.drive?.estado === 'no_cuadra'
+      && !estaPagada && monedaPago !== 'Bs' && monedaPago !== 'Mixto')
       ? null
       : (nota?.drive ?? null);
 
@@ -646,7 +649,7 @@ export function filasDirectas(docs: DocDirecto[], ctx: ContextoConciliacion): Fi
       retencionMontoBs,
       retencionMontoUsd,
       anulada: false,
-      drive: nota?.drive ?? null,
+      drive: monedaPago === 'USD' ? null : nota?.drive ?? null,
     };
   });
 }
@@ -674,7 +677,7 @@ export interface FiltrosConciliacion {
   /** Varios tipos a la vez (filtro con casillas). Vacío = todos. */
   tipos?: TipoOrden[];
   /** Columna DRIVE: cuadra, no cuadra o sin cruzar. Vacío = todos. */
-  drive?: Array<EstadoDrive | 'sin'>;
+  drive?: Array<EstadoDrive | 'sin' | 'no_aplica'>;
   pago: FiltroPago;
   desde: string;  // YYYY-MM-DD ('' = sin tope)
   hasta: string;
@@ -697,7 +700,7 @@ export function filtrarFilas(filas: FilaConciliacion[], f: FiltrosConciliacion, 
     if (f.tipo && f.tipo !== 'todas' && r.tipo !== f.tipo) return false;
     if (f.estados?.length && !f.estados.includes(r.estadoLabel)) return false;
     if (f.tipos?.length && !f.tipos.includes(r.tipo)) return false;
-    if (f.drive?.length && !f.drive.includes(r.drive?.estado ?? 'sin')) return false;
+    if (f.drive?.length && !f.drive.includes(r.monedaPago === 'USD' ? 'no_aplica' : r.drive?.estado ?? 'sin')) return false;
     if (f.retencion === 'con' && !r.llevaRetencion) return false;
     if (f.retencion === 'sin' && r.llevaRetencion) return false;
     if (f.pago === 'pagadas' && !r.pagada) return false;

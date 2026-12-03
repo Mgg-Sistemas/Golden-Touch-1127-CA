@@ -857,8 +857,8 @@ export function mismaReferencia(a: string, b: string): boolean {
 }
 
 /** El monto en Bs con que se compara: lo pagado en Bs, el saldo/monto vigente o el total original en Bs. */
-export function montosEsperados(r: Pick<FilaConciliacion, 'pagadoBs' | 'totalBs' | 'montoOriginalBs'>): number[] {
-  return [r.pagadoBs, r.totalBs, r.montoOriginalBs].filter((x): x is number => x != null && Number.isFinite(x) && x > 0);
+export function montosEsperados(r: Pick<FilaConciliacion, 'pagadoBs' | 'totalBs' | 'montoOriginalBs' | 'monedaPago'>): number[] {
+  return (r.monedaPago === 'Mixto' ? [r.pagadoBs] : [r.pagadoBs, r.totalBs, r.montoOriginalBs]).filter((x): x is number => x != null && Number.isFinite(x) && x > 0);
 }
 
 const coincideMonto = (monto: number, r: Pick<FilaConciliacion, 'pagadoBs' | 'totalBs' | 'montoOriginalBs'>, tol: number) =>

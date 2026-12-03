@@ -183,10 +183,11 @@ export function ConciliacionPage() {
       total: base.length,
       cuadra: base.filter((r) => r.drive?.estado === 'cuadra').length,
       no_cuadra: base.filter((r) => r.drive?.estado === 'no_cuadra').length,
-      sin: base.filter((r) => !r.drive).length,
+      sin: base.filter((r) => !r.drive && r.monedaPago !== 'USD').length,
+      no_aplica: base.filter((r) => r.monedaPago === 'USD').length,
     };
   }, [filas, f]);
-  const alternarDrive = (k: 'cuadra' | 'no_cuadra' | 'sin') => setF((x) => {
+  const alternarDrive = (k: 'cuadra' | 'no_cuadra' | 'sin' | 'no_aplica') => setF((x) => {
     const ya = x.drive ?? [];
     const next = ya.includes(k) ? ya.filter((y) => y !== k) : [...ya, k];
     return { ...x, drive: next.length ? next : undefined };
@@ -359,6 +360,8 @@ export function ConciliacionPage() {
           texto={`${conteoDrive.no_cuadra} no cuadra`} titulo="Ver los que NO CUADRAN con el Drive/Banco" />
         <ChipDrive activo={!!f.drive?.includes('sin')} color="#eab308" onClick={() => alternarDrive('sin')}
           texto={`${conteoDrive.sin} sin cruzar`} titulo="Ver los que todavía no se cruzaron con el Drive/Banco" />
+        <ChipDrive color="var(--text-muted, #9ca3af)" activo={!!f.drive?.includes('no_aplica')} onClick={() => alternarDrive('no_aplica')}
+          texto={conteoDrive.no_aplica + ' en USD'} titulo="Pagos en dólares fuera del cruce bancario en Bs" />
       </div>
 
       {/* ── Tabla ── */}
@@ -497,7 +500,7 @@ export function ConciliacionPage() {
                 </td>
                 <td><span className={`badge ${r.estadoClase}`}>{r.estadoLabel}</span></td>
                 <td>
-                  {r.drive
+                  {r.monedaPago === 'USD' ? <span className="badge">No aplica (USD)</span> : r.drive
                     ? <span className={`badge ${r.drive.estado === 'cuadra' ? 'success' : 'danger'}`} style={{ cursor: 'help', whiteSpace: 'nowrap' }}
                         title={[r.drive.detalle, r.drive.archivo && `Archivo: ${r.drive.archivo}`, r.drive.en && `${fechaCorta(r.drive.en)}${r.drive.por ? ` · ${r.drive.por}` : ''}`].filter(Boolean).join('\n')}>
                         {r.drive.estado === 'cuadra' ? 'CUADRA' : 'NO CUADRA'}
