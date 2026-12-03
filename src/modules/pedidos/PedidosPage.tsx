@@ -3284,8 +3284,11 @@ const KanbanCard = memo(function KanbanCard({
             : undefined
       }
     >
-      <div className="code">
-        {orden.codigo}
+      <div className="code" style={{ display: 'flex', alignItems: 'center', gap: '.35rem', flexWrap: 'wrap' }}>
+        <span>{orden.codigo}</span>
+        {orden.oc_codigo?.trim() && orden.oc_codigo.trim() !== orden.codigo.trim() && (
+          <span className="badge" title="Código de orden de compra">{orden.oc_codigo.trim()}</span>
+        )}
         {orden.tipo === 'servicio' && (
           <span className="badge" style={{ marginLeft: '.4rem', background: '#0ea5e9', color: '#fff', fontSize: '.6rem', padding: '.05rem .35rem', fontWeight: 700 }}>🔧 Servicio</span>
         )}
