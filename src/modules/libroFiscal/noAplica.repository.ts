@@ -13,6 +13,8 @@ import { errorRetencion } from './erroresRetencion';
 import { pFacturaDe } from './retencionFacturas.repository';
 import { tipoDeGt } from './retencionesFiscal.repository';
 import type { TipoImpuesto } from './retencionesCalculo';
+import type { FacturaBuzon } from '@/modules/retenciones/facturasBuzon.repository';
+import { documentosDeBuzon, referenciaBuzon } from './documentosBuzon.repository';
 
 const V_POR_ORIGEN = 'retencion_documentos_por_origen';
 
@@ -69,6 +71,9 @@ export interface NoAplicaNuevo {
   total: number | null;
   /** Clave del impuesto en la base: IVA, ISLR, MUNICIPAL… */
   impuestoClave: string;
+  impuestoClaves?: string[];
+  buzon?: FacturaBuzon;
+  empresaId?: string;
   /** Un motivo de la lista (Parámetros › Motivos) o, si no hay, el texto escrito. */
   motivoId: string | null;
   motivoTexto: string | null;
@@ -91,16 +96,26 @@ async function documentoDeOrden(
 /** Marca «no aplica» un impuesto de una orden o compra. Devuelve el id del documento. */
 export async function marcarNoAplica(n: NoAplicaNuevo): Promise<string> {
   if (!n.motivoId && !n.motivoTexto?.trim()) throw new Error('Indica el motivo: por qué no corresponde retener.');
+  const claves = [...new Set(n.impuestoClaves ?? [n.impuestoClave])];
+  if (!claves.length) throw new Error('Elige al menos un impuesto pendiente.');
   const origenTipo = n.origenTipo ?? 'oc';
-  let documentoId = await documentoDeOrden(n.ordenId, origenTipo);
+  let documentoId = n.buzon
+    ? (await documentosDeBuzon([n.buzon.id])).get(n.buzon.id)?.documentoId ?? null
+    : await documentoDeOrden(n.ordenId, origenTipo);
   if (!documentoId) {
     // Sin factura registrada: se registra solo el documento (sin número de comprobante ni N° de factura).
     const { data, error } = await supabase.rpc('retencion_factura_registrar', {
       p_factura: {
         ...pFacturaDe({
-          direccion: 'practicada', docKind: origenTipo, docId: n.ordenId,
+          direccion: 'practicada', docKind: n.buzon ? 'manual' : origenTipo, docId: n.ordenId,
           contraparteId: n.proveedorId, contraparteNombre: n.proveedorNombre,
           moneda: n.moneda, facturaTotal: n.total, actor: n.actor, actorName: n.actorName,
+          empresaId: n.buzon?.empresaId ?? n.empresaId,
+          ...(n.buzon ? {
+            contraparteRif: n.buzon.proveedorRif, facturaNro: n.buzon.facturaNumero,
+            facturaControl: n.buzon.facturaControl, facturaFecha: n.buzon.facturaFecha,
+            tasa: n.buzon.tasa, nota: referenciaBuzon(n.buzon.id),
+          } : {}),
         }),
         solo_documento: true,
       },
@@ -110,14 +125,17 @@ export async function marcarNoAplica(n: NoAplicaNuevo): Promise<string> {
     documentoId = String((data as { factura?: { id?: string } } | null)?.factura?.id ?? '') || null;
     if (!documentoId) throw new Error('La base no devolvió el documento registrado.');
   }
-  const { error } = await supabase.from('retencion_decisiones').insert({
-    documento_id: documentoId, impuesto_clave: n.impuestoClave, decision: 'no_aplica',
+  const decisiones = claves.map((clave) => ({
+    documento_id: documentoId, impuesto_clave: clave, decision: 'no_aplica',
     motivo_id: n.motivoId, motivo_texto: n.motivoId ? null : n.motivoTexto?.trim() || null,
     detalle: n.detalle?.trim() || null, actualizado_por: n.actor,
-  });
+  }));
+  const { data: guardadas, error } = await supabase.from('retencion_decisiones')
+    .insert(decisiones.length === 1 ? decisiones[0] : decisiones).select('id');
   if (error) {
     if (error.code === '23505') throw new Error('Ese impuesto ya tiene una decisión en esta compra.');
     throw errorRetencion(error, 'No se pudo guardar el «no aplica».');
   }
+  if (guardadas?.length !== claves.length) throw new Error('No se confirmó el guardado de «no aplica». Revisa tus permisos y vuelve a consultar la factura.');
   return documentoId;
 }

@@ -59,6 +59,7 @@ import { hoyVenezuela } from '@/shared/lib/rangosFecha';
 import { registrarReintegroManual } from '@/modules/retenciones/ReintegrosPendientesView';
 import { soloImpuestosActivos, admiteDireccion, type ImpuestosActivos, type FichaRetencionVista } from '@/modules/retenciones/impuestosVista';
 import { configConRegimenEfectivo, usePuedePracticarEmpresa } from './practicaEmpresa';
+import { documentosDeBuzon, referenciaBuzon } from './documentosBuzon.repository';
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
 import { mensajeRetencion, datosMensajeDeRetenciones } from '@/modules/retenciones/mensajeRetencion';
 import { montoPagadoDeOrden, type MontoPagado } from '@/modules/retenciones/pagoOrden.repository';
@@ -102,6 +103,7 @@ const money = (n: number, moneda: string) => {
 
 /** Con qué datos se abre el registro (desde una OC/compra, o vacío para manual). */
 export interface SemillaFactura {
+  buzonId?: string;
   direccion?: DireccionRetencion;
   tipoDocumento?: TipoDocumento;
   facturaAfectadaNro?: string | null;
@@ -254,7 +256,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
   const [adjuntoExistente, setAdjuntoExistente] = useState<{ nombre: string; bucket: string; path: string } | null>(null);
   const [soporteRemotoUrl, setSoporteRemotoUrl] = useState<string | null>(null);
 
-  const soporteActivo = s.adjunto ?? adjuntoExistente;
+  const soporteActivo = adjuntoExistente ?? s.adjunto;
 
   useEffect(() => {
     let vivo = true;
@@ -269,7 +271,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
   }, [soporteActivo]);
 
   const [modoOrigen, setModoOrigen] = useState<'oc' | 'buzon' | 'manual'>(() => {
-    if (empresaFicha) return 'buzon';
+    if (empresaFicha || s.buzonId) return 'buzon';
     if (s.docKind === 'compra_directa' || s.docKind === 'servicio_directo') return 'manual';
     if (s.docKind === 'oc' || s.docId) return 'oc';
     return 'oc';
@@ -284,7 +286,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
   const [fallbackCola, setFallbackCola] = useState<ItemColaPorHacer[]>([]);
   const [fallbackDirectos, setFallbackDirectos] = useState<Map<string, DatosDirectoExtra>>(new Map());
   const [origenSeleccionadoId, setOrigenSeleccionadoId] = useState<string>(s.docKind === 'oc' && s.docId ? s.docId : '');
-  const [buzonSeleccionadaId, setBuzonSeleccionadaId] = useState<string>('');
+  const [buzonSeleccionadaId, setBuzonSeleccionadaId] = useState<string>(s.buzonId ?? '');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -667,12 +669,21 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
     setExentoStr(calculoValery.exento > 0 ? numeroATexto(calculoValery.exento) : '');
   }, [modoCaptura, calculoValery]);
 
-  function elegirFacturaBuzon(id: string) {
+  async function elegirFacturaBuzon(id: string) {
     marcarSucio();
-    setBuzonSeleccionadaId(id);
-    if (!id) return;
+    if (!id) { setBuzonSeleccionadaId(''); return; }
     const f = buzonPendientes.find((x) => x.id === id);
     if (!f) return;
+    try {
+      const doc = (await documentosDeBuzon([id])).get(id);
+      setBuzonSeleccionadaId(id);
+      if (doc) {
+        const a = f.adjuntos?.[0];
+        aplicarDocumento(doc, a ? { nombre: a.nombre || a.nombreOriginal || 'Factura del buzón', bucket: 'retenciones-facturas-externas', path: a.path } : null);
+        return;
+      }
+      setDocumento(null);
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo leer la factura del buzón.'); return; }
     setContraparte(f.proveedorNombre || '');
     setRif(f.proveedorRif || '');
     if (f.proveedorRif) {
@@ -1136,7 +1147,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
 
   const totalRetenidoBs = enBolivares(totalRetenido, moneda, tasa);
 
-  const conceptosDeLinea = (l: LineaUI) => conceptos.filter((c) => c.tipo === l.tipo && (c.sujeto === l.sujeto || c.sujeto === 'todos'));
+  const conceptosDeLinea = (l: LineaUI) => conceptos.filter((c) => c.tipo === l.tipo && (c.sujeto === l.sujeto || c.sujeto === 'todos')).map((c) => conceptoConAlicuotaEmpresa(c, configEfectiva));
 
   // Una practicada sin OC, servicio ni compra directa queda «fuera del sistema»: se dice y se anota de dónde viene.
   const tieneDocVinculado = Boolean(documento || s.docId || (modoOrigen === 'oc' && origenSeleccionado));
@@ -1240,7 +1251,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
   }
 
   /** Elegir una factura ya registrada: se precargan sus datos y se retiene sobre ella lo pendiente. */
-  function aplicarDocumento(f: FacturaResumen) {
+  function aplicarDocumento(f: FacturaResumen, soporte = s.adjunto) {
     marcarSucio();
     setDocumento(f); setDireccion('practicada');
     if (f.documentoId) {
@@ -1260,7 +1271,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
               path: primero.comprobante_path,
             });
           } else {
-            setAdjuntoExistente(null);
+            setAdjuntoExistente(soporte ?? null);
           }
         })
         .catch(() => { setAdjuntoExistente(null); });
@@ -1341,7 +1352,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
 
       const notaFinal = [
         nota.trim() || null,
-        modoOrigen === 'buzon' && buzonSeleccionadaId ? `Procedente de Buzón Móvil (ID: ${buzonSeleccionadaId})` : null,
+        modoOrigen === 'buzon' && buzonSeleccionadaId ? referenciaBuzon(buzonSeleccionadaId) : null,
         renglonesTexto,
       ].filter(Boolean).join('\n\n') || null;
 
@@ -1402,17 +1413,31 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
         };
       });
       const etiquetaDoc = tipoDocumento === 'factura' ? `Factura ${facturaNro}` : tipoDocumento === 'nota_credito' ? `Nota de crédito ${facturaNro}` : `Nota de débito ${facturaNro}`;
+      // El buzón guarda en un bucket distinto: conservar también el respaldo en
+      // las líneas permite abrirlo desde Control después de terminar el registro.
+      let respaldo = archivoFactura;
+      if (!respaldo && buzonSeleccionadaId && soporteActivo) {
+        const url = await urlFacturaDeOrigen(soporteActivo);
+        const respuesta = await fetch(url);
+        if (!respuesta.ok) throw new Error('No se pudo leer el archivo de la factura del buzón. Revisa la conexión y vuelve a intentar.');
+        const blob = await respuesta.blob();
+        const tipo = blob.type === 'application/pdf' || blob.type.startsWith('image/')
+          ? blob.type : (/\.pdf$/i.test(soporteActivo.nombre) ? 'application/pdf' : 'image/jpeg');
+        respaldo = new File([blob], soporteActivo.nombre, { type: tipo });
+      }
       const res = documento
         ? await retenerDespues(documento, lineasNuevas, { periodo, actorName, valorUt: config.valorUt })
         : await registrarFactura(facturaNueva, lineasNuevas);
-      if (archivoFactura && res.lineas?.length) {
+      if (respaldo && res.lineas?.length) {
+        let falloAdjunto = false;
         for (const l of res.lineas) {
           try {
-            await adjuntarComprobante(l.id, archivoFactura, 'Factura');
+            await adjuntarComprobante(l.id, respaldo, 'Factura');
           } catch {
-            // Continúa sin frenar la notificación
+            falloAdjunto = true;
           }
         }
+        if (falloAdjunto) toast('La retención se guardó, pero no se pudo adjuntar la factura a todos los impuestos. El original sigue en el buzón; adjúntalo desde Control de Retenciones.', 'error');
       }
       notify(`${etiquetaDoc} · ${res.lineas.length} línea(s) retenida(s) · ${money(totalRetenido, moneda)}`, 'success', { link: '#/app/retenciones' });
       if (finalDocKind === 'oc' && finalDocId) {

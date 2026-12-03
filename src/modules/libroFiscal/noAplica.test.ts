@@ -39,7 +39,7 @@ describe('marcar «no aplica»', () => {
   it('sin documento: registra solo el documento (sin líneas) y luego la decisión', async () => {
     cola.push({ data: [] });                                   // la orden no tiene documento
     cola.push({ data: { factura: { id: 'doc-nuevo' }, lineas: [] } }); // factura sola
-    cola.push({ data: null, error: null });                    // insert de la decisión
+    cola.push({ data: [{ id: 'decision-1' }], error: null });   // insert confirmado
     expect(await marcarNoAplica(BASE)).toBe('doc-nuevo');
     const rpc = llamadas.find((l) => l.que === 'rpc');
     expect(rpc?.args[0]).toBe('retencion_factura_registrar');
@@ -53,9 +53,46 @@ describe('marcar «no aplica»', () => {
 
   it('con documento: no registra otro, solo la decisión', async () => {
     cola.push({ data: [{ documento_id: 'doc-1' }] });
-    cola.push({ data: null, error: null });
+    cola.push({ data: [{ id: 'decision-1' }], error: null });
     expect(await marcarNoAplica(BASE)).toBe('doc-1');
     expect(llamadas.some((l) => l.que === 'rpc')).toBe(false);
+  });
+
+  it('toda la factura guarda los impuestos juntos y no consume comprobantes', async () => {
+    cola.push({ data: [{ documento_id: 'doc-1' }] });
+    cola.push({ data: [{ id: 'na-1' }, { id: 'na-2' }] });
+    await marcarNoAplica({ ...BASE, impuestoClaves: ['ISLR', 'MUNICIPAL'] });
+    const ins = llamadas.find((l) => l.que === 'retencion_decisiones.insert');
+    expect(ins?.args[0]).toEqual([
+      expect.objectContaining({ documento_id: 'doc-1', impuesto_clave: 'ISLR' }),
+      expect.objectContaining({ documento_id: 'doc-1', impuesto_clave: 'MUNICIPAL' }),
+    ]);
+    expect(llamadas.some((l) => l.que === 'rpc')).toBe(false);
+  });
+
+  it('cero filas devueltas no anuncia un guardado exitoso', async () => {
+    cola.push({ data: [{ documento_id: 'doc-1' }] });
+    cola.push({ data: [] });
+    await expect(marcarNoAplica(BASE)).rejects.toThrow(/No se confirmó/);
+  });
+
+  it('buzón: conserva empresa, referencia estable y datos de factura sin inventar una OC', async () => {
+    cola.push({ data: [] });
+    cola.push({ data: { factura: { id: 'doc-buzon' } } });
+    cola.push({ data: [{ id: 'na-1' }] });
+    const buzon = { id: 'buzon-1', empresaId: 'empresa-2', proveedorRif: '', facturaNumero: '', facturaControl: null, facturaFecha: '2026-12-01', tasa: null };
+    await marcarNoAplica({ ...BASE, buzon: buzon as import('@/modules/retenciones/facturasBuzon.repository').FacturaBuzon });
+    const params = llamadas.find((l) => l.que === 'rpc')?.args[1] as { p_factura: Record<string, unknown> };
+    expect(params.p_factura).toMatchObject({ empresa_id: 'empresa-2', doc_kind: 'manual', doc_id: null, nota: 'Procedente de Buzón Móvil (ID: buzon-1)', solo_documento: true });
+  });
+
+  it('buzón parcialmente resuelto reutiliza el documento incluso si no tiene número de factura', async () => {
+    cola.push({ data: [{ id: 'doc-buzon', nota: 'Procedente de Buzón Móvil (ID: b-1)' }] });
+    cola.push({ data: [{ documento_id: 'doc-buzon', decisiones: { ISLR: 'no_aplica' }, pendientes: ['MUNICIPAL'] }] });
+    cola.push({ data: [{ id: 'na-2' }] });
+    await marcarNoAplica({ ...BASE, impuestoClave: 'MUNICIPAL', buzon: { id: 'b-1' } as import('@/modules/retenciones/facturasBuzon.repository').FacturaBuzon });
+    expect(llamadas.some((l) => l.que === 'rpc')).toBe(false);
+    expect(llamadas.find((l) => l.que === 'retencion_decisiones.insert')?.args[0]).toMatchObject({ documento_id: 'doc-buzon', impuesto_clave: 'MUNICIPAL' });
   });
 
   it('sin motivo no guarda nada', async () => {

@@ -182,6 +182,8 @@ export function construirColaPorHacer({
     if (!b.adjuntos || b.adjuntos.length === 0) continue;
 
     const soporte = resolverSoporteFisicoClave(`buzon-${b.id}`, null, soportesFisicos);
+    const pendientesBuzon = impsBuzon.filter((k) => !registradas.get(`buzon-${b.id}`)?.has(k));
+    if (!pendientesBuzon.length && registradas.get(`buzon-${b.id}`)?.size) continue;
 
     items.push({
       id: `buzon-${b.id}`,
@@ -200,8 +202,8 @@ export function construirColaPorHacer({
       archivoNombre: b.adjuntos[0]?.nombre || b.adjuntos[0]?.nombreOriginal || 'Soporte adjunto',
       archivoPath: b.adjuntos[0]?.path,
       adjuntosCount: b.adjuntos.length,
-      impuestosPendientes: impsBuzon,
-      retencionesCargadasCount: 0,
+      impuestosPendientes: pendientesBuzon,
+      retencionesCargadasCount: impsBuzon.length - pendientesBuzon.length,
       totalImpuestosCount: impsBuzon.length,
       soporteFisico: soporte,
       rawBuzon: b,
@@ -309,8 +311,8 @@ export function construirColaPorHacer({
           archivoPath: fc.path,
           archivoBucket: fc.bucket,
           adjuntosCount: 1,
-          impuestosPendientes: impsBuzon,
-          retencionesCargadasCount: 0,
+          impuestosPendientes: impsBuzon.filter((k) => !registradas.get(fc.origen.id)?.has(k)),
+          retencionesCargadasCount: impsBuzon.filter((k) => registradas.get(fc.origen.id)?.has(k)).length,
           totalImpuestosCount: impsBuzon.length,
           soporteFisico: soporte,
           rawFacturaOrigen: fc,

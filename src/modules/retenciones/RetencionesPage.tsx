@@ -13,6 +13,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
+import { conEsperaOperacion } from '@/shared/lib/esperaOperacion';
+import { documentosDeBuzon } from '@/modules/libroFiscal/documentosBuzon.repository';
 import { previewArchivo } from '@/shared/lib/reportePreview';
 import { notify } from '@/shared/lib/notify';
 import { money, num, dateTime } from '@/shared/lib/format';
@@ -318,7 +320,16 @@ export function RetencionesPage() {
     const todas = Array.from(ordenesMap.values());
 
     // Lo marcado «no aplica» cuenta como resuelto para ese impuesto.
-    const na = await noAplicaPorOrden(todas.map((i) => i.orden.id)).catch(() => new Map<string, Set<TipoImpuesto>>());
+    const origenIds = [...new Set([...todas.map((i) => i.orden.id), ...fc.map((f) => f.origen.id)])];
+    const na = await noAplicaPorOrden(origenIds).catch(() => new Map<string, Set<TipoImpuesto>>());
+    try {
+      const docsBuzon = await documentosDeBuzon(fb.filter((b) => b.estatus === 'recibida' || b.estatus === 'en_revision').map((b) => b.id));
+      for (const [id, doc] of docsBuzon) {
+        const resueltos = new Set<TipoImpuesto>(Object.entries(doc.decisiones).filter(([, d]) => d === 'no_aplica').map(([k]) => tipoDeGt(k)));
+        for (const clave of Object.keys(doc.retenido)) resueltos.add(tipoDeGt(clave));
+        reg.set(`buzon-${id}`, resueltos);
+      }
+    } catch (e) { toast(e instanceof Error ? e.message : 'No se pudieron leer las decisiones del buzón', 'error'); }
     for (const [id, tipos] of na) {
       const s = reg.get(id) ?? new Set<TipoImpuesto>();
       for (const t of tipos) s.add(t);
@@ -450,7 +461,10 @@ export function RetencionesPage() {
       }
     }
     setBuzonEnRegistro(fac);
-    setRegistrarFactura(semillaFacturaDesdeBuzon(fac, contraparteId));
+    try {
+      const doc = (await documentosDeBuzon([fac.id])).get(fac.id);
+      setRegistrarFactura({ ...semillaFacturaDesdeBuzon(fac, contraparteId), documento: doc });
+    } catch (e) { toast(e instanceof Error ? e.message : 'No se pudo abrir la factura del buzón', 'error'); }
   }
 
   // «Ver en libro» deja de ser un enlace genérico: lleva la factura de la fila.
@@ -459,7 +473,8 @@ export function RetencionesPage() {
     const origenId = item.rawFacturaOrigen?.origen?.id ?? item.rawOrdenItem?.orden?.id ?? null;
     const etiqueta = [item.codigo, item.proveedorRif].filter(Boolean).join(' · ') || item.proveedorNombre;
     setFocoLibro({
-      texto: item.codigo || item.proveedorRif || item.proveedorNombre,
+      texto: item.rawBuzon ? (item.rawBuzon.facturaNumero || item.proveedorRif || item.proveedorNombre) : (item.codigo || item.proveedorRif || item.proveedorNombre),
+      buzonId: item.rawBuzon?.id,
       desde,
       origenIds: origenId ? [origenId] : [],
       titulo: etiqueta,
@@ -549,17 +564,19 @@ export function RetencionesPage() {
   );
 
   async function abrirComprobantePdf(r: RetencionPracticada) {
-    try {
-      const { verComprobanteRetencionPdf } = await import('@/modules/libroFiscal/comprobanteRetencionPdf');
-      const formato = await formatoParaImprimir(tipoAGt(r.tipo), diaVE(r.fecha || r.facturaFecha || r.createdAt) || null, hoyVE());
-      await verComprobanteRetencionPdf(r, configParaPdf, formato, {
-        incluirLogo: configParaPdf.incluirLogo !== false,
-        incluirFirma: configParaPdf.incluirFirma !== false,
-        incluirSello: configParaPdf.incluirSello !== false,
-      });
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'No se pudo generar el comprobante PDF', 'error');
-    }
+    await conEsperaOperacion('Preparando comprobante… Espera un momento.', async () => {
+      try {
+        const { verComprobanteRetencionPdf } = await import('@/modules/libroFiscal/comprobanteRetencionPdf');
+        const formato = await formatoParaImprimir(tipoAGt(r.tipo), diaVE(r.fecha || r.facturaFecha || r.createdAt) || null, hoyVE());
+        await verComprobanteRetencionPdf(r, configParaPdf, formato, {
+          incluirLogo: configParaPdf.incluirLogo !== false,
+          incluirFirma: configParaPdf.incluirFirma !== false,
+          incluirSello: configParaPdf.incluirSello !== false,
+        });
+      } catch (e) {
+        toast(e instanceof Error ? e.message : 'No se pudo generar el comprobante PDF', 'error');
+      }
+    });
   }
 
   const conteosPorEmpresa = useMemo(() => {
@@ -656,6 +673,7 @@ export function RetencionesPage() {
           empresaId={empresaId}
           empresaFicha={empresaFicha}
           foco={focoLibro}
+          onRegistrarBuzon={abrirDesdeBuzon}
           colaPendientes={colaPorHacer}
           directosExtra={directosExtra}
         />

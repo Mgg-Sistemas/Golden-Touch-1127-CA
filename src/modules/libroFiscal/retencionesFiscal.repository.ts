@@ -96,6 +96,7 @@ export function configDeJson(v: JsonParametros | null | undefined): ConfigRetenc
     razonSocial: texto(j.empresa_nombre) ?? texto(j.agente_nombre) ?? EMPRESA_NOMBRE,
     direccionFiscal: texto(j.agente_direccion) ?? EMPRESA_DOMICILIO,
     municipio: texto(j.municipio),
+    alicuotaMunicipal: j.municipal_alicuota == null ? undefined : n(j.municipal_alicuota),
     estado: null,
     email: texto(j.empresa_email) ?? texto(j.agente_email) ?? EMPRESA_EMAIL,
     esAgenteRetencionIva: bool('agente_retencion_iva', CONFIG_RETENCION_DEFECTO.esAgenteRetencionIva),
@@ -158,6 +159,15 @@ async function leerJsonParametros(): Promise<JsonParametros | null> {
 
 export async function getConfigRetencion(): Promise<ConfigRetencion> {
   const cfg = configDeJson(await leerJsonParametros());
+  // La ficha fiscal también gobierna el ISAE de Golden Touch. El editor ya
+  // guarda allí su tarifa; antes solo se leía esa ficha para empresas NO-GT.
+  if (await tablaDisponible('retencion_empresas_receptoras')) {
+    const { data: ficha, error } = await supabase.from('retencion_empresas_receptoras')
+      .select('alicuota_municipal, municipio').eq('id', 'empresa-golden-touch').maybeSingle();
+    if (error) throw errorRetencion(error, 'No se pudo leer la tarifa de ISAE de la empresa.');
+    if (ficha?.alicuota_municipal != null) cfg.alicuotaMunicipal = n(ficha.alicuota_municipal);
+    if (ficha?.municipio) cfg.municipio = String(ficha.municipio);
+  }
   try {
     const { data: conds } = await supabase.from('retencion_agente_condiciones')
       .select('condicion, valor, desde, hasta, empresa_id')

@@ -11,6 +11,7 @@ import { toast } from '@/shared/ui/Toast';
 import { hoyVE } from '@/modules/tesoreria/tasas.repository';
 import { motivosVigentes, type MotivoNoAplica } from './motivosSupuestos.repository';
 import { marcarNoAplica } from './noAplica.repository';
+import type { FacturaBuzon } from '@/modules/retenciones/facturasBuzon.repository';
 
 /** Sentinel del motivo «Otro (escribirlo)»: no puede ser '' porque choca con el placeholder del select. */
 const MOTIVO_OTRO = '__otro__';
@@ -26,6 +27,9 @@ export interface ObjetivoNoAplica {
   impuestoClave: string;
   /** Cómo se llama el impuesto para el usuario (IVA, ISLR, ISAE…). */
   impuestoNombre: string;
+  impuestos?: { clave: string; nombre: string }[];
+  buzon?: FacturaBuzon;
+  empresaId?: string;
   /** Fecha del documento u orden para consultar motivos vigentes en esa fecha. */
   fechaDocumento?: string | null;
 }
@@ -40,15 +44,19 @@ export function NoAplicaModal({ objetivo: o, actor, actorName, onClose, onHecho 
   const [detalle, setDetalle] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [alcance, setAlcance] = useState(o.impuestos ? 'factura' : o.impuestoClave);
+  const impuestos = o.impuestos ?? [{ clave: o.impuestoClave, nombre: o.impuestoNombre }];
 
   const fechaConsulta = (o.fechaDocumento || hoyVE()).slice(0, 10);
   useEffect(() => {
     let vivo = true;
-    motivosVigentes(o.impuestoClave, fechaConsulta)
+    setMotivos(null); setMotivoId(''); setMotivoTexto('');
+    if (alcance === 'factura') { setMotivos([]); return; }
+    motivosVigentes(alcance, fechaConsulta)
       .then((m) => { if (vivo) setMotivos(m); })
       .catch(() => { if (vivo) setMotivos([]); });
     return () => { vivo = false; };
-  }, [o.impuestoClave, fechaConsulta]);
+  }, [alcance, fechaConsulta]);
 
   // «Otro (escribirlo)» necesita un value propio: con value="" chocaba con el placeholder
   // y no se podía seleccionar. Con el sentinel se distingue y se escribe el motivo a mano.
@@ -64,10 +72,12 @@ export function NoAplicaModal({ objetivo: o, actor, actorName, onClose, onHecho 
     try {
       await marcarNoAplica({
         ordenId: o.ordenId, origenTipo: o.origenTipo, proveedorId: o.proveedorId, proveedorNombre: o.proveedorNombre,
-        moneda: o.moneda, total: o.total, impuestoClave: o.impuestoClave,
+        moneda: o.moneda, total: o.total, impuestoClave: alcance,
+        impuestoClaves: alcance === 'factura' ? impuestos.map((i) => i.clave) : [alcance],
+        buzon: o.buzon, empresaId: o.empresaId,
         motivoId: usaTexto ? null : motivoId, motivoTexto: usaTexto ? motivoTexto : null, detalle, actor, actorName,
       });
-      toast(`${o.impuestoNombre} de ${o.codigo}: marcado «no aplica».`, 'success');
+      toast(`${alcance === 'factura' ? 'Factura' : impuestos.find((i) => i.clave === alcance)?.nombre} de ${o.codigo}: marcado «no aplica».`, 'success');
       onHecho();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo guardar.');
@@ -76,16 +86,22 @@ export function NoAplicaModal({ objetivo: o, actor, actorName, onClose, onHecho 
   }
 
   return (
-    <Modal title={`No aplica · ${o.impuestoNombre} · ${o.codigo}`} onClose={onClose}
+    <Modal title={`No aplica · ${o.codigo}`} onClose={() => { if (!guardando) onClose(); }}
       footer={<>
         {error && <small style={{ color: 'var(--danger)', marginRight: 'auto', maxWidth: '60%' }}>No se guardó: {error}</small>}
         <button type="button" className="btn btn-ghost" onClick={onClose} disabled={guardando}>Cancelar</button>
         <button type="button" className="btn btn-primary" onClick={() => void guardar()} disabled={guardando}>{guardando ? 'Guardando…' : 'Marcar «no aplica»'}</button>
       </>}>
       <p className="muted" style={{ marginTop: 0, fontSize: '.85rem' }}>
-        A esta compra no le corresponde retención de {o.impuestoNombre}. No se emite comprobante ni se usa un número;
-        queda anotado con su motivo y sale de «Por realizar» para este impuesto.
+        Indica si la factura no es retenible o si no corresponde un impuesto específico. Se guarda el motivo sin emitir comprobantes ni consumir números. Las retenciones ya realizadas se conservan.
       </p>
+      {o.impuestos && <div className="form-row">
+        <label>¿Qué no aplica?</label>
+        <select className="select" value={alcance} onChange={(e) => setAlcance(e.target.value)} disabled={guardando}>
+          <option value="factura">La factura no es retenible (todos los impuestos pendientes)</option>
+          {impuestos.map((i) => <option key={i.clave} value={i.clave}>Solo {i.nombre}</option>)}
+        </select>
+      </div>}
       <div className="form-row">
         <label>Motivo</label>
         {motivos === null && <small className="muted">Leyendo los motivos…</small>}
@@ -100,7 +116,7 @@ export function NoAplicaModal({ objetivo: o, actor, actorName, onClose, onHecho 
           <input className="input" value={motivoTexto} onChange={(e) => setMotivoTexto(e.target.value)}
             placeholder="Ej.: no es documento fiscal (nota de entrega), proveedor exento…" style={{ marginTop: '.3rem' }} />
         )}
-        {motivos && motivos.length === 0 && (
+        {motivos && motivos.length === 0 && alcance !== 'factura' && (
           <small className="hint muted">No hay motivos cargados para este impuesto. Se pueden cargar en Parámetros › Motivos de «No aplica».</small>
         )}
       </div>

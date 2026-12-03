@@ -110,6 +110,12 @@ describe('la configuración es el JSON de Parámetros', () => {
     expect(c.razonSocial).toBe(EMPRESA_NOMBRE);
   });
 
+  it('conserva la tarifa municipal de Parámetros, incluido un cero explícito', () => {
+    expect(configDeJson({ municipal_alicuota: 1.5 }).alicuotaMunicipal).toBe(1.5);
+    expect(configDeJson({ municipal_alicuota: 0 }).alicuotaMunicipal).toBe(0);
+    expect(configDeJson({}).alicuotaMunicipal).toBeUndefined();
+  });
+
   it('lee las dos marcas y la UT', () => {
     const c = configDeJson({ agente_retencion_iva: false, contribuyente_especial: true, unidad_tributaria: 43, iva_retencion: 75 });
     expect(c.esAgenteRetencionIva).toBe(false);

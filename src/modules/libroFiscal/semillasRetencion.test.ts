@@ -33,6 +33,13 @@ describe('semillas del registro de retenciones', () => {
     });
   });
 
+  it('el buzón conserva su referencia y el archivo para el visor y el registro posterior', () => {
+    const fac = { ...buzon, id: 'b-1', adjuntos: [{ path: 'b-1/factura.jpg', nombre: 'factura.jpg' }] } as FacturaBuzon;
+    expect(semillaFacturaDesdeBuzon(fac)).toMatchObject({
+      buzonId: 'b-1', adjunto: { bucket: 'retenciones-facturas-externas', path: 'b-1/factura.jpg', nombre: 'factura.jpg' },
+    });
+  });
+
   it('el archivo de Compras conserva el adjunto y el docId de la orden', () => {
     expect(semillaFacturaDesdeOrdenArchivo(archivo, item)).toMatchObject({
       docKind: 'oc', docId: 'orden-1', adjuntoId: 'adj-1',
