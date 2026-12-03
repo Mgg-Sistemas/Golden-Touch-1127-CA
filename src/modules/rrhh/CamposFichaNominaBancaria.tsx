@@ -165,40 +165,28 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
 
         <div className="form-row">
           <label>Condición del inmueble</label>
-          <select
-            className="input"
+          <SearchSelect
+            pageSize={15}
             value={value.condicion_inmueble ?? ''}
-            onChange={(e) =>
-              onChange({
-                condicion_inmueble: e.target.value as FichaNominaBancaria['condicion_inmueble'],
+            onChange={(v) => onChange({
+                condicion_inmueble: v as FichaNominaBancaria['condicion_inmueble'],
               })
             }
-          >
-            <option value="">Sin indicar (usa valor del lote)</option>
-            {CATALOGO_CONDICION_INMUEBLE.map((c) => (
-              <option key={c.codigo} value={c.codigo}>
-                {c.codigo} · {c.descripcion}
-              </option>
-            ))}
-          </select>
+            options={[{ value: '', label: "Sin indicar (usa valor del lote)" }, ...CATALOGO_CONDICION_INMUEBLE.map((c) => ({ value: c.codigo, label: `${c.codigo} · ${c.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
         </div>
 
         <div className="form-row">
           <label>Tipo de vivienda</label>
-          <select
-            className="input"
+          <SearchSelect
+            pageSize={15}
             value={value.tipo_vivienda ?? ''}
-            onChange={(e) =>
-              onChange({ tipo_vivienda: e.target.value as FichaNominaBancaria['tipo_vivienda'] })
+            onChange={(v) => onChange({ tipo_vivienda: v as FichaNominaBancaria['tipo_vivienda'] })
             }
-          >
-            <option value="">Sin indicar (usa valor del lote)</option>
-            {CATALOGO_TIPO_VIVIENDA.map((v) => (
-              <option key={v.codigo} value={v.codigo}>
-                {v.codigo} · {v.descripcion}
-              </option>
-            ))}
-          </select>
+            options={[{ value: '', label: "Sin indicar (usa valor del lote)" }, ...CATALOGO_TIPO_VIVIENDA.map((v) => ({ value: v.codigo, label: `${v.codigo} · ${v.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
         </div>
 
         <div className="form-row">
@@ -221,59 +209,44 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
 
         <div className="form-row">
           <label>País de nacimiento</label>
-          <select
-            className="input"
+          <SearchSelect
+            pageSize={15}
             value={value.pais_nacimiento ?? ''}
-            onChange={(e) => onChange({ pais_nacimiento: e.target.value })}
-          >
-            <option value="">Automático según nacionalidad (VE)</option>
-            {CATALOGO_PAISES_ISO2.map((p) => (
-              <option key={p.codigo} value={p.codigo}>
-                {p.codigo} · {p.descripcion}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => onChange({ pais_nacimiento: v })}
+            options={[{ value: '', label: "Automático según nacionalidad (VE)" }, ...CATALOGO_PAISES_ISO2.map((p) => ({ value: p.codigo, label: `${p.codigo} · ${p.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
         </div>
 
         <div className="form-row">
           <label>Región</label>
-          <select
-            className="input"
+          <SearchSelect
+            pageSize={15}
             value={value.region ?? ''}
-            onChange={(e) => onChange({ region: e.target.value })}
-          >
-            <option value="">Automático (09 · Región Guayana)</option>
-            {CATALOGO_REGIONES.map((r) => (
-              <option key={r.codigo} value={r.codigo}>
-                {r.codigo} · {r.descripcion}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => onChange({ region: v })}
+            options={[{ value: '', label: "Automático (09 · Región Guayana)" }, ...CATALOGO_REGIONES.map((r) => ({ value: r.codigo, label: `${r.codigo} · ${r.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
         </div>
 
         <div className="form-row">
           <label>Estado</label>
-          <select
-            className="input"
+          <SearchSelect
+            pageSize={15}
             value={value.estado ?? ''}
-            onChange={(e) => onChange({ estado: e.target.value })}
-          >
-            <option value="">Automático (07 · Bolívar)</option>
-            {CATALOGO_ESTADOS.map((es) => (
-              <option key={es.codigo} value={es.codigo}>
-                {es.codigo} · {es.descripcion}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => onChange({ estado: v })}
+            options={[{ value: '', label: "Automático (07 · Bolívar)" }, ...CATALOGO_ESTADOS.map((es) => ({ value: es.codigo, label: `${es.codigo} · ${es.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
         </div>
 
         <div className="form-row">
           <label>Ciudad</label>
-          <select
-            className="input"
+          <SearchSelect
+            pageSize={15}
             value={value.ciudad ?? ''}
-            onChange={(e) => {
-              const cod = e.target.value;
+            onChange={(v) => {
+              const cod = v;
               const encontrada = CATALOGO_CIUDADES_PRINCIPALES.find((c) => c.codigo === cod);
               onChange({
                 ciudad: cod,
@@ -281,46 +254,31 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
                 ...(encontrada && !value.estado ? { estado: encontrada.estado } : {}),
               });
             }}
-          >
-            <option value="">Automático (7029 · Puerto Ordaz)</option>
-            {CATALOGO_CIUDADES_PRINCIPALES.map((c) => (
-              <option key={c.codigo} value={c.codigo}>
-                {c.codigo} · {c.descripcion}
-              </option>
-            ))}
-          </select>
+            options={[{ value: '', label: "Automático (7029 · Puerto Ordaz)" }, ...CATALOGO_CIUDADES_PRINCIPALES.map((c) => ({ value: c.codigo, label: `${c.codigo} · ${c.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
         </div>
 
         <div className="form-row">
           <label>Municipio</label>
-          <select
-            className="input"
+          <SearchSelect
+            pageSize={15}
             value={value.municipio ?? ''}
-            onChange={(e) => onChange({ municipio: e.target.value })}
-          >
-            <option value="">Automático (0701 · Puerto Ordaz)</option>
-            {CATALOGO_MUNICIPIOS_PRINCIPALES.map((m) => (
-              <option key={m.codigo} value={m.codigo}>
-                {m.codigo} · {m.descripcion}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => onChange({ municipio: v })}
+            options={[{ value: '', label: "Automático (0701 · Puerto Ordaz)" }, ...CATALOGO_MUNICIPIOS_PRINCIPALES.map((m) => ({ value: m.codigo, label: `${m.codigo} · ${m.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
         </div>
 
         <div className="form-row">
           <label>Parroquia</label>
-          <select
-            className="input"
+          <SearchSelect
+            pageSize={15}
             value={value.parroquia ?? ''}
-            onChange={(e) => onChange({ parroquia: e.target.value })}
-          >
-            <option value="">Automático (070106 · Unare)</option>
-            {CATALOGO_PARROQUIAS_PRINCIPALES.map((p) => (
-              <option key={p.codigo} value={p.codigo}>
-                {p.codigo} · {p.descripcion}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => onChange({ parroquia: v })}
+            options={[{ value: '', label: "Automático (070106 · Unare)" }, ...CATALOGO_PARROQUIAS_PRINCIPALES.map((p) => ({ value: p.codigo, label: `${p.codigo} · ${p.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
         </div>
 
         <div className="form-row">
@@ -347,23 +305,19 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
       <div className="form-grid">
         <div className="form-row">
           <label>Nivel de educación (Cód. Banco)</label>
-          <select
-            className="input"
+          <SearchSelect
+            pageSize={15}
             value={value.nivel_educacion_cod ?? ''}
-            onChange={(e) => onChange({ nivel_educacion_cod: e.target.value })}
-          >
-            <option value="">Automático según instrucción</option>
-            {CATALOGO_NIVEL_EDUCACION.map((n) => (
-              <option key={n.codigo} value={n.codigo}>
-                {n.codigo} · {n.descripcion}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => onChange({ nivel_educacion_cod: v })}
+            options={[{ value: '', label: "Automático según instrucción" }, ...CATALOGO_NIVEL_EDUCACION.map((n) => ({ value: n.codigo, label: `${n.codigo} · ${n.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
         </div>
 
         <div className="form-row">
           <label>Profesión (Catálogo Bancario)</label>
           <SearchSelect
+            pageSize={15}
             options={opcionesProfesion}
             value={value.profesion_cod ?? ''}
             onChange={(v) => onChange({ profesion_cod: v })}
@@ -374,6 +328,7 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
         <div className="form-row">
           <label>Tipo de cargo (Catálogo Bancario)</label>
           <SearchSelect
+            pageSize={15}
             options={opcionesCargoBanco}
             value={value.tipo_cargo_cod ?? ''}
             onChange={(v) => onChange({ tipo_cargo_cod: v })}
@@ -383,76 +338,52 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
 
         <div className="form-row">
           <label>Fuente de ingreso</label>
-          <select
-            className="input"
+          <SearchSelect
+            pageSize={15}
             value={value.fuente_ingreso ?? ''}
-            onChange={(e) =>
-              onChange({ fuente_ingreso: e.target.value as FichaNominaBancaria['fuente_ingreso'] })
+            onChange={(v) => onChange({ fuente_ingreso: v as FichaNominaBancaria['fuente_ingreso'] })
             }
-          >
-            <option value="">Automático (1 · Sueldo)</option>
-            {CATALOGO_FUENTE_INGRESO.map((f) => (
-              <option key={f.codigo} value={f.codigo}>
-                {f.codigo} · {f.descripcion}
-              </option>
-            ))}
-          </select>
+            options={[{ value: '', label: "Automático (1 · Sueldo)" }, ...CATALOGO_FUENTE_INGRESO.map((f) => ({ value: f.codigo, label: `${f.codigo} · ${f.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
         </div>
 
         <div className="form-row">
           <label>Tipo de contrato</label>
-          <select
-            className="input"
+          <SearchSelect
+            pageSize={15}
             value={value.tipo_contrato ?? ''}
-            onChange={(e) =>
-              onChange({ tipo_contrato: e.target.value as FichaNominaBancaria['tipo_contrato'] })
+            onChange={(v) => onChange({ tipo_contrato: v as FichaNominaBancaria['tipo_contrato'] })
             }
-          >
-            <option value="">Automático (2 · Indefinido)</option>
-            {CATALOGO_TIEMPO_CONTRATO.map((c) => (
-              <option key={c.codigo} value={c.codigo}>
-                {c.codigo} · {c.descripcion}
-              </option>
-            ))}
-          </select>
+            options={[{ value: '', label: "Automático (2 · Indefinido)" }, ...CATALOGO_TIEMPO_CONTRATO.map((c) => ({ value: c.codigo, label: `${c.codigo} · ${c.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
         </div>
 
         <div className="form-row">
           <label>Tipo de nómina</label>
-          <select
-            className="input"
+          <SearchSelect
+            pageSize={15}
             value={value.tipo_nomina ?? ''}
-            onChange={(e) =>
-              onChange({ tipo_nomina: e.target.value as FichaNominaBancaria['tipo_nomina'] })
+            onChange={(v) => onChange({ tipo_nomina: v as FichaNominaBancaria['tipo_nomina'] })
             }
-          >
-            <option value="">Automático (B · Quincenal)</option>
-            {CATALOGO_TIPO_NOMINA.map((n) => (
-              <option key={n.codigo} value={n.codigo}>
-                {n.codigo} · {n.descripcion}
-              </option>
-            ))}
-          </select>
+            options={[{ value: '', label: "Automático (B · Quincenal)" }, ...CATALOGO_TIPO_NOMINA.map((n) => ({ value: n.codigo, label: `${n.codigo} · ${n.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
         </div>
 
         <div className="form-row">
           <label>Tipo de cuenta nómina</label>
-          <select
-            className="input"
+          <SearchSelect
+            pageSize={15}
             value={value.tipo_cuenta_nomina ?? ''}
-            onChange={(e) =>
-              onChange({
-                tipo_cuenta_nomina: e.target.value as FichaNominaBancaria['tipo_cuenta_nomina'],
+            onChange={(v) => onChange({
+                tipo_cuenta_nomina: v as FichaNominaBancaria['tipo_cuenta_nomina'],
               })
             }
-          >
-            <option value="">Automático (CCVI / VI01)</option>
-            {CATALOGO_TIPO_CUENTA.map((c) => (
-              <option key={c.codigo} value={c.codigo}>
-                {c.codigo} · {c.descripcion}
-              </option>
-            ))}
-          </select>
+            options={[{ value: '', label: "Automático (CCVI / VI01)" }, ...CATALOGO_TIPO_CUENTA.map((c) => ({ value: c.codigo, label: `${c.codigo} · ${c.descripcion}` }))]}
+            placeholder="Buscar por código o nombre…"
+          />
         </div>
 
         <div className="form-row">
@@ -476,6 +407,7 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
         <div className="form-row">
           <label>Oficina bancaria principal</label>
           <SearchSelect
+            pageSize={15}
             options={opcionesOficina}
             value={value.oficina_principal ?? ''}
             onChange={(v) =>
@@ -491,6 +423,7 @@ export function CamposFichaNominaBancaria({ value, onChange }: Props) {
         <div className="form-row">
           <label>Oficina bancaria secundaria</label>
           <SearchSelect
+            pageSize={15}
             options={opcionesOficina}
             value={value.oficina_secundaria ?? ''}
             onChange={(v) => onChange({ oficina_secundaria: v })}
