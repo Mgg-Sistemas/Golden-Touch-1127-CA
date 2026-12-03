@@ -334,7 +334,7 @@ export function textoOrdenPagar(
       }
     }
   }
-  L.push(...lineasAnticipoWhatsapp(o.anticipo_por_pagar, Number(o.abonado_total) || 0));
+  L.push(...lineasAnticipoWhatsapp(o.anticipo_por_pagar, Number(o.abonado_total) || 0, Math.max(0, totalOrden - (Number(o.abonado_total) || 0))));
   L.push('', '🏢 GOLDEN TOUCH 1127 C.A.');
   return L.join('\n');
 }
