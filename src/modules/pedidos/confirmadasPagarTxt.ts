@@ -1,3 +1,4 @@
+import { lineasAnticipoWhatsapp } from './formatoAnticipo';
 /* ============================================================
    Golden Touch · Pedidos · Exportar «Confirmada pagar» a TXT
 
@@ -333,6 +334,7 @@ export function textoOrdenPagar(
       }
     }
   }
+  L.push(...lineasAnticipoWhatsapp(o.anticipo_por_pagar, Number(o.abonado_total) || 0));
   L.push('', '🏢 GOLDEN TOUCH 1127 C.A.');
   return L.join('\n');
 }
