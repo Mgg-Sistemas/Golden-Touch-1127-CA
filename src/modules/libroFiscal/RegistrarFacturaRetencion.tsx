@@ -16,13 +16,13 @@ import { notify } from '@/shared/lib/notify';
 import { SearchSelect } from '@/shared/ui/SearchSelect';
 import type { Proveedor } from '@/shared/lib/types';
 import { list as listProveedores, update as updateProveedor } from '@/modules/proveedores/proveedores.repository';
-import { getTasaUsdDeFecha } from '@/modules/tesoreria/tasas.repository';
+import { consultarTasaFactura } from './tasaFactura';
 import { rifValido } from '@/shared/lib/rif';
 import { usePermissions } from '@/modules/auth/PermissionsContext';
 import { rutaFichaProveedor, textoRifInvalido } from './mensajeRif';
 import {
   CONFIG_RETENCION_DEFECTO, DIRECCIONES, SUJETOS, TIPOS_IMPUESTO,
-  calcularIgtf, calcularRetencionIslr, calcularRetencionIva, calcularRetencionLocal, conceptoConAlicuotaEmpresa, configDesdeFicha, desglosarIvaDeTotal, enBolivares, fechaTasaBcv,
+  calcularIgtf, calcularRetencionIslr, calcularRetencionIva, calcularRetencionLocal, conceptoConAlicuotaEmpresa, configDesdeFicha, desglosarIvaDeTotal, enBolivares,
   formatoComprobante, formatoSerie, labelImpuesto, labelSujeto, motivoCienTexto, motivoNoPuedePracticar, periodoDe, quincenaDe,
   type CalculoRetencion, type ConceptoRetencion, type ConfigRetencion, type DireccionRetencion,
   type FichaFiscalEmpresa, type SujetoRetenido, type TipoImpuesto,
@@ -786,21 +786,21 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
     r7Disponible().then(setConR7).catch(() => setConR7(false));
   }, [s.contraparteId, empresaFicha]);
 
-  // La tasa es la BCV de la fecha de la factura (sábado y domingo: la del lunes), no la del día en que se registra.
+  // Al abrir se ofrece la BCV de hoy; al indicar fecha se consulta la de la factura.
   useEffect(() => {
-    const f = fechaTasaBcv(facturaFecha);
-    if (!f) { setTasaBcv({ tasa: null, nota: 'Escribe la fecha de la factura: la tasa es la BCV de esa fecha.' }); return; }
     let vivo = true;
-    const cuando = f === facturaFecha ? fechaCorta(f) : `${fechaCorta(f)}, el lunes siguiente`;
-    getTasaUsdDeFecha(f)
-      .then((t) => {
+    setTasaBcv({ tasa: null, nota: 'Consultando tasa BCV…' });
+    if (moneda !== 'Bs') setTasaStr('');
+    consultarTasaFactura(facturaFecha, hoyIso())
+      .then((resultado) => {
         if (!vivo) return;
-        setTasaBcv(t != null
-          ? { tasa: t, nota: `Tasa BCV del ${cuando}, por la fecha de la factura.` }
-          : { tasa: null, nota: `No hay tasa BCV registrada del ${cuando}${moneda === 'Bs' ? '' : ': escríbela'}.` });
-        if (moneda !== 'Bs') setTasaStr(t != null ? numeroATexto(t) : '');
+        setTasaBcv(resultado);
+        if (moneda !== 'Bs') setTasaStr(resultado.tasa != null ? numeroATexto(resultado.tasa) : '');
       })
-      .catch(() => { if (vivo) setTasaBcv({ tasa: null, nota: 'No se pudo leer la tasa BCV.' }); });
+      .catch(() => {
+        if (!vivo) return;
+        setTasaBcv({ tasa: null, nota: 'No se pudo leer la tasa BCV. Reintenta o escríbela manualmente.' });
+      });
     return () => { vivo = false; };
   }, [facturaFecha, moneda]);
 
