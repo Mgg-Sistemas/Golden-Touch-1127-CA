@@ -858,7 +858,7 @@ export async function listConciliaciones(): Promise<Conciliacion[]> {
 }
 
 /** Crea una conciliación. El N° lo pide el usuario la 1ª vez; luego sugiere máx+1. */
-export async function crearConciliacion(input: { numero?: number | null; actor: string; actorName?: string | null }): Promise<Conciliacion> {
+export async function crearConciliacion(input: { numero?: number | null; fecha?: string; actor: string; actorName?: string | null }): Promise<Conciliacion> {
   let numero = input.numero != null ? Math.max(1, Math.round(num(input.numero))) : 0;
   if (!numero) {
     const { data: rows } = await supabase.from(TABLE_CONCIL).select('numero');
@@ -867,6 +867,7 @@ export async function crearConciliacion(input: { numero?: number | null; actor: 
     numero = max + 1;
   }
   const { data, error } = await supabase.from(TABLE_CONCIL).insert({
+    ...(input.fecha ? { fecha: input.fecha } : {}),
     numero, peso_kg_total: 0, kg_bolsas: 0, muestras_lab: 0, centros: [],
     reportado: 0, faltante: 0, no_llego: 0, porcentaje: 0,
     created_by: input.actor, actor_name: input.actorName ?? null,

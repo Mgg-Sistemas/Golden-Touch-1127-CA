@@ -1,3 +1,4 @@
+import { numeroDocumentoRecepcion, numeroRecepcionActual } from './numeroRecepcion';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { descargarResumenRecepcionPdf, type ResumenRecepcionData } from './recepcionResumenPdf';
 import { RecepcionGeneral, RecepcionWhatsapp } from './RecepcionGeneral';
@@ -133,11 +134,12 @@ export function RecepcionesPage() {
   /* ── Resumen «hoja de recepción» (Resúmenes → PDF): toma los datos ya cargados
      (recepción/pesadas, conciliación, humedad, Fe y análisis) y arma la hoja clásica.
      Agregado sobre la recepción de trabajo actual. ── */
+  const numeroActual = numeroRecepcionActual(concils, tots);
   const resumen = useMemo<ResumenRecepcionData>(() => {
     const r2 = (n: number) => Math.round(n * 100) / 100;
     const toN = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-    const concil = concils[0] ?? null;              // conciliación más reciente
-    const tot = tots[0] ?? null;                    // totales (Fe estéril)
+    const concil = concils.find((c) => c.numero === numeroActual) ?? null;              // conciliación más reciente
+    const tot = tots.find((t) => t.numero === numeroActual) ?? null;                    // totales (Fe estéril)
     // Kg recibidos por Ops: el peso total conciliado, o la suma de las recepciones.
     const kgRecibidos = concil ? toN(concil.peso_kg_total) : filas.reduce((a, f) => a + toN(f.peso_kg), 0);
     const kgCentroAcopio = concil ? toN(concil.reportado) : kgRecibidos;
@@ -170,7 +172,7 @@ export function RecepcionesPage() {
     }
     const kgNetoSn = r2(kgFinales * tenorProm / 100);
     // Encabezado: N° y fecha de la conciliación (o de la recepción más antigua).
-    const numero = concil ? String(concil.numero) : (filas[0] ? String(filas[0].item) : '');
+    const numero = numeroActual ? String(numeroActual) : (filas[0] ? String(filas[0].item) : '');
     const fechaBase = concil?.fecha ?? filas[0]?.fecha_hora ?? new Date().toISOString();
     const fecha = new Date(fechaBase).toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit', year: '2-digit' });
     const procedencia = (concil?.centros?.map((c) => c.nombre).filter(Boolean).join(' · ')) || filas[0]?.procedencia || 'PERAMANAL';
@@ -190,7 +192,7 @@ export function RecepcionesPage() {
         pct: pctFinalProc(h.neto_humedo ?? null, h.peso_recogido) ?? 0,
       })),
     };
-  }, [concils, tots, filas, humProv, minerales, analisis, pesadasList, humFin]);
+  }, [concils, tots, filas, humProv, minerales, analisis, pesadasList, humFin, numeroActual]);
 
   /* ── Tabla de arriba: recepciones (kg) ── */
   async function guardarCampo(id: string, patch: Parameters<typeof actualizarRecepcion>[1]) {
@@ -462,9 +464,9 @@ export function RecepcionesPage() {
       {generalOpen && <RecepcionGeneral filas={resumenGeneral} onClose={() => setGeneralOpen(false)} />}
       {mensajeWhatsapp && <RecepcionWhatsapp texto={mensajeWhatsapp} onClose={() => setMensajeWhatsapp(null)} />}
 
-      {concilOpen && <ConciliacionModal canWrite={canWrite} actor={actor} actorName={actorName} pesoTotal={pesoTotal} pesoHumedoRecep={pesoTotal} desgloseProc={desgloseProcHumedo} onClose={() => setConcilOpen(false)} />}
-      {totalesOpen && <TotalesModal canWrite={canWrite} actor={actor} actorName={actorName} pesoTotal={pesoTotal} netoHumedoTotal={finNetoHumedoTotal} desgloseProc={desgloseProc} cajaTasa={cajaTasa} mermaProvTotal={provMermaTotal} mermaFinalTotal={finMermaTotal} onClose={() => setTotalesOpen(false)} />}
-      {cierresOpen && <CierresModal canWrite={canWrite} actor={actor} actorName={actorName} onCerrado={() => void reload()} onClose={() => setCierresOpen(false)} />}
+      {concilOpen && <ConciliacionModal numeroActual={numeroActual} onSaved={reload} canWrite={canWrite} actor={actor} actorName={actorName} pesoTotal={pesoTotal} pesoHumedoRecep={pesoTotal} desgloseProc={desgloseProcHumedo} onClose={() => setConcilOpen(false)} />}
+      {totalesOpen && <TotalesModal numeroActual={numeroActual} onSaved={reload} canWrite={canWrite} actor={actor} actorName={actorName} pesoTotal={pesoTotal} netoHumedoTotal={finNetoHumedoTotal} desgloseProc={desgloseProc} cajaTasa={cajaTasa} mermaProvTotal={provMermaTotal} mermaFinalTotal={finMermaTotal} onClose={() => setTotalesOpen(false)} />}
+      {cierresOpen && <CierresModal numeroActual={numeroActual} canWrite={canWrite} actor={actor} actorName={actorName} onCerrado={() => void reload()} onClose={() => setCierresOpen(false)} />}
 
       {loading ? (
         <EmptyState message="Cargando recepciones…" icon="◔" />
@@ -1310,7 +1312,8 @@ interface ConcilDraft {
   observacion: string;
 }
 
-function ConciliacionModal({ canWrite, actor, actorName, pesoTotal, pesoHumedoRecep, desgloseProc, onClose }: {
+function ConciliacionModal({ numeroActual, onSaved, canWrite, actor, actorName, pesoTotal, pesoHumedoRecep, desgloseProc, onClose }: {
+  numeroActual: number | null; onSaved: () => Promise<void>;
   canWrite: boolean; actor: string; actorName: string | null; pesoTotal: number; pesoHumedoRecep: number; desgloseProc: Array<{ procedencia: string; neto: number }>; onClose: () => void;
 }) {
   const [lista, setLista] = useState<Conciliacion[]>([]);
@@ -1330,11 +1333,11 @@ function ConciliacionModal({ canWrite, actor, actorName, pesoTotal, pesoHumedoRe
   const fmtFecha = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' }); };
 
   function nueva() {
-    const numero = lista.reduce((m, c) => Math.max(m, c.numero), 0) + 1;
+    const numero = numeroDocumentoRecepcion(numeroActual, lista);
     // Peso Kg Total = PESO HÚMEDO TOTAL RECEPCIONADO (bruto «Peso Kgs Total», SIN restar merma),
     // igual que en los libros: faltante = Peso Kg total − reportado por el centro.
     // Centro «Peramanal» = Saldo Kg de casiterita reportado por la caja del acopio (= peso de las recepciones del cierre).
-    setDraft({ id: null, numero, fecha: null, peso_kg_total: pesoHumedoRecep || 0, kg_bolsas: 0, muestras_lab: 0,
+    setDraft({ id: null, numero, fecha: isoToLocal(new Date().toISOString()), peso_kg_total: pesoHumedoRecep || 0, kg_bolsas: 0, muestras_lab: 0,
       centros: [{ nombre: 'Peramanal', kg: pesoTotal || null, categoria: null, entra_inventario: false, almacen: null }], observacion: '' });
     setMode('form');
   }
@@ -1345,7 +1348,7 @@ function ConciliacionModal({ canWrite, actor, actorName, pesoTotal, pesoHumedoRe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, lista.length, canWrite]);
   function abrir(c: Conciliacion) {
-    setDraft({ id: c.id, numero: c.numero, fecha: c.fecha, peso_kg_total: Number(c.peso_kg_total) || 0, kg_bolsas: Number(c.kg_bolsas) || 0, muestras_lab: Number(c.muestras_lab) || 0, centros: c.centros.map((x) => ({ ...x })), observacion: c.observacion ?? '' });
+    setDraft({ id: c.id, numero: c.numero, fecha: isoToLocal(c.fecha), peso_kg_total: Number(c.peso_kg_total) || 0, kg_bolsas: Number(c.kg_bolsas) || 0, muestras_lab: Number(c.muestras_lab) || 0, centros: c.centros.map((x) => ({ ...x })), observacion: c.observacion ?? '' });
     setMode('form');
   }
   function setLocal(patch: Partial<ConcilDraft>) { setDraft((p) => (p ? { ...p, ...patch } : p)); }
@@ -1362,16 +1365,16 @@ function ConciliacionModal({ canWrite, actor, actorName, pesoTotal, pesoHumedoRe
     const d = draft; if (!d) return;
     setGuardando(true);
     try {
-      const campos = { peso_kg_total: d.peso_kg_total, kg_bolsas: d.kg_bolsas, muestras_lab: d.muestras_lab, centros: d.centros, observacion: d.observacion };
+      const campos = { ...(d.fecha ? { fecha: localToIso(d.fecha) } : {}), peso_kg_total: d.peso_kg_total, kg_bolsas: d.kg_bolsas, muestras_lab: d.muestras_lab, centros: d.centros, observacion: d.observacion };
       if (d.id) {
         await actualizarConciliacion(d.id, { numero: d.numero, ...campos });
         toast(`Conciliación N° ${d.numero} actualizada`, 'success');
       } else {
-        const c = await crearConciliacion({ numero: d.numero, actor, actorName });
+        const c = await crearConciliacion({ numero: d.numero, fecha: campos.fecha, actor, actorName });
         await actualizarConciliacion(c.id, campos);
         toast(`Conciliación N° ${d.numero} guardada`, 'success');
       }
-      await cargar();
+      await Promise.all([cargar(), onSaved()]);
       setMode('list'); setDraft(null);
     } catch (e) { toast(e instanceof Error ? e.message : 'No se pudo guardar la conciliación', 'error'); }
     finally { setGuardando(false); }
@@ -1438,6 +1441,10 @@ function ConciliacionModal({ canWrite, actor, actorName, pesoTotal, pesoHumedoRe
             <input className="input mono" type="number" min={1} value={draft.numero} disabled={!canWrite}
               onChange={(e) => setLocal({ numero: Math.max(1, Math.round(Number(e.target.value) || 1)) })} />
           </div>
+        <div className="form-row" style={{ maxWidth: 260 }}>
+          <label>Fecha y hora de conciliación</label>
+          <input className="input" type="datetime-local" value={(draft.fecha ?? '')} onChange={(e) => setLocal({ fecha: e.target.value })} disabled={!canWrite} />
+        </div>
 
           <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
             {/* Centros de acopio */}
@@ -1604,7 +1611,8 @@ interface TotalesDraft {
   humedad_prov: number; humedad_final: number; fe_esteril: number; observacion: string;
 }
 
-function TotalesModal({ canWrite, actor, actorName, pesoTotal, netoHumedoTotal, desgloseProc, cajaTasa, mermaProvTotal, mermaFinalTotal, onClose }: {
+function TotalesModal({ numeroActual, onSaved, canWrite, actor, actorName, pesoTotal, netoHumedoTotal, desgloseProc, cajaTasa, mermaProvTotal, mermaFinalTotal, onClose }: {
+  numeroActual: number | null; onSaved: () => Promise<void>;
   canWrite: boolean; actor: string; actorName: string | null; pesoTotal: number; netoHumedoTotal: number; desgloseProc: Array<{ procedencia: string; neto: number }>; cajaTasa: number;
   /** Merma de peso H2O de la Humedad Provisional (suma del lote). */
   mermaProvTotal: number;
@@ -1629,7 +1637,7 @@ function TotalesModal({ canWrite, actor, actorName, pesoTotal, netoHumedoTotal, 
   const fmtFecha = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' }); };
 
   function nueva() {
-    const numero = lista.reduce((m, c) => Math.max(m, c.numero), 0) + 1;
+    const numero = numeroDocumentoRecepcion(numeroActual, lista);
     // Primer centro tomado del cierre de caja: nombre Peramanal, Total SnO2 = Saldo Kg de
     // casiterita y Precio/Tasa = tasa del cierre.
     // Pesos Kg (base RECEPCIONADA) = NETO HÚMEDO recepcionado (p. ej. 2.570). Las mermas de
@@ -1689,7 +1697,7 @@ function TotalesModal({ canWrite, actor, actorName, pesoTotal, netoHumedoTotal, 
       const campos = { centros: d.centros, gastos: d.gastos, pesos_kg: d.pesos_kg, humedad_prov: humProvCalc, humedad_final: humAdicCalc, fe_esteril: d.fe_esteril, observacion: d.observacion };
       if (d.id) { await actualizarTotales(d.id, { numero: d.numero, ...campos }); toast(`Totales N° ${d.numero} actualizados`, 'success'); }
       else { const c = await crearTotales({ numero: d.numero, actor, actorName }); await actualizarTotales(c.id, campos); toast(`Totales N° ${d.numero} guardados`, 'success'); }
-      await cargar(); setMode('list'); setDraft(null);
+      await Promise.all([cargar(), onSaved()]); setMode('list'); setDraft(null);
     } catch (e) { toast(e instanceof Error ? e.message : 'No se pudieron guardar los totales', 'error'); }
     finally { setGuardando(false); }
   }
@@ -1840,7 +1848,8 @@ function TotalesModal({ canWrite, actor, actorName, pesoTotal, netoHumedoTotal, 
 }
 
 /* ───────────── Modal: Cerrar recepción (histórico de TODOS los datos) ───────────── */
-function CierresModal({ canWrite, actor, actorName, onCerrado, onClose }: {
+function CierresModal({ numeroActual, canWrite, actor, actorName, onCerrado, onClose }: {
+  numeroActual: number | null;
   canWrite: boolean; actor: string; actorName: string | null;
   /** Se llama al cerrar una recepción: refresca la hoja de trabajo del padre (queda en blanco). */
   onCerrado?: () => void;
@@ -1867,11 +1876,11 @@ function CierresModal({ canWrite, actor, actorName, onCerrado, onClose }: {
 
   const fmtFecha = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' }); };
 
-  function abrirCerrar() { setNumero(lista.reduce((m, c) => Math.max(m, c.numero), 0) + 1); setObs(''); setMode('cerrar'); }
+  function abrirCerrar() { setNumero(numeroActual ?? lista.reduce((m, c) => Math.max(m, c.numero), 0) + 1); setObs(''); setMode('cerrar'); }
   async function confirmarCierre() {
     setCerrando(true);
     try {
-      const c = await cerrarRecepcion({ numero, actor, actorName, observacion: obs, almacen: 'General', subalmacen: null });
+      const c = await cerrarRecepcion({ numero: numeroActual ?? numero, actor, actorName, observacion: obs, almacen: 'General', subalmacen: null });
       await cargar(); setMode('list');
       // La foto quedó guardada en el histórico y los datos de trabajo se borraron:
       // refrescamos la hoja del padre para que quede EN BLANCO al instante.
@@ -1973,7 +1982,7 @@ function CierresModal({ canWrite, actor, actorName, onCerrado, onClose }: {
         <div>
           <div className="form-row" style={{ maxWidth: 260 }}>
             <label>N° de recepción</label>
-            <input className="input mono" type="number" min={1} value={numero} onChange={(e) => setNumero(Math.max(1, Math.round(Number(e.target.value) || 1)))} />
+            <input className="input mono" type="number" min={1} value={numeroActual ?? numero} readOnly={numeroActual != null} onChange={(e) => setNumero(Math.max(1, Math.round(Number(e.target.value) || 1)))} />
           </div>
           <div className="form-row" style={{ marginTop: '.75rem' }}>
             <label>Nota <span className="muted">(opcional)</span></label>

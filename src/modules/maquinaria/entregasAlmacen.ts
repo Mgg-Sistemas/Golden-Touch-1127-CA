@@ -26,7 +26,7 @@ export interface ItemEntrega {
 
 export interface FotoArchivo { path: string; filename: string }
 
-export type EstadoEntrega = 'pendiente' | 'registrada' | 'rechazada';
+export type EstadoEntrega = 'pendiente' | 'registrada' | 'rechazada' | 'aceptada';
 
 export interface EntregaAlmacen {
   id: string;
