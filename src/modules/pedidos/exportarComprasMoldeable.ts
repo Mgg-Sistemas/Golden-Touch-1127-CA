@@ -1,3 +1,5 @@
+import { idOrdenCotizaciones, ofertaElegidaDe } from './ofertasPadreHija';
+import { agregarFichasComprasPdf, type FichaCompraReporte } from './fichasComprasReporte';
 /* ============================================================
    Golden Touch · Compras · Exportación del Reporte Moldeable (Excel / PDF / CSV)
    (10/11/2026)
@@ -474,6 +476,7 @@ export async function construirComprasPdf(
   resumen: ResumenReporteCompras,
   columnasClaves: string[],
   meta: MetadatosExportacionCompras,
+  fichas: FichaCompraReporte[] = [],
 ): Promise<jsPDF> {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([
     import('jspdf'),
@@ -645,7 +648,7 @@ export async function construirComprasPdf(
   doc.setTextColor(...TINTA_GT);
   const descFiltros = meta.subtituloFiltros ? ` · Filtros: ${meta.subtituloFiltros}` : '';
   const ambitoLabel = meta.ambito === 'creditos' ? 'CUENTAS A CRÉDITO (OC Y OS)' : meta.ambito === 'ordenes' ? 'ÓRDENES DE COMPRA' : 'ÍTEMS';
-  const formatoLabel = meta.formato === 'hibrido' ? 'CONSOLIDADO' : meta.formato.toUpperCase();
+  const formatoLabel = meta.formato === 'hibrido' ? 'CONSOLIDADO' : meta.formato === 'detallado' ? 'DETALLADO + COTIZACIONES' : meta.formato.toUpperCase();
   const textoAlcance = pdfSafe(
     `Ámbito: ${ambitoLabel} · Agrupación: ${meta.agrupacion.toUpperCase()} · Formato: ${formatoLabel} · Tasa BCV: Bs ${fmtNum(meta.tasaBcv)}/$${descFiltros}`,
   );
@@ -1183,6 +1186,12 @@ export async function construirComprasPdf(
   }
 
   // 7. PIES DE PÁGINA FORMALES MULTIPÁGINA (Dinámico por orientación de página)
+  if (meta.formato === 'detallado') {
+    agregarFichasComprasPdf(doc, autoTable, fichas, MARGIN, idEmp.nombre, colores, logo ? {
+      ancho: anchoLogoPdf(32), dibujar: (x, y) => dibujarLogoPdf(doc, logo, x, y, 32),
+    } : undefined);
+  }
+
   const numPaginas = doc.getNumberOfPages();
   for (let i = 1; i <= numPaginas; i++) {
     doc.setPage(i);
@@ -1700,7 +1709,14 @@ export async function descargarComprasPdf(
   columnasClaves: string[],
   meta: MetadatosExportacionCompras,
 ): Promise<void> {
-  const doc = await construirComprasPdf(filas, resumen, columnasClaves, meta);
+  const fichas = meta.formato === 'detallado'
+    ? await (await import('./fichasComprasReporte')).cargarFichasCompras(
+      filas.map((fila) => fila.id),
+      meta.incluirCreditos !== false ? resumen.cuentasCredito ?? [] : [],
+      { solicitud: idOrdenCotizaciones, fuentesOfertas: (orden) => [idOrdenCotizaciones(orden)], abonosServiciosPorId: true, ofertaElegida: ofertaElegidaDe },
+    )
+    : [];
+  const doc = await construirComprasPdf(filas, resumen, columnasClaves, meta, fichas);
   previewPdf(doc, `compras-${meta.ambito}-${hoyStr()}.pdf`);
 }
 
