@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { actividadesDeJornada, armarReporteDiarioMaquinaria, type DatosJornadaMaquinaria } from './reporteDiarioMaquinaria';
+import type { MantenimientoMaquinaria } from './maquinariaMant.repository';
+import type { OrdenServicio } from './flota.repository';
+
+const vacio = (): DatosJornadaMaquinaria => ({ equipos: [{ id: 'eq-1', equipo: 'Equipo de prueba', placa: 'PRUEBA', propietario: 'Propietario de prueba', created_at: '2026-01-01T10:00:00Z', created_by: 'usuario-prueba' }], mantenimientos: [], ordenes: [], estados: [], lavados: [], lecturas: [] });
+const mantenimiento = (extra: Partial<MantenimientoMaquinaria> = {}): MantenimientoMaquinaria => ({
+  id: 'mant-1', equipo_id: 'eq-1', created_at: '2026-12-05T03:30:00Z', fecha: '2026-12-04', tipo: 'cambio_aceite', tipos: ['cambio_aceite'],
+  pieza: null, horometro: 100, kilometraje: null, alerta_km: null, aceite_lts: 10, refrigerante_lts: null, gasoil_lts: null,
+  trabajo: 'Cambio de aceite de prueba', consumibles: null, mecanico: 'Mecánico de prueba', ubicacion: null, observacion: null, actor_name: 'Operador de prueba', created_by: 'usuario-prueba', ...extra,
+});
+
+describe('reporte de la actividad diaria de Maquinaria', () => {
+  it('respeta el corte de Caracas e incluye trabajo registrado después de medianoche UTC', () => {
+    const datos = vacio(); datos.mantenimientos = [mantenimiento(), mantenimiento({ id: 'otro-dia', created_at: '2026-12-05T04:00:00Z' })];
+    const r = armarReporteDiarioMaquinaria(datos, '2026-12-04');
+    expect(r.registros).toBe(1); expect(r.equipos).toBe(1);
+    expect(r.texto).toContain('Cambio de aceite de prueba');
+    expect(r.texto).toContain('Operador de prueba');
+  });
+  it('distingue la jornada de carga de una actividad cargada con fecha anterior', () => {
+    const datos = vacio(); datos.mantenimientos = [mantenimiento({ fecha: '2026-11-30' })];
+    const r = armarReporteDiarioMaquinaria(datos, '2026-12-04');
+    expect(r.registros).toBe(1); expect(r.texto).toContain('Fecha de actividad:');
+    expect(armarReporteDiarioMaquinaria(datos, '2026-11-30').registros).toBe(0);
+  });
+  it('no presenta como actividad una orden antigua todavía abierta; sí su cierre en la jornada', () => {
+    const datos = vacio();
+    const orden = { id: 'os-1', equipo_id: 'eq-1', codigo: 'OS-PRUEBA', estado: 'realizada', created_at: '2026-11-01T10:00:00Z', updated_at: '2026-12-04T15:00:00Z', cerrada_at: '2026-12-04T15:00:00Z', responsable: 'Responsable de prueba', actor_name: 'Creador anterior', nota_cierre: 'Trabajo completado' } as OrdenServicio;
+    datos.ordenes = [orden];
+    const r = actividadesDeJornada(datos, '2026-12-04');
+    expect(r).toHaveLength(1); expect(r[0].detalle).toContain('Orden cerrada');
+    expect(r[0].actor).toBeNull(); // no atribuir el cierre al autor original ni al responsable asignado
+    expect(actividadesDeJornada({ ...datos, ordenes: [{ ...orden, updated_at: null, cerrada_at: null, estado: 'abierta' }] }, '2026-12-04')).toEqual([]);
+  });
+  it('filtra por equipo y categoría, deduplica registros y conserva lecturas de cero', () => {
+    const datos = vacio(); datos.mantenimientos = [mantenimiento(), mantenimiento()];
+    datos.lecturas = [{ id: 'lect-1', equipo_id: 'eq-1', fecha: '2026-12-04', created_at: '2026-12-04T14:00:00Z', horometro: 0, kilometraje: 0, nota: 'Lectura inicial', es_correccion: false, actor: null, actor_name: null }];
+    expect(actividadesDeJornada(datos, '2026-12-04')).toHaveLength(2);
+    const r = armarReporteDiarioMaquinaria(datos, '2026-12-04', 'eq-1', new Set(['lectura']));
+    expect(r.registros).toBe(1); expect(r.texto).toContain('Horómetro: 0 h');
+    expect(r.texto).not.toContain('Cambio de aceite de prueba');
+    expect(armarReporteDiarioMaquinaria(datos, '2026-12-04', 'otro-equipo').registros).toBe(0);
+  });
+  it('informa jornadas sin actividad y ordena instantes con distintos husos correctamente', () => {
+    const datos = vacio(); expect(armarReporteDiarioMaquinaria(datos, '2026-12-04').texto).toContain('Sin actividad registrada');
+    datos.mantenimientos = [mantenimiento({ id: 'tarde', created_at: '2026-12-04T15:00:00Z' }), mantenimiento({ id: 'antes', created_at: '2026-12-04T10:30:00-04:00' })];
+    expect(actividadesDeJornada(datos, '2026-12-04').map((a) => a.id)).toEqual(['mantenimiento:antes', 'mantenimiento:tarde']);
+  });
+});

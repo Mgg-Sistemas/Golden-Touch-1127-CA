@@ -1,3 +1,4 @@
+import { SelectorVistaFlota, type VistaFlotaPrincipal } from './SelectorVistaFlota';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { usePermissions } from '@/modules/auth/PermissionsContext';
@@ -67,13 +68,7 @@ interface InfoEquipo {
 }
 
 /* Cómo ver la flota: Rosetón (mapa de propietarios), Vitrina (recorrer la flota tipo tienda) o Lista (el catálogo de siempre). Recuerda la última elección en este navegador */
-type VistaFlotaPrincipal = 'roseton' | 'vitrina' | 'lista';
 const CLAVE_VISTA_FLOTA = 'gt.maquinaria.flota.v1.vista';
-const VISTAS_FLOTA: { id: VistaFlotaPrincipal; icon: string; label: string }[] = [
-  { id: 'roseton', icon: '⚙', label: 'Rosetón' },
-  { id: 'vitrina', icon: '🎬', label: 'Vitrina' },
-  { id: 'lista', icon: '🚜', label: 'Lista' },
-];
 function leerVistaFlota(): VistaFlotaPrincipal {
   try {
     const v = window.localStorage?.getItem(CLAVE_VISTA_FLOTA);
@@ -452,17 +447,7 @@ export function MaquinariaPage() {
       <EntregasAlmacenAviso canWrite={canWrite} actorName={actorName} />
       <AlertasMantenimientoBanner items={alertas} actor={actor} actorName={actorName} canWrite={canWrite} onChanged={() => void cargar()} />
 
-      <div className="flo-vistas">
-        <span className="flo-vistas-tit">Cómo ver la flota</span>
-        <div className="view-toggle" role="tablist" aria-label="Cómo ver la flota">
-          {VISTAS_FLOTA.map((v) => (
-            <button key={v.id} type="button" role="tab" aria-selected={vista === v.id}
-              className={vista === v.id ? 'active' : ''} onClick={() => cambiarVista(v.id)}>
-              <span aria-hidden="true">{v.icon}</span> {v.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <SelectorVistaFlota vista={vista} onChange={cambiarVista} />
 
       <div key={vista} className="flo-vista-animada">
         {vista !== 'lista' ? (

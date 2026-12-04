@@ -1,3 +1,4 @@
+import { ReporteDiaMaquinariaAcceso } from './ReporteDiarioMaquinariaModal';
 /* ============================================================
    Golden Touch · Control de Maquinaria · Vista de Teléfono (Móvil)
    (26/10/2026)
@@ -724,6 +725,7 @@ export function MaquinariaMovilView() {
           </Link>
         )}
       </header>
+      <div style={{ marginBottom: ".75rem" }}><ReporteDiaMaquinariaAcceso /></div>
 
       {/* ── Modal flotante de WhatsApp: aparece al instante centrado en pantalla ── */}
       {mensajeWhatsapp && (
