@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { bs, usd } from '@/modules/conciliacion/reporteConciliacion';
-import { Link } from 'react-router-dom';
+import { Modal } from '@/shared/ui/Modal';
 import { useRealtime } from '@/shared/lib/useRealtime';
 import { getImagenOrdenSignedUrl } from '@/modules/pedidos/pedidos.repository';
 import { previewArchivo } from '@/shared/lib/reportePreview';
@@ -77,6 +77,8 @@ export function ReintegrosPendientesView({
   const [hasta, setHasta] = useState('');
 
   // Modal para registrar reintegro
+  const [detalleId, setDetalleId] = useState<string | null>(null);
+  const detalleItem = filas.find((r) => r.id === detalleId) ?? null;
   const [modalItem, setModalItem] = useState<ReintegroItemFila | null>(null);
   const [errorCarga, setErrorCarga] = useState('');
   const esGt = !empresaId || empresaId === 'empresa-golden-touch' || empresaId === 'golden_touch';
@@ -534,7 +536,7 @@ export function ReintegrosPendientesView({
                           </button>
                         )}
 
-                        {!tesoreria && item.estado !== 'reintegrado' && <Link className="btn btn-xs btn-ghost" to="/app/tesoreria">Ver en Tesorería</Link>}
+                        <button type="button" className="btn btn-xs btn-ghost" onClick={() => setDetalleId(item.id)}>Ver detalle del reintegro</button>
                         {item.comprobantePath && <button className="btn btn-xs btn-ghost" onClick={() => void getImagenOrdenSignedUrl(item.comprobantePath!).then((u) => previewArchivo(u, 'Comprobante del ingreso.pdf')).catch(() => toast('No se pudo abrir el comprobante.', 'error'))}>Ver comprobante</button>}
                         <button
                           type="button"
@@ -555,6 +557,21 @@ export function ReintegrosPendientesView({
         </div>
       )}
 
+      {detalleItem && <Modal title={`Reintegro · ${detalleItem.codigoOc || detalleItem.facturas.join(', ') || detalleItem.proveedor}`} onClose={() => setDetalleId(null)} footer={<button type="button" className="btn btn-ghost" onClick={() => setDetalleId(null)}>Cerrar</button>}>
+        <p><strong>{detalleItem.proveedor}</strong> {detalleItem.proveedorRif}</p>
+        <dl style={{ display: 'grid', gridTemplateColumns: 'minmax(100px, 1fr) 2fr', gap: '.65rem' }}>
+          <dt>Estado</dt><dd>{detalleItem.estado === 'reintegrado' ? 'Ingreso confirmado por Tesorería' : detalleItem.estado === 'por_verificar' ? 'Histórico pendiente de cotejo en Tesorería' : 'Pendiente de recibir en Tesorería'}</dd>
+          <dt>Factura(s)</dt><dd>{detalleItem.facturas.join(', ') || 'Sin número'}</dd>
+          <dt>Comprobante fiscal</dt><dd>{detalleItem.numeroComprobante || 'Sin número'}</dd>
+          <dt>Emisión</dt><dd>{detalleItem.fechaEmision || '—'}</dd>
+          <dt>Importe por recuperar</dt><dd>{bs(detalleItem.montoBs)}{detalleItem.montoUsd ? ` · ${usd(detalleItem.montoUsd)}` : ''}</dd>
+          <dt>Fecha del ingreso</dt><dd>{detalleItem.fechaReintegro || 'Todavía sin ingreso confirmado'}</dd>
+          <dt>Cuenta</dt><dd>{detalleItem.cuenta || detalleItem.cuentaBanco || '—'}</dd>
+          <dt>Referencia</dt><dd>{detalleItem.referencia || '—'}</dd>
+          <dt>Nota</dt><dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{detalleItem.nota || '—'}</dd>
+        </dl>
+        <p className="muted">Esta consulta está disponible en Retenciones. Tesorería registra y confirma la recepción del dinero; consultar este detalle no registra un ingreso.</p>
+      </Modal>}
       {modalItem && <CobrarReintegroRetencion item={modalItem} onClose={() => setModalItem(null)} onSaved={() => cargarDatos()} />}
     </div>
   );

@@ -1,9 +1,16 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from '@/shared/ui/Toast';
 import {
   MAX_MINIMIZADAS, minimizar, minimizarUltimaAbierta, moduloActual, quitarMinimizada, registrarVentana,
 } from '@/shared/lib/minimizadas';
+
+const VentanasContext = createContext(false);
+
+/** Limita las ventanas del módulo, incluidos los portales, sin cambiar otros módulos. */
+export function ModalesEnVentana({ children }: { children: ReactNode }) {
+  return <VentanasContext.Provider value>{children}</VentanasContext.Provider>;
+}
 
 interface ModalProps {
   title?: string;
@@ -25,6 +32,7 @@ interface ModalProps {
 }
 
 export function Modal({ title, size = 'md', compact = false, className, style, onClose, onMinimizar, minimizable, children, footer }: ModalProps) {
+  const enVentana = useContext(VentanasContext);
   // Minimizar en TODOS los módulos (21/10/2026): salvo que la página traiga su propio onMinimizar o sea un
   // modal pequeño de confirmación, la ventana se oculta sin desmontarse y deja su pestaña en la barra de
   // abajo (hasta MAX_MINIMIZADAS, solo dentro del módulo). Al restaurarla vuelve tal como estaba.
@@ -76,7 +84,7 @@ export function Modal({ title, size = 'md', compact = false, className, style, o
   return createPortal(
     <div className={`modal-backdrop ${className ? `${className}-backdrop` : ''}`.trim()} style={oculto ? { display: 'none' } : undefined}>
       <div
-        className={`modal ${compact ? 'modal-compact' : ''} ${size === 'lg' ? 'modal-lg' : size === 'xl' ? 'modal-xl' : ''} ${className ?? ''}`.trim()}
+        className={`modal ${compact ? 'modal-compact' : enVentana ? 'modal-en-ventana' : ''} ${size === 'lg' ? 'modal-lg' : size === 'xl' ? 'modal-xl' : ''} ${className ?? ''}`.trim()}
         style={style}
       >
         <div className="modal-header">

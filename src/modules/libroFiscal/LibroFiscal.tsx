@@ -163,7 +163,8 @@ export interface FocoLibro {
   titulo?: string;
 }
 
-export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicial = 'factura', empresaId = null, empresaFicha = null, foco = null, colaPendientes, directosExtra, onRegistrarBuzon }: {
+export function LibroFiscalView({ reportesEnPestana = false, canWrite = true, actor, actorName, vistaInicial = 'factura', empresaId = null, empresaFicha = null, foco = null, colaPendientes, directosExtra, onRegistrarBuzon }: {
+  reportesEnPestana?: boolean;
   canWrite?: boolean; actor: string; actorName: string | null; vistaInicial?: VistaLibro;
   /** Foco opcional desde la cola de Retenciones. null = apertura normal del libro. */
   foco?: FocoLibro | null;
@@ -907,6 +908,7 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
             )}
           </div>
         )}
+        {!reportesEnPestana && <>
         <button className="btn btn-ghost" onClick={() => void verLibroPdf()} disabled={!visibles.length}
           title={!visibles.length ? 'Sin filas para exportar con estos filtros' : 'Descargar el libro en PDF'}>↓ PDF del libro</button>
         <button className="btn btn-ghost" onClick={() => void verRelacion()} disabled={!tipo || !relacionables.length}
@@ -923,6 +925,7 @@ export function LibroFiscalView({ canWrite = true, actor, actorName, vistaInicia
           <button className="btn btn-ghost" onClick={() => setModalArc({ anio: new Date().getFullYear(), proveedorRif: '' })} disabled={!filas.length}
             title="Generar Comprobante Anual de Retenciones de ISLR (Forma ARC - Art. 24 Decreto 1.808)">↓ Comprobante ARC</button>
         )}
+        </>}
         {conP03 && canWrite && (
           <button className="btn btn-ghost" onClick={() => setVerFacturasCompras(true)}
             title="Facturas y archivos de compras pendientes de registrar en Retenciones">

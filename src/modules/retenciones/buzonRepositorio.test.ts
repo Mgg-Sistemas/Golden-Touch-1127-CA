@@ -65,6 +65,15 @@ const filaDe = (extra: Record<string, unknown> = {}) => ({
   monto_bs: 5000, monto_usd: 100, descripcion: 'Repuestos de prueba', estatus: 'recibida', adjuntos: [], created_at: '2026-10-20T10:00:00Z', ...extra,
 });
 
+it('el listado mensual no pierde facturas al superar el límite de mil filas de la base', async () => {
+  cola.push({ data: Array.from({ length: 1000 }, (_, i) => filaDe({ id: `factura-${i}` })) });
+  cola.push({ data: [filaDe({ id: 'factura-1000' })] });
+  const facturas = await listFacturasBuzon({ empresaId: 'empresa-prueba-uno' });
+  expect(facturas).toHaveLength(1001);
+  expect(llamadas.filter((l) => l.que.endsWith('.range')).map((l) => l.args)).toEqual([[0, 999], [1000, 1999]]);
+  expect(llamadas.filter((l) => l.que.endsWith('.eq'))).toHaveLength(2);
+});
+
 const insertado = () => llamadas.find((l) => l.que === 'retencion_facturas_externas.insert')?.args[0] as Record<string, unknown>;
 
 beforeEach(() => { cola.length = 0; llamadas.length = 0; subidas.length = 0; });

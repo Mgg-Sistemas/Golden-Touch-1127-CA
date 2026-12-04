@@ -74,6 +74,7 @@ export interface NoAplicaNuevo {
   impuestoClaves?: string[];
   buzon?: FacturaBuzon;
   empresaId?: string;
+  fechaDocumento?: string | null;
   /** Un motivo de la lista (Parámetros › Motivos) o, si no hay, el texto escrito. */
   motivoId: string | null;
   motivoTexto: string | null;
@@ -111,6 +112,7 @@ export async function marcarNoAplica(n: NoAplicaNuevo): Promise<string> {
           contraparteId: n.proveedorId, contraparteNombre: n.proveedorNombre,
           moneda: n.moneda, facturaTotal: n.total, actor: n.actor, actorName: n.actorName,
           empresaId: n.buzon?.empresaId ?? n.empresaId,
+          facturaFecha: n.fechaDocumento?.slice(0, 10) || undefined,
           ...(n.buzon ? {
             contraparteRif: n.buzon.proveedorRif, facturaNro: n.buzon.facturaNumero,
             facturaControl: n.buzon.facturaControl, facturaFecha: n.buzon.facturaFecha,

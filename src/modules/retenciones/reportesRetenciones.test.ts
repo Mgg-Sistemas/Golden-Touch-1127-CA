@@ -22,6 +22,19 @@ const filtro = (over: Partial<FiltroReporte> = {}): FiltroReporte => ({
   direccion: '', estado: '', moneda: '', proveedor: '', fechaBase: 'factura', ...over,
 });
 
+describe('orden por número de comprobante', () => {
+  const filas = [ret({ id: 'sin', numeroComprobante: null }), ret({ id: 'diez', numeroComprobante: 'ISLR-10' }), ret({ id: 'dos', numeroComprobante: 'ISLR-2' })];
+  it('ordena números de forma natural y deja los documentos sin número al final', () => {
+    expect(ordenarReporte(filas, 'comprobante', 'factura').map((r) => r.id)).toEqual(['dos', 'diez', 'sin']);
+    expect(ordenarReporte(filas, 'comprobante_desc', 'factura').map((r) => r.id)).toEqual(['diez', 'dos', 'sin']);
+    expect(filas[0].id).toBe('sin');
+  });
+  it('conserva el orden seleccionado en la tabla compartida por PDF, Excel y CSV', () => {
+    const ordenadas = ordenarReporte(filas.slice(1), 'comprobante_desc', 'factura');
+    expect(tablaDetalle(ordenadas, ['comprobante'], 'ninguno', 'factura').filas.slice(0, 2)).toEqual([['ISLR-10'], ['ISLR-2']]);
+  });
+});
+
 describe('rango del período', () => {
   it('atajos sobre un día de referencia', () => {
     expect(rangoDePeriodo('quincena_actual', '2026-10-16')).toEqual({ desde: '2026-10-16', hasta: '2026-10-31' });

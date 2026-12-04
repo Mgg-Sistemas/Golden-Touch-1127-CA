@@ -36,6 +36,15 @@ const BASE = {
 beforeEach(() => { cola.length = 0; llamadas.length = 0; });
 
 describe('marcar «no aplica»', () => {
+  it('conserva la fecha de la OC histórica al registrar su decisión, sin crear retenciones', async () => {
+    cola.push({ data: [] });
+    cola.push({ data: { factura: { id: 'doc-historico' } } });
+    cola.push({ data: [{ id: 'decision-historica' }] });
+    await marcarNoAplica({ ...BASE, fechaDocumento: '2026-03-15', motivoTexto: 'Registro histórico anterior al uso del sistema', detalle: 'Período histórico revisado por administración' });
+    const parametros = llamadas.find((l) => l.que === 'rpc')?.args[1] as { p_factura: Record<string, unknown>; p_lineas: unknown[] };
+    expect(parametros.p_factura.factura_fecha).toBe('2026-03-15');
+    expect(parametros.p_lineas).toEqual([]);
+  });
   it('sin documento: registra solo el documento (sin líneas) y luego la decisión', async () => {
     cola.push({ data: [] });                                   // la orden no tiene documento
     cola.push({ data: { factura: { id: 'doc-nuevo' }, lineas: [] } }); // factura sola

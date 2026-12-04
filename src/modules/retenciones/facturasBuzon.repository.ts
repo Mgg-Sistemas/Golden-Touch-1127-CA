@@ -11,6 +11,7 @@
    guarda, se avisa con el motivo.
    ============================================================ */
 import { supabase } from '@/shared/lib/supabase';
+import { todasLasFilas } from '@/shared/lib/todasLasFilas';
 import { completarRif, formatearRif } from '@/shared/lib/rif';
 import { hoyVenezuela } from '@/shared/lib/rangosFecha';
 import { errorRetencion } from '@/modules/libroFiscal/erroresRetencion';
@@ -144,14 +145,17 @@ export async function listFacturasBuzon(filtro?: {
   estatus?: string;
   busqueda?: string;
 }): Promise<FacturaExternaBuzon[]> {
-  let q = supabase.from(TABLA).select('*').order('created_at', { ascending: false });
-  if (filtro?.empresaId) q = q.eq('empresa_id', filtro.empresaId);
-  if (filtro?.estatus) q = q.eq('estatus', filtro.estatus);
-
-  const { data, error } = await q;
-  if (error) throw errorRetencion(error, 'No se pudieron leer las facturas del buzón.');
-  const items = (data ?? []).map((r) => mapearFilaFactura(r as Record<string, unknown>));
-  return filtrarPorTexto(items, filtro?.busqueda);
+  try {
+    const data = await todasLasFilas<Record<string, unknown>>((desde, hasta) => {
+      let q = supabase.from(TABLA).select('*').order('created_at', { ascending: false }).order('id');
+      if (filtro?.empresaId) q = q.eq('empresa_id', filtro.empresaId);
+      if (filtro?.estatus) q = q.eq('estatus', filtro.estatus);
+      return q.range(desde, hasta);
+    });
+    return filtrarPorTexto(data.map(mapearFilaFactura), filtro?.busqueda);
+  } catch (error) {
+    throw errorRetencion(error as Parameters<typeof errorRetencion>[0], 'No se pudieron leer las facturas del buzón.');
+  }
 }
 
 export function filtrarPorTexto(xs: FacturaExternaBuzon[], q?: string): FacturaExternaBuzon[] {

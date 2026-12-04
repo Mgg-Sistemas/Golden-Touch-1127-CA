@@ -1,9 +1,12 @@
+import { totalizarFacturasBuzon as totalizar } from './facturasCargadasReporte';
+import { mesCargaBuzon, nombreMesCarga, ordenarCargasBuzon } from './mesesBuzon';
+import { Fragment } from 'react';
 /* ============================================================
    Golden Touch · Retenciones · Buzón de Facturas Externas y Multi-Empresa
    Apartado para revisar las facturas que se cargan desde el teléfono
    fuera de la oficina, separadas por la empresa que las recibe.
    Incluye la ficha fiscal de cada empresa, avisos sonoros y en pantalla
-   cuando llega una factura, y reportes por WhatsApp.
+   cuando llega una factura. Los reportes están en la pestaña Reportes.
 
    Todo sale de la base: sin empresas cargadas, la pantalla pide
    cargarlas primero. Ninguna empresa es especial por su nombre.
@@ -17,7 +20,6 @@ import { toast } from '@/shared/ui/Toast';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
 import { num, date, money } from '@/shared/lib/format';
-import { hoyVenezuela } from '@/shared/lib/rangosFecha';
 import {
   listEmpresasReceptoras, eliminarEmpresaReceptora,
   type EmpresaReceptora,
@@ -67,13 +69,6 @@ const motivoDeError = (e: unknown, porDefecto = 'No se pudo completar la operaci
   (e instanceof Error && e.message.trim() ? e.message : porDefecto);
 
 /** Totales en Bs (sin las descartadas). El equivalente en $ solo si todas lo tienen. */
-function totalizar(facs: readonly FacturaBuzon[]) {
-  const vigentes = facs.filter((f) => f.estatus !== 'descartada');
-  const bs = vigentes.reduce((s, f) => s + (Number(f.montoBs) || 0), 0);
-  const todasConUsd = vigentes.every((f) => f.montoUsd != null);
-  const usd = todasConUsd ? vigentes.reduce((s, f) => s + (Number(f.montoUsd) || 0), 0) : null;
-  return { bs, usd, vigentes: vigentes.length };
-}
 
 export interface BuzonFacturasExternasViewProps {
   empresaId?: string | null;
@@ -98,6 +93,7 @@ export function BuzonFacturasExternasView({
   const [empresaFiltro, setEmpresaFiltro] = useState<string>(empresaId || 'todas');
   const [estatusFiltro, setEstatusFiltro] = useState<string>('todas');
   const [busqueda, setBusqueda] = useState('');
+  const [mesCarga, setMesCarga] = useState(() => mesCargaBuzon(new Date().toISOString()));
 
   // Sincronizar automáticamente el filtro cuando la empresa activa en el banner cambia
   useEffect(() => {
@@ -113,7 +109,6 @@ export function BuzonFacturasExternasView({
   const [borrandoFactura, setBorrandoFactura] = useState(false);
   const [modalEmpresas, setModalEmpresas] = useState(false);
   const [empresaFichaEditar, setEmpresaFichaEditar] = useState<EmpresaReceptora | null>(null);
-  const [empresaReporte, setEmpresaReporte] = useState<EmpresaReceptora | null>(null);
 
   // Sonido y avisos en pantalla independientes de retenciones
   const [sonidoActivo, setSonidoActivo] = useState(isSonidoRetencionesHabilitado());
@@ -215,7 +210,7 @@ export function BuzonFacturasExternasView({
 
   // Filtrado
   const facturasFiltradas = useMemo(() => {
-    return facturas.filter((f) => {
+    return ordenarCargasBuzon(facturas, mesCarga).filter((f) => {
       if (empresaFiltro !== 'todas') {
         const empSel = empresas.find((e) => e.id === empresaFiltro);
         const esGtFiltro =
@@ -251,11 +246,12 @@ export function BuzonFacturasExternasView({
       }
       return true;
     });
-  }, [facturas, empresas, empresaFiltro, estatusFiltro, busqueda]);
+  }, [facturas, empresas, empresaFiltro, estatusFiltro, busqueda, mesCarga]);
 
   // Facturas base de la empresa para totales
   const facturasEmpresaBase = useMemo(() => {
-    if (empresaFiltro === 'todas') return facturas;
+    const delMes = ordenarCargasBuzon(facturas, mesCarga);
+    if (empresaFiltro === 'todas') return delMes;
     const empSel = empresas.find((e) => e.id === empresaFiltro);
     const esGtFiltro =
       empresaFiltro === 'empresa-golden-touch' ||
@@ -264,7 +260,7 @@ export function BuzonFacturasExternasView({
       empresaFiltro === 'GT' ||
       (empSel && esEmpresaGt(empSel));
 
-    return facturas.filter((f) => {
+    return delMes.filter((f) => {
       if (esGtFiltro) {
         return (
           !f.empresaId ||
@@ -281,7 +277,7 @@ export function BuzonFacturasExternasView({
         (empSel?.nombre && f.empresaNombre && f.empresaNombre.trim().toLowerCase() === empSel.nombre.trim().toLowerCase())
       );
     });
-  }, [facturas, empresas, empresaFiltro]);
+  }, [facturas, empresas, empresaFiltro, mesCarga]);
 
   // Totales del buzón (de la empresa elegida o de todas)
   const totales = useMemo(() => {
@@ -299,11 +295,11 @@ export function BuzonFacturasExternasView({
   const porEmpresa = useMemo(() => {
     return empresas
       .map((emp) => {
-        const suyas = facturas.filter((f) => f.empresaId === emp.id);
+        const suyas = ordenarCargasBuzon(facturas, mesCarga).filter((f) => f.empresaId === emp.id);
         return { emp, cantidad: suyas.length, bs: totalizar(suyas).bs };
       })
       .filter((x) => x.cantidad > 0);
-  }, [empresas, facturas]);
+  }, [empresas, facturas, mesCarga]);
 
   const recibidasTodas = useMemo(() => facturas.filter((f) => f.estatus === 'recibida').length, [facturas]);
 
@@ -370,17 +366,6 @@ export function BuzonFacturasExternasView({
             🏢 Empresas ({empresas.length})
           </button>
 
-          {empresaSeleccionadaActual && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              style={{ background: 'var(--surface-3)', border: '1px solid var(--border)' }}
-              onClick={() => setEmpresaReporte(empresaSeleccionadaActual)}
-              title={`Reporte de facturas de ${empresaSeleccionadaActual.nombreCorto || empresaSeleccionadaActual.nombre}`}
-            >
-              📊 Reporte de {empresaSeleccionadaActual.nombreCorto || empresaSeleccionadaActual.nombre}
-            </button>
-          )}
 
           <Link
             to="/app/retenciones/telefono"
@@ -477,6 +462,11 @@ export function BuzonFacturasExternasView({
             </div>
           </div>
 
+          <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <label>Mes de carga <input type="month" className="input" value={mesCarga} onChange={(e) => setMesCarga(e.target.value)} /></label>
+            <button type="button" className="btn btn-ghost" onClick={() => setMesCarga('')}>Todos los meses</button>
+            <small className="muted">Orden de carga: más reciente primero. La fecha de factura puede ser distinta.</small>
+          </div>
           {/* Barra de Filtros */}
           <div className="buzon-desktop-filtros">
             <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap', flex: 1 }}>
@@ -560,12 +550,14 @@ export function BuzonFacturasExternasView({
                   </tr>
                 </thead>
                 <tbody>
-                  {facturasFiltradas.map((fac) => {
+                  {facturasFiltradas.map((fac, indice) => {
                     const fotosCount = fac.adjuntos.filter((a) => a.tipo === 'imagen').length;
                     const pdfsCount = fac.adjuntos.filter((a) => a.tipo === 'pdf').length;
 
                     return (
-                      <tr key={fac.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                      <Fragment key={fac.id}>
+                      {(indice === 0 || mesCargaBuzon(fac.createdAt) !== mesCargaBuzon(facturasFiltradas[indice - 1].createdAt)) && <tr><th colSpan={8} style={{ padding: '.7rem', background: 'var(--surface-2)' }}>{nombreMesCarga(mesCargaBuzon(fac.createdAt))} · mes de carga</th></tr>}
+                      <tr style={{ borderBottom: '1px solid var(--border)' }}>
                         <td style={{ padding: '0.65rem 0.8rem' }}>
                           <span className="buzon-card-empresa">
                             🏢 {fac.empresaNombre || 'Empresa'}
@@ -682,6 +674,7 @@ export function BuzonFacturasExternasView({
                           </div>
                         </td>
                       </tr>
+                      </Fragment>
                     );
                   })}
                 </tbody>
@@ -756,10 +749,7 @@ export function BuzonFacturasExternasView({
             setModalEmpresas(false);
             setEmpresaFichaEditar(emp);
           }}
-          onVerReporte={(emp) => {
-            setModalEmpresas(false);
-            setEmpresaReporte(emp);
-          }}
+
         />
       )}
 
@@ -779,14 +769,7 @@ export function BuzonFacturasExternasView({
         </Modal>
       )}
 
-      {/* Modal de Reporte Fiscal por Empresa */}
-      {empresaReporte && (
-        <ModalReporteEmpresa
-          empresa={empresaReporte}
-          facturas={facturas.filter((f) => f.empresaId === empresaReporte.id)}
-          onClose={() => setEmpresaReporte(null)}
-        />
-      )}
+
     </div>
   );
 }
@@ -986,7 +969,7 @@ function ModalDetalleFactura({
    Modal para Administrar Empresas Receptoras (Lista y Fichas)
    ──────────────────────────────────────────────────────────── */
 function ModalGestionEmpresas({
-  empresas, facturas, canWrite, onClose, onActualizado, onEditarFichaFiscal, onVerReporte,
+  empresas, facturas, canWrite, onClose, onActualizado, onEditarFichaFiscal,
 }: {
   empresas: EmpresaReceptora[];
   facturas: FacturaBuzon[];
@@ -994,7 +977,6 @@ function ModalGestionEmpresas({
   onClose: () => void;
   onActualizado: () => void;
   onEditarFichaFiscal: (emp: EmpresaReceptora) => void;
-  onVerReporte: (emp: EmpresaReceptora) => void;
 }) {
   // C4b: el alta rápida usa el editor único EmpresaEditor (modo rápido); acá solo el padrón (lista + borrar).
   const [empresaABorrar, setEmpresaABorrar] = useState<EmpresaReceptora | null>(null);
@@ -1086,14 +1068,6 @@ function ModalGestionEmpresas({
                         ✏️ Ficha fiscal
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => onVerReporte(emp)}
-                      title="Ver el reporte de facturas de esta empresa"
-                    >
-                      📊 Reporte
-                    </button>
                     {canWrite && (
                       <button
                         type="button"
@@ -1133,111 +1107,6 @@ function ModalGestionEmpresas({
           onConfirm={() => void confirmarBorrado()}
         />
       )}
-    </Modal>
-  );
-}
-
-
-/* ────────────────────────────────────────────────────────────
-   Modal de Reporte Fiscal por Empresa
-   Solo arma el texto con lo que está en la base, para enviarlo por WhatsApp.
-   ──────────────────────────────────────────────────────────── */
-function ModalReporteEmpresa({
-  empresa, facturas, onClose,
-}: {
-  empresa: EmpresaReceptora;
-  facturas: FacturaBuzon[];
-  onClose: () => void;
-}) {
-  const totalesEmpresa = useMemo(() => {
-    const montos = totalizar(facturas);
-    const proveedores = new Set(facturas.filter((f) => f.estatus !== 'descartada' && f.proveedorNombre).map((f) => f.proveedorNombre));
-    return {
-      ...montos,
-      recibidas: facturas.filter((f) => f.estatus === 'recibida').length,
-      enRevision: facturas.filter((f) => f.estatus === 'en_revision').length,
-      retenidas: facturas.filter((f) => f.estatus === 'retenida').length,
-      descartadas: facturas.filter((f) => f.estatus === 'descartada').length,
-      total: facturas.length,
-      proveedoresCount: proveedores.size,
-    };
-  }, [facturas]);
-
-  const textoReporte = useMemo(() => {
-    const lineas = [
-      `📊 *REPORTE DE FACTURAS DEL BUZÓN*`,
-      `🏢 *Empresa:* ${empresa.nombre}`,
-      `🆔 *RIF:* ${empresa.rif || 'Sin RIF'}`,
-      empresa.municipio ? `📍 *Ubicación:* ${empresa.municipio}${empresa.estado ? `, ${empresa.estado}` : ''}` : '',
-      `📅 *Fecha del reporte:* ${date(hoyVenezuela())}`,
-      `────────────────────────`,
-      `📦 *Facturas cargadas:* ${totalesEmpresa.total}`,
-      `📥 *Por revisar:* ${totalesEmpresa.recibidas} | ⏳ *En revisión:* ${totalesEmpresa.enRevision}`,
-      `✅ *Retención hecha:* ${totalesEmpresa.retenidas} | ✖ *Descartadas:* ${totalesEmpresa.descartadas}`,
-      `👥 *Proveedores:* ${totalesEmpresa.proveedoresCount}`,
-      `🇻🇪 *Monto total (sin descartadas):* ${money(totalesEmpresa.bs, 'Bs')}`,
-      totalesEmpresa.usd != null && totalesEmpresa.vigentes > 0 ? `💵 *Equivalente:* ${money(totalesEmpresa.usd, 'USD')}` : '',
-      `────────────────────────`,
-      `_Módulo de Retenciones_`,
-    ];
-    return lineas.filter(Boolean).join('\n');
-  }, [empresa, totalesEmpresa]);
-
-  return (
-    <Modal title={`Reporte · ${empresa.nombreCorto || empresa.nombre}`} onClose={onClose} size="md">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-        <div style={{ background: 'var(--surface-2)', padding: '0.85rem', borderRadius: 'var(--r-md)', border: '1px solid var(--border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <strong style={{ fontSize: '1.05rem', display: 'block' }}>{empresa.nombre}</strong>
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                RIF: {empresa.rif || 'Sin RIF'} {empresa.municipio ? `· ${empresa.municipio}` : ''}
-              </div>
-            </div>
-            <span style={{ color: empresa.colorBadge, fontSize: '1.5rem' }}>●</span>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginTop: '0.75rem', paddingTop: '0.6rem', borderTop: '1px solid var(--border)' }}>
-            <div>
-              <small className="muted" style={{ display: 'block', fontSize: '0.75rem' }}>TOTAL FACTURADO (BS)</small>
-              <strong style={{ fontSize: '1.2rem', color: 'var(--primary-2)' }}>{money(totalesEmpresa.bs, 'Bs')}</strong>
-              <small className="muted" style={{ display: 'block', fontSize: '0.72rem' }}>Sin las descartadas</small>
-            </div>
-            {totalesEmpresa.usd != null && totalesEmpresa.vigentes > 0 && (
-              <div>
-                <small className="muted" style={{ display: 'block', fontSize: '0.75rem' }}>EQUIVALENTE ($)</small>
-                <strong style={{ fontSize: '1.2rem' }}>{money(totalesEmpresa.usd, 'USD')}</strong>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '0.5rem', textAlign: 'center' }}>
-          <div style={{ background: 'var(--surface-1)', padding: '0.6rem', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)' }}>
-            <div style={{ fontSize: '1.2rem', fontWeight: 800 }}>{totalesEmpresa.total}</div>
-            <small className="muted" style={{ fontSize: '0.75rem' }}>Facturas cargadas</small>
-          </div>
-          <div style={{ background: 'var(--surface-1)', padding: '0.6rem', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)' }}>
-            <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#2563eb' }}>{totalesEmpresa.recibidas}</div>
-            <small className="muted" style={{ fontSize: '0.75rem' }}>Por revisar</small>
-          </div>
-          <div style={{ background: 'var(--surface-1)', padding: '0.6rem', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)' }}>
-            <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#d97706' }}>{totalesEmpresa.enRevision}</div>
-            <small className="muted" style={{ fontSize: '0.75rem' }}>En revisión</small>
-          </div>
-          <div style={{ background: 'var(--surface-1)', padding: '0.6rem', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)' }}>
-            <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#059669' }}>{totalesEmpresa.retenidas}</div>
-            <small className="muted" style={{ fontSize: '0.75rem' }}>Retención hecha</small>
-          </div>
-        </div>
-
-        <div style={{ marginTop: '0.5rem' }}>
-          <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: '0.35rem' }}>
-            📱 Enviar el resumen de la empresa por WhatsApp:
-          </div>
-          <CompartirWhatsapp texto={textoReporte} />
-        </div>
-      </div>
     </Modal>
   );
 }

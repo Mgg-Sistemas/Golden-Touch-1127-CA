@@ -1,3 +1,5 @@
+import { mesCargaBuzon, nombreMesCarga, ordenarCargasBuzon } from './mesesBuzon';
+import { Fragment } from 'react';
 /* ============================================================
    Golden Touch · Retenciones · Buzón Móvil de Facturas
    Vista de teléfono optimizada para cargar y gestionar facturas
@@ -111,6 +113,7 @@ export function RetencionesMovilView() {
   const [empresaRecienCreada, setEmpresaRecienCreada] = useState<string | null>(null);
   const [sonidoHabilitado, setSonidoHabilitado] = useState(isSonidoRetencionesHabilitado());
   const [busqueda, setBusqueda] = useState('');
+  const [mesCarga, setMesCarga] = useState(() => mesCargaBuzon(new Date().toISOString()));
   const [estatusFiltro, setEstatusFiltro] = useState<string>('todas');
   // Para avisar solo cuando ENTRA una factura nueva: por el SELLO de creación más
   // reciente, no por el conteo. Si entra 1 y se borra 1 en la misma recarga el conteo
@@ -182,10 +185,10 @@ export function RetencionesMovilView() {
   const facturasFiltradas = useMemo(() => {
     // C-h: además del filtro por empresa (chips), búsqueda por texto y filtro de
     // estado, como la vista PC, para organizar aunque no se sepa qué se busca.
-    let xs = empresaFiltro === 'todas' ? facturas : facturas.filter((f) => f.empresaId === empresaFiltro);
+    let xs = ordenarCargasBuzon(facturas, mesCarga).filter((f) => empresaFiltro === 'todas' || f.empresaId === empresaFiltro);
     if (estatusFiltro !== 'todas') xs = xs.filter((f) => f.estatus === estatusFiltro);
     return filtrarPorTexto(xs, busqueda);
-  }, [facturas, empresaFiltro, estatusFiltro, busqueda]);
+  }, [facturas, empresaFiltro, estatusFiltro, busqueda, mesCarga]);
 
   const empresaSeleccionadaNombre = useMemo(() => {
     if (empresaFiltro === 'todas') return 'todas las empresas';
@@ -383,6 +386,10 @@ export function RetencionesMovilView() {
                 ) : null;
               })()}
 
+              <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                <label>Mes de carga <input type="month" className="input" value={mesCarga} onChange={(e) => setMesCarga(e.target.value)} /></label>
+                <button type="button" className="btn btn-ghost" onClick={() => setMesCarga('')}>Todos los meses</button>
+              </div>
               {/* C-h: búsqueda + filtro de estado (como la vista PC) */}
               <div className="buzon-movil-filtros" style={{ display: 'flex', flexDirection: 'column', gap: '.5rem', margin: '.5rem 0' }}>
                 <input
@@ -446,14 +453,16 @@ export function RetencionesMovilView() {
                 </div>
               ) : (
                 <div>
-                  {facturasFiltradas.map((fac) => {
+                  {facturasFiltradas.map((fac, indice) => {
                     const estConfig = estatusDe(fac);
                     const fotosCount = fac.adjuntos.filter((a) => a.tipo === 'imagen').length;
                     const pdfsCount = fac.adjuntos.filter((a) => a.tipo === 'pdf').length;
                     const montos = montosDeFactura(fac);
 
                     return (
-                      <div key={fac.id} className="buzon-card">
+                      <Fragment key={fac.id}>
+                      {(indice === 0 || mesCargaBuzon(fac.createdAt) !== mesCargaBuzon(facturasFiltradas[indice - 1].createdAt)) && <h3>{nombreMesCarga(mesCargaBuzon(fac.createdAt))} · mes de carga</h3>}
+                      <div className="buzon-card">
                         <div className="buzon-card-header">
                           <span className="buzon-card-empresa">
                             🏢 {fac.empresaNombre || 'Empresa'}
@@ -523,6 +532,7 @@ export function RetencionesMovilView() {
                           )}
                         </div>
                       </div>
+                      </Fragment>
                     );
                   })}
                 </div>

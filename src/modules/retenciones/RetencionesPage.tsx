@@ -1,7 +1,6 @@
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
 import {
   BannerRecordatorioJornada,
-  BotonReporteDia,
   ConfigRecordatorioJornadaModal,
   useRecordatorioJornada,
 } from '@/shared/ui/RecordatorioJornada';
@@ -594,7 +593,7 @@ export function RetencionesPage() {
         <BannerRecordatorioJornada
           moduloLabel="Retenciones"
           rec={recJornada}
-          onAbrirReporte={() => setVerReporteDia(true)}
+          onAbrirReporte={() => { setVista('reportes'); setVerReporteDia(true); }}
           onAbrirConfig={recJornada.puedeConfigurar ? () => setVerConfigAviso(true) : undefined}
         />
       )}
@@ -611,11 +610,6 @@ export function RetencionesPage() {
         )}
         <div className="lfv8-cabeza-acciones">
           <button className="btn btn-ghost" onClick={() => setParametros(true)}>⚙ Parámetros</button>
-          <BotonReporteDia
-            avisoActivo={recJornada.avisoActivo}
-            onClick={() => setVerReporteDia(true)}
-            onConfigClick={recJornada.puedeConfigurar ? () => setVerConfigAviso(true) : undefined}
-          />
           {buzonVisible && puedeVista('retenciones') && (
             <Link to="/app/retenciones/telefono" className="btn btn-ghost" style={{ textDecoration: 'none', position: 'relative' }} title={buzonNuevas > 0 ? `${buzonNuevas} factura(s) nueva(s) en el buzón` : 'Abrir vista móvil de facturas'} onClick={marcarBuzonVisto}>
               📱 Teléfono
@@ -663,6 +657,7 @@ export function RetencionesPage() {
       {/* ── Libro fiscal consolidado (con switch interno entre vista por factura, lista o por impuesto) ── */}
       {(vista === 'agrupada' || vista === 'libro') && (
         <LibroFiscalView
+          reportesEnPestana
           canWrite={canWrite}
           actor={actor}
           actorName={actorName}
@@ -705,7 +700,7 @@ export function RetencionesPage() {
       )}
 
       {/* ── Auditoría Fiscal (concisa y explícita) ── */}
-      {vista === 'auditoria' && <AuditoriaRetenciones />}
+      {vista === 'auditoria' && <AuditoriaRetenciones exportable={false} />}
 
       {/* ── Reintegros pendientes de proveedores (post-pago) ── */}
       {vista === 'reintegros' && (

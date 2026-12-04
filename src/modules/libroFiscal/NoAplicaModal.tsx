@@ -42,6 +42,7 @@ export function NoAplicaModal({ objetivo: o, actor, actorName, onClose, onHecho 
   const [motivoId, setMotivoId] = useState('');
   const [motivoTexto, setMotivoTexto] = useState('');
   const [detalle, setDetalle] = useState('');
+  const [causa, setCausa] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [alcance, setAlcance] = useState(o.impuestos ? 'factura' : o.impuestoClave);
@@ -67,6 +68,7 @@ export function NoAplicaModal({ objetivo: o, actor, actorName, onClose, onHecho 
   async function guardar() {
     setError(null);
     if (usaTexto && !motivoTexto.trim()) { setError('Indica el motivo: por qué no corresponde retener.'); return; }
+    if (causa && !detalle.trim()) { setError('Detalla la naturaleza de la compra o el período histórico y el fundamento de la decisión.'); return; }
     if (elegido?.requiereTexto && !detalle.trim()) { setError(`El motivo «${elegido.texto}» pide un detalle.`); return; }
     setGuardando(true);
     try {
@@ -74,7 +76,7 @@ export function NoAplicaModal({ objetivo: o, actor, actorName, onClose, onHecho 
         ordenId: o.ordenId, origenTipo: o.origenTipo, proveedorId: o.proveedorId, proveedorNombre: o.proveedorNombre,
         moneda: o.moneda, total: o.total, impuestoClave: alcance,
         impuestoClaves: alcance === 'factura' ? impuestos.map((i) => i.clave) : [alcance],
-        buzon: o.buzon, empresaId: o.empresaId,
+        buzon: o.buzon, empresaId: o.empresaId, fechaDocumento: o.fechaDocumento,
         motivoId: usaTexto ? null : motivoId, motivoTexto: usaTexto ? motivoTexto : null, detalle, actor, actorName,
       });
       toast(`${alcance === 'factura' ? 'Factura' : impuestos.find((i) => i.clave === alcance)?.nombre} de ${o.codigo}: marcado «no aplica».`, 'success');
@@ -97,16 +99,29 @@ export function NoAplicaModal({ objetivo: o, actor, actorName, onClose, onHecho 
       </p>
       {o.impuestos && <div className="form-row">
         <label>¿Qué no aplica?</label>
-        <select className="select" value={alcance} onChange={(e) => setAlcance(e.target.value)} disabled={guardando}>
+        <select className="select" value={alcance} onChange={(e) => { setAlcance(e.target.value); setCausa(''); }} disabled={guardando}>
           <option value="factura">La factura no es retenible (todos los impuestos pendientes)</option>
           {impuestos.map((i) => <option key={i.clave} value={i.clave}>Solo {i.nombre}</option>)}
         </select>
       </div>}
       <div className="form-row">
+        <label>Casos frecuentes (elige y completa el motivo)</label>
+        <select className="select" value={causa} disabled={guardando} onChange={(e) => {
+          const value = e.target.value;
+          setCausa(value); setMotivoId(MOTIVO_OTRO);
+          setMotivoTexto(value === 'naturaleza' ? 'No corresponde retención por la naturaleza de la compra o servicio.' : value === 'historica' ? 'Registro histórico anterior al inicio de las retenciones mediante este sistema.' : '');
+        }}>
+          <option value="">Seleccionar o escribir otro motivo</option>
+          <option value="naturaleza">Naturaleza de la compra o servicio</option>
+          <option value="historica">OC histórica anterior al uso del sistema</option>
+        </select>
+        <small className="muted">La antigüedad no implica una exención automática. Confirma los impuestos afectados y deja el fundamento; las retenciones existentes se conservan.</small>
+      </div>
+      <div className="form-row">
         <label>Motivo</label>
         {motivos === null && <small className="muted">Leyendo los motivos…</small>}
         {motivos && motivos.length > 0 && (
-          <select className="select" value={motivoId} onChange={(e) => setMotivoId(e.target.value)}>
+          <select className="select" value={motivoId} onChange={(e) => { setMotivoId(e.target.value); if (e.target.value !== MOTIVO_OTRO) setCausa(''); }}>
             <option value="">— Elige el motivo —</option>
             {motivos.map((m) => <option key={m.id} value={m.id}>{m.texto}</option>)}
             <option value={MOTIVO_OTRO}>Otro (escribirlo)</option>
@@ -121,7 +136,7 @@ export function NoAplicaModal({ objetivo: o, actor, actorName, onClose, onHecho 
         )}
       </div>
       <div className="form-row">
-        <label>Detalle {elegido?.requiereTexto ? '(obligatorio)' : '(opcional)'}</label>
+        <label>Detalle {elegido?.requiereTexto || causa ? '(obligatorio)' : '(opcional)'}</label>
         <textarea className="input" rows={2} value={detalle} onChange={(e) => setDetalle(e.target.value)} />
       </div>
     </Modal>
