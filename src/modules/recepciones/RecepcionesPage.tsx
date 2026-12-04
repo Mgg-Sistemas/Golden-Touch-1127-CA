@@ -1371,6 +1371,8 @@ function ConciliacionModal({ numeroActual, onSaved, canWrite, actor, actorName, 
 
   async function guardar() {
     const d = draft; if (!d) return;
+    if ((!d.id || d.numero !== lista.find((f) => f.id === d.id)?.numero) &&
+      !window.confirm(`¿Guardar la conciliación como recepción N.º ${d.numero}?`)) return;
     setGuardando(true);
     try {
       const campos = { fecha: fechaRecepcionIso(d.fecha ?? '', lista.find((f) => f.id === d.id)?.fecha), peso_kg_total: d.peso_kg_total, kg_bolsas: d.kg_bolsas, muestras_lab: d.muestras_lab, centros: d.centros, observacion: d.observacion };
@@ -1378,8 +1380,7 @@ function ConciliacionModal({ numeroActual, onSaved, canWrite, actor, actorName, 
         await actualizarConciliacion(d.id, { numero: d.numero, ...campos });
         toast(`Conciliación N° ${d.numero} actualizada`, 'success');
       } else {
-        const c = await crearConciliacion({ numero: d.numero, fecha: campos.fecha, actor, actorName });
-        await actualizarConciliacion(c.id, campos);
+        await crearConciliacion({ numero: d.numero, actor, actorName, ...campos });
         toast(`Conciliación N° ${d.numero} guardada`, 'success');
       }
       await Promise.all([cargar(), onSaved()]);
@@ -1700,11 +1701,13 @@ function TotalesModal({ numeroActual, onSaved, canWrite, actor, actorName, pesoT
 
   async function guardar() {
     const d = draft; if (!d) return;
+    if ((!d.id || d.numero !== lista.find((f) => f.id === d.id)?.numero) &&
+      !window.confirm(`¿Guardar los totales como recepción N.º ${d.numero}?`)) return;
     setGuardando(true);
     try {
       const campos = { fecha: fechaRecepcionIso(d.fecha ?? '', lista.find((f) => f.id === d.id)?.fecha), centros: d.centros, gastos: d.gastos, pesos_kg: d.pesos_kg, humedad_prov: humProvCalc, humedad_final: humAdicCalc, fe_esteril: d.fe_esteril, observacion: d.observacion };
       if (d.id) { await actualizarTotales(d.id, { numero: d.numero, ...campos }); toast(`Totales N° ${d.numero} actualizados`, 'success'); }
-      else { const c = await crearTotales({ numero: d.numero, fecha: campos.fecha, actor, actorName }); await actualizarTotales(c.id, campos); toast(`Totales N° ${d.numero} guardados`, 'success'); }
+      else { await crearTotales({ numero: d.numero, actor, actorName, ...campos }); toast(`Totales N° ${d.numero} guardados`, 'success'); }
       await Promise.all([cargar(), onSaved()]); setMode('list'); setDraft(null);
     } catch (e) { toast(e instanceof Error ? e.message : 'No se pudieron guardar los totales', 'error'); }
     finally { setGuardando(false); }
@@ -1890,9 +1893,19 @@ function CierresModal({ numeroActual, canWrite, actor, actorName, onCerrado, onC
 
   function abrirCerrar() { setNumero(numeroActual ?? lista.reduce((m, c) => Math.max(m, c.numero), 0) + 1); setObs(''); setMode('cerrar'); }
   async function confirmarCierre() {
+    if (cerrando) return;
+    const numeroConfirmado = numeroActual ?? numero;
+    if (!window.confirm(`¿Cerrar la recepción N.º ${numeroConfirmado} y guardarla en el histórico?`)) return;
     setCerrando(true);
     try {
-      const c = await cerrarRecepcion({ numero: numeroActual ?? numero, actor, actorName, observacion: obs, almacen: 'General', subalmacen: null });
+      const [conciliaciones, totales] = await Promise.all([listConciliaciones(), listTotales()]);
+      const vigente = numeroRecepcionActual(conciliaciones, totales);
+      if (vigente != null && vigente !== numeroConfirmado) {
+        onCerrado?.();
+        toast(`El número vigente cambió a ${vigente}. Confirma el cierre con el número actualizado.`, 'warning');
+        return;
+      }
+      const c = await cerrarRecepcion({ numero: numeroConfirmado, actor, actorName, observacion: obs, almacen: 'General', subalmacen: null });
       await cargar(); setMode('list');
       // La foto quedó guardada en el histórico y los datos de trabajo se borraron:
       // refrescamos la hoja del padre para que quede EN BLANCO al instante.

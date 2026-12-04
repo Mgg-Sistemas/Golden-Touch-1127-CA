@@ -859,7 +859,10 @@ export async function listConciliaciones(): Promise<Conciliacion[]> {
 }
 
 /** Crea una conciliación. El N° lo pide el usuario la 1ª vez; luego sugiere máx+1. */
-export async function crearConciliacion(input: { numero?: number | null; fecha?: string; actor: string; actorName?: string | null }): Promise<Conciliacion> {
+export async function crearConciliacion(input: {
+  numero?: number | null; fecha?: string; actor: string; actorName?: string | null;
+  peso_kg_total?: number; kg_bolsas?: number; muestras_lab?: number; centros?: ConciliacionCentro[]; observacion?: string;
+}): Promise<Conciliacion> {
   let numero = input.numero != null ? Math.max(1, Math.round(num(input.numero))) : 0;
   if (!numero) {
     const { data: rows } = await supabase.from(TABLE_CONCIL).select('numero');
@@ -867,10 +870,12 @@ export async function crearConciliacion(input: { numero?: number | null; fecha?:
     for (const r of (rows ?? []) as Array<{ numero: number | null }>) max = Math.max(max, num(r.numero));
     numero = max + 1;
   }
+  const base = { peso_kg_total: input.peso_kg_total ?? 0, kg_bolsas: input.kg_bolsas ?? 0, muestras_lab: input.muestras_lab ?? 0, centros: input.centros ?? [] };
+  const t = calcConciliacion(base);
   const { data, error } = await supabase.from(TABLE_CONCIL).insert({
     ...(input.fecha ? { fecha: input.fecha } : {}),
-    numero, peso_kg_total: 0, kg_bolsas: 0, muestras_lab: 0, centros: [],
-    reportado: 0, faltante: 0, no_llego: 0, porcentaje: 0,
+    numero, ...base, observacion: input.observacion?.trim() || null,
+    reportado: t.reportado, faltante: t.faltante, no_llego: t.noLlego, porcentaje: t.porcentaje,
     created_by: input.actor, actor_name: input.actorName ?? null,
   }).select('*').single();
   if (error) throw error;
@@ -987,7 +992,11 @@ export async function listTotales(): Promise<TotalesDoc[]> {
   return (data ?? []).map((r) => normTot(r as Record<string, unknown>));
 }
 
-export async function crearTotales(input: { numero?: number | null; fecha?: string; actor: string; actorName?: string | null }): Promise<TotalesDoc> {
+export async function crearTotales(input: {
+  numero?: number | null; fecha?: string; actor: string; actorName?: string | null;
+  centros?: TotalCentro[]; gastos?: number; pesos_kg?: number; humedad_prov?: number; humedad_final?: number;
+  fe_esteril?: number; observacion?: string;
+}): Promise<TotalesDoc> {
   let numero = input.numero != null ? Math.max(1, Math.round(num(input.numero))) : 0;
   if (!numero) {
     const { data: rows } = await supabase.from(TABLE_TOT).select('numero');
@@ -995,8 +1004,16 @@ export async function crearTotales(input: { numero?: number | null; fecha?: stri
     for (const r of (rows ?? []) as Array<{ numero: number | null }>) max = Math.max(max, num(r.numero));
     numero = max + 1;
   }
+  const base = {
+    centros: input.centros ?? [], gastos: input.gastos ?? 0, pesos_kg: input.pesos_kg ?? 0,
+    humedad_prov: input.humedad_prov ?? 0, humedad_final: input.humedad_final ?? 0, fe_esteril: input.fe_esteril ?? 0,
+  };
+  const c = calcTotales(base);
   const { data, error } = await supabase.from(TABLE_TOT).insert({
-    numero, ...(input.fecha ? { fecha: input.fecha } : {}), centros: [], gastos: 0, pesos_kg: 0, humedad_prov: 0, humedad_final: 0, fe_esteril: 0,
+    numero, ...(input.fecha ? { fecha: input.fecha } : {}), ...base, observacion: input.observacion?.trim() || null,
+    total_sno2_minas: c.totalSnO2Minas, total_moneda_minas: c.totalMonedaMinas, precio_minas: c.precioMinas,
+    tasa_recep: c.tasaRecep, total_moneda_recep: c.totalMonedaRecep,
+    total_sno2_final: c.totalSnO2Final, total_moneda_final: c.totalMonedaFinal, tasa_final: c.tasaFinal,
     created_by: input.actor, actor_name: input.actorName ?? null,
   }).select('*').single();
   if (error) throw error;
