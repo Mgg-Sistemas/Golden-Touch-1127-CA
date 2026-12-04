@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
+import { dateTime } from '@/shared/lib/format';
+import { filtrarRecepcionesPorPeso, MostrarRecepcionesCero } from './MostrarRecepcionesCero';
 import { kgRecepcion, totalesRecepcion, whatsappResumenRecepcion, type ResumenProcedencia } from './resumenGeneralRecepcion';
 
 export function RecepcionWhatsapp({ texto, onClose }: { texto: string; onClose: () => void }) {
@@ -15,7 +17,13 @@ export function RecepcionWhatsapp({ texto, onClose }: { texto: string; onClose: 
 export function RecepcionGeneral({ filas, onClose }: { filas: ResumenProcedencia[]; onClose: () => void }) {
   const [checks, setChecks] = useState<Record<string, boolean>>({});
   const [mensaje, setMensaje] = useState<string | null>(null);
-  const visibles = filas.filter((f) => checks[f.nombre] ?? f.tieneDatos);
+  const [mostrarCeros, setMostrarCeros] = useState(false);
+  const incluido = (f: ResumenProcedencia) => checks[f.nombre] ?? (f.tieneDatos || (mostrarCeros && f.recepciones.length > 0));
+  const visibles = filas.filter(incluido);
+  const historial = filtrarRecepcionesPorPeso(
+    visibles.flatMap((f) => f.recepciones.map((r) => ({ ...r, nombreProcedencia: f.nombre }))),
+    mostrarCeros,
+  ).sort((a, b) => b.fecha_hora.localeCompare(a.fecha_hora));
   const t = totalesRecepcion(visibles);
   const sinDatos = !visibles.some((f) => f.tieneDatos);
   async function verPdf() {
@@ -46,7 +54,7 @@ export function RecepcionGeneral({ filas, onClose }: { filas: ResumenProcedencia
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.55rem' }}>
           {filas.map((f) => (
             <label key={f.nombre} style={{ display: 'flex', alignItems: 'center', gap: '.45rem' }}>
-              <input type="checkbox" checked={checks[f.nombre] ?? f.tieneDatos} onChange={(e) => {
+              <input type="checkbox" checked={incluido(f)} onChange={(e) => {
                 const marcado = e.currentTarget.checked;
                 setChecks((prev) => ({ ...prev, [f.nombre]: marcado }));
               }} />
@@ -72,6 +80,28 @@ export function RecepcionGeneral({ filas, onClose }: { filas: ResumenProcedencia
           </table>
         </div>
       ) : <p className="hint muted">Selecciona una procedencia para ver el resumen.</p>}
+      <section className="card" style={{ marginTop: '1rem' }}>
+        <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '.5rem' }}>
+          <span>📜 Historial de las procedencias seleccionadas</span>
+          <MostrarRecepcionesCero marcado={mostrarCeros} onChange={setMostrarCeros} />
+        </div>
+        {historial.length > 0 ? (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Ítem</th><th>Fecha y hora</th><th className="num">Peso (kg)</th><th>Procedencia</th></tr></thead>
+              <tbody>
+                {historial.map((r) => (
+                  <tr key={r.id}>
+                    <td className="mono">{r.item}</td><td>{dateTime(r.fecha_hora)}</td>
+                    <td className="num mono">{kgRecepcion(Number(r.peso_kg))}</td><td>{r.nombreProcedencia}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot><tr><th colSpan={2}>Total histórico · {historial.length} recepciones</th><th className="num">{kgRecepcion(historial.reduce((sum, r) => sum + Number(r.peso_kg), 0))}</th><th /></tr></tfoot>
+            </table>
+          </div>
+        ) : <p className="hint muted">Sin recepciones en el historial.</p>}
+      </section>
       {mensaje && <RecepcionWhatsapp texto={mensaje} onClose={() => setMensaje(null)} />}
     </Modal>
   );

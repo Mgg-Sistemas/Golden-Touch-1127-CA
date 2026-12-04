@@ -9,6 +9,7 @@ archivos. Ambos compilan con su propio repositorio y sus dependencias instaladas
 | `fechaRecepcion.ts` | Conversión entre controles de fecha, hora de Caracas e ISO |
 | `numeroRecepcion.ts` | Elección del número del documento de trabajo de la recepción |
 | `FechaResumenRecepcion.tsx` | Edición de fecha del resumen con los permisos y el repositorio del producto |
+| `MostrarRecepcionesCero.tsx` | Filtro de filas de 0 kg y casilla para mostrarlas |
 
 La unidad de trabajo sigue siendo la hoja de recepción en GT y el centro de
 recepción en MGG. Las consultas, las políticas de Supabase, las migraciones,
