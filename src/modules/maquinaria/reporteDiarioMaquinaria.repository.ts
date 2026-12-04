@@ -1,6 +1,6 @@
 import { supabase } from '@/shared/lib/supabase';
 import { todasLasFilas } from '@/shared/lib/todasLasFilas';
-import type { DatosJornadaMaquinaria, EquipoJornada, LecturaJornada } from './reporteDiarioMaquinaria';
+import type { DatosJornadaMaquinaria, DocumentoJornada, EquipoJornada, LecturaJornada } from './reporteDiarioMaquinaria';
 import type { MantenimientoMaquinaria } from './maquinariaMant.repository';
 import type { EventoEstado, LavadoEquipo, OrdenServicio } from './flota.repository';
 
@@ -25,7 +25,7 @@ export async function cargarJornadaMaquinaria(fecha: string): Promise<DatosJorna
       throw new Error(`No se pudo cargar ${rotulo}. ${mensaje}`);
     }
   }
-  const [equipos, mantenimientos, estados, lavados, lecturas, creadas, cerradas, modificadas] = await Promise.all([
+  const [equipos, mantenimientos, estados, lavados, lecturas, creadas, cerradas, modificadas, documentosCargados, documentosEditados] = await Promise.all([
     leer<EquipoJornada>('maquinaria_equipos', 'el catálogo de equipos', undefined, 'id,equipo,placa,propietario,created_at,created_by'),
     leer<MantenimientoMaquinaria>('maquinaria_mantenimientos', 'los mantenimientos de la jornada', 'created_at'),
     leer<EventoEstado>('maquinaria_estado_eventos', 'los cambios de estado de la jornada', 'created_at'),
@@ -35,7 +35,10 @@ export async function cargarJornadaMaquinaria(fecha: string): Promise<DatosJorna
     leer<OrdenServicio>('maquinaria_ordenes_servicio', 'las órdenes creadas', 'created_at'),
     leer<OrdenServicio>('maquinaria_ordenes_servicio', 'las órdenes cerradas', 'cerrada_at'),
     leer<OrdenServicio>('maquinaria_ordenes_servicio', 'las órdenes actualizadas', 'updated_at'),
+    leer<DocumentoJornada>('maquinaria_documentos', 'los documentos cargados', 'created_at', 'id,equipo_id,created_at,updated_at'),
+    leer<DocumentoJornada>('maquinaria_documentos', 'los documentos actualizados', 'updated_at', 'id,equipo_id,created_at,updated_at'),
   ]);
   const ordenes = [...new Map([...creadas, ...cerradas, ...modificadas].map((o) => [o.id, o])).values()];
-  return { equipos, mantenimientos, estados, lavados, lecturas, ordenes };
+  const documentos = [...new Map([...documentosCargados, ...documentosEditados].map((d) => [d.id, d])).values()];
+  return { equipos, mantenimientos, estados, lavados, lecturas, ordenes, documentos };
 }

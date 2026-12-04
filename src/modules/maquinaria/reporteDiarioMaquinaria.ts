@@ -3,8 +3,10 @@ import { ESTADOS_EQUIPO, ORDEN_ESTADOS } from './flota';
 import type { MaquinariaEquipo } from './maquinariaEquipos.repository';
 import type { MantenimientoMaquinaria } from './maquinariaMant.repository';
 import type { EventoEstado, LavadoEquipo, OrdenServicio } from './flota.repository';
+import type { DocumentoEquipo } from './maquinariaDocumentos.repository';
 
 export type EquipoJornada = Pick<MaquinariaEquipo, 'id' | 'equipo' | 'placa' | 'propietario' | 'created_at' | 'created_by'>;
+export type DocumentoJornada = Pick<DocumentoEquipo, 'id' | 'equipo_id' | 'created_at' | 'updated_at'>;
 export interface LecturaJornada {
   id: string; equipo_id: string; fecha: string; created_at: string; horometro: number | null; kilometraje: number | null;
   nota: string | null; es_correccion: boolean; actor: string | null; actor_name: string | null;
@@ -16,10 +18,11 @@ export interface DatosJornadaMaquinaria {
   estados: EventoEstado[];
   lavados: LavadoEquipo[];
   lecturas: LecturaJornada[];
+  documentos: DocumentoJornada[];
 }
 export const CATEGORIAS_JORNADA = {
   alta: 'Altas de equipos', mantenimiento: 'Mantenimientos', orden: 'Órdenes de servicio',
-  estado: 'Cambios de estado', lectura: 'Lecturas', lavado: 'Lavados',
+  estado: 'Cambios de estado', lectura: 'Lecturas', lavado: 'Lavados', documento: 'Documentación',
 };
 export type CategoriaJornada = keyof typeof CATEGORIAS_JORNADA;
 export interface ActividadMaquinaria {
@@ -32,6 +35,24 @@ const medidores = (r: { horometro: number | null; kilometraje: number | null }) 
   r.kilometraje != null ? `Odómetro: ${Number(r.kilometraje).toLocaleString('es-VE')} km` : '',
 ].filter(Boolean).join(' · ');
 const tipoVisible = (s?: string | null) => limpio(s).replace(/_/g, ' ');
+
+/** Documentos únicos, según carga y última actualización; sin detalles de archivos. */
+export function resumirDocumentosJornada(documentos: readonly DocumentoJornada[], fecha: string, equipoId = ''): { cargados: number; editados: number; equipoIds: string[] } {
+  let cargados = 0;
+  let editados = 0;
+  const equipos = new Set<string>();
+  for (const d of new Map(documentos.map((d) => [d.id, d])).values()) {
+    if (equipoId && d.equipo_id !== equipoId) continue;
+    const carga = fechaEnCaracas(d.created_at) === fecha;
+    // updated_at se inicializa también al insertar: eso no es una edición.
+    const edicion = !!d.updated_at && fechaEnCaracas(d.updated_at) === fecha
+      && new Date(d.updated_at).getTime() > new Date(d.created_at).getTime();
+    if (carga) cargados++;
+    if (edicion) editados++;
+    if (carga || edicion) equipos.add(d.equipo_id);
+  }
+  return { cargados, editados, equipoIds: [...equipos] };
+}
 
 /** Actividad registrada en la jornada VE; las fechas operativas distintas se hacen visibles. */
 export function actividadesDeJornada(datos: DatosJornadaMaquinaria, fecha: string): ActividadMaquinaria[] {
@@ -66,18 +87,21 @@ export function actividadesDeJornada(datos: DatosJornadaMaquinaria, fecha: strin
 
 export function armarReporteDiarioMaquinaria(datos: DatosJornadaMaquinaria, fecha: string, equipoId = '', categorias: ReadonlySet<CategoriaJornada> = new Set(Object.keys(CATEGORIAS_JORNADA) as CategoriaJornada[]), resolverActor: (guardado: string | null, correo?: string | null) => string = (guardado, correo) => limpio(guardado || correo)): { texto: string; registros: number; equipos: number } {
   const actividades = actividadesDeJornada(datos, fecha).filter((a) => (!equipoId || a.equipoId === equipoId) && categorias.has(a.categoria));
-  const ids = [...new Set(actividades.map((a) => a.equipoId))];
+  const documentos = resumirDocumentosJornada(categorias.has('documento') ? datos.documentos : [], fecha, equipoId);
+  const totalActividad = actividades.length + documentos.cargados + documentos.editados;
+  const ids = [...new Set([...actividades.map((a) => a.equipoId), ...documentos.equipoIds])];
   const equipos = new Map(datos.equipos.map((e) => [e.id, e]));
   const lineas = ['📲 *REPORTE DEL DÍA · CONTROL DE MAQUINARIA Y VEHÍCULOS*', `📅 Fecha: ${formatoFechaCorta(fecha)}`,
-    '📝 Actividad registrada en el sistema en la fecha seleccionada.', `🚜 Equipos con actividad: ${ids.length} · Eventos: ${actividades.length}`,
+    '📝 Actividad registrada en el sistema en la fecha seleccionada.', `🚜 Equipos con actividad: ${ids.length} · Eventos: ${totalActividad}`,
     equipoId ? `🔎 Equipo: ${limpio(equipos.get(equipoId)?.equipo) || 'Equipo seleccionado'}` : '🔎 Todos los equipos',
     `📋 Incluye: ${[...categorias].map((c) => CATEGORIAS_JORNADA[c]).join(', ') || 'ninguna categoría'}`];
   for (const c of Object.keys(CATEGORIAS_JORNADA) as CategoriaJornada[]) {
     const n = actividades.filter((a) => a.categoria === c).length;
     if (n) lineas.push(`📌 ${CATEGORIAS_JORNADA[c]}: ${n}${c === 'orden' ? ' eventos' : ''}`);
   }
-  if (!actividades.length) lineas.push('', '✅ Sin actividad registrada para la fecha y los filtros seleccionados.');
-  const titulos: Record<CategoriaJornada, string> = { alta: 'Alta de equipo', mantenimiento: 'Mantenimiento', orden: 'Orden de servicio', estado: 'Cambio de estado', lectura: 'Lectura', lavado: 'Lavado' };
+  if (categorias.has('documento')) lineas.push(`📎 Documentación: cargas ${documentos.cargados} · actualizaciones ${documentos.editados} · equipos ${documentos.equipoIds.length}.`);
+  if (!totalActividad) lineas.push('', '✅ Sin actividad registrada para la fecha y los filtros seleccionados.');
+  const titulos: Record<CategoriaJornada, string> = { alta: 'Alta de equipo', mantenimiento: 'Mantenimiento', orden: 'Orden de servicio', estado: 'Cambio de estado', lectura: 'Lectura', lavado: 'Lavado', documento: 'Documentación' };
   const nombreLegible = (guardado: string | null, correo?: string | null, ausente = 'No registrado') => {
     const resuelto = limpio(resolverActor(guardado, correo));
     return resuelto.includes('@') || /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(resuelto) ? 'Nombre no disponible' : resuelto || ausente;
@@ -94,5 +118,5 @@ export function armarReporteDiarioMaquinaria(datos: DatosJornadaMaquinaria, fech
       `Hora: ${hora}`);
     if (a.fechaActividad) lineas.push(`Fecha de actividad: ${formatoFechaCorta(a.fechaActividad)}`);
   });
-  return { texto: lineas.join('\n'), registros: actividades.length, equipos: ids.length };
+  return { texto: lineas.join('\n'), registros: totalActividad, equipos: ids.length };
 }

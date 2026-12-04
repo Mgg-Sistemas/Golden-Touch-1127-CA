@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { actividadesDeJornada, armarReporteDiarioMaquinaria, type DatosJornadaMaquinaria } from './reporteDiarioMaquinaria';
+import { actividadesDeJornada, armarReporteDiarioMaquinaria, resumirDocumentosJornada, type DatosJornadaMaquinaria, type DocumentoJornada } from './reporteDiarioMaquinaria';
 import type { MantenimientoMaquinaria } from './maquinariaMant.repository';
 import type { OrdenServicio } from './flota.repository';
 import { nombreVisible } from '@/shared/lib/directorioUsuarios';
 
-const vacio = (): DatosJornadaMaquinaria => ({ equipos: [{ id: 'eq-1', equipo: 'Equipo de prueba', placa: 'PRUEBA', propietario: 'Propietario de prueba', created_at: '2026-01-01T10:00:00Z', created_by: 'usuario-prueba' }], mantenimientos: [], ordenes: [], estados: [], lavados: [], lecturas: [] });
+const vacio = (): DatosJornadaMaquinaria => ({ equipos: [{ id: 'eq-1', equipo: 'Equipo de prueba', placa: 'PRUEBA', propietario: 'Propietario de prueba', created_at: '2026-01-01T10:00:00Z', created_by: 'usuario-prueba' }], mantenimientos: [], ordenes: [], estados: [], lavados: [], lecturas: [], documentos: [] });
 const mantenimiento = (extra: Partial<MantenimientoMaquinaria> = {}): MantenimientoMaquinaria => ({
   id: 'mant-1', equipo_id: 'eq-1', created_at: '2026-12-05T03:30:00Z', fecha: '2026-12-04', tipo: 'cambio_aceite', tipos: ['cambio_aceite'],
   pieza: null, horometro: 100, kilometraje: null, alerta_km: null, aceite_lts: 10, refrigerante_lts: null, gasoil_lts: null,
@@ -12,6 +12,30 @@ const mantenimiento = (extra: Partial<MantenimientoMaquinaria> = {}): Mantenimie
 });
 
 describe('reporte de la actividad diaria de Maquinaria', () => {
+  it('resume documentos únicos y distingue la carga inicial de una actualización real, con corte de Caracas', () => {
+    const documento = (id: string, created_at: string, updated_at = created_at, equipo_id = 'eq-1'): DocumentoJornada => ({ id, equipo_id, created_at, updated_at });
+    const nuevo = documento('nuevo', '2026-12-05T03:30:00Z');
+    const documentos = [nuevo, nuevo,
+      documento('editado', '2026-11-01T10:00:00Z', '2026-12-04T14:00:00Z', 'eq-2'),
+      documento('ambos', '2026-12-04T12:00:00Z', '2026-12-04T13:00:00Z'),
+      documento('mañana', '2026-12-05T04:00:00Z'),
+      documento('ayer', '2026-12-04T03:59:59Z')];
+    expect(resumirDocumentosJornada(documentos, '2026-12-04')).toEqual({ cargados: 2, editados: 2, equipoIds: ['eq-1', 'eq-2'] });
+    expect(resumirDocumentosJornada(documentos, '2026-12-04', 'eq-2')).toEqual({ cargados: 0, editados: 1, equipoIds: ['eq-2'] });
+  });
+  it('presenta solo un resumen documental y lo incluye en totales y filtros, sin fichas individuales', () => {
+    const datos = vacio();
+    datos.documentos = [{ id: 'documento-privado', equipo_id: 'eq-1', created_at: '2026-11-01T10:00:00Z', updated_at: '2026-12-04T14:00:00Z' }];
+    const r = armarReporteDiarioMaquinaria(datos, '2026-12-04');
+    expect(r.registros).toBe(1); expect(r.equipos).toBe(1);
+    expect(r.texto).toContain('Documentación: cargas 0 · actualizaciones 1 · equipos 1.');
+    expect(r.texto).not.toContain('Sin actividad registrada');
+    expect(r.texto).not.toContain('documento-privado');
+    expect(r.texto).not.toContain('*1.');
+    const sinDocumentos = armarReporteDiarioMaquinaria(datos, '2026-12-04', '', new Set(['alta']));
+    expect(sinDocumentos.registros).toBe(0); expect(sinDocumentos.texto).not.toContain('📎 Documentación:');
+    expect(armarReporteDiarioMaquinaria(datos, '2026-12-04', 'eq-2').registros).toBe(0);
+  });
   it('presenta una lista de registros con estado, equipo, actividad, responsable y autor en líneas separadas', () => {
     const datos = vacio();
     const trabajo = 'Se reemplazó el sensor de freno de la unidad de prueba. Verificación completada.';

@@ -15,7 +15,7 @@ describe('lectura completa de la jornada de Maquinaria', () => {
     expect(rangoJornadaMaquinaria('2026-12-04')).toEqual({ desde: '2026-12-04T04:00:00.000Z', hasta: '2026-12-05T04:00:00.000Z' });
     expect(() => rangoJornadaMaquinaria('2026-02-31')).toThrow();
     await cargarJornadaMaquinaria('2026-12-04');
-    expect(mock.llamadas.filter((l) => l.metodo === 'gte')).toHaveLength(7);
+    expect(mock.llamadas.filter((l) => l.metodo === 'gte')).toHaveLength(9);
     expect(mock.llamadas.filter((l) => l.metodo === 'lt').every((l) => l.args[1] === '2026-12-05T04:00:00.000Z')).toBe(true);
     expect(mock.llamadas.some((l) => l.tabla === 'maquinaria_lecturas_unificadas')).toBe(false);
   });
@@ -29,5 +29,18 @@ describe('lectura completa de la jornada de Maquinaria', () => {
   it('rechaza la jornada completa ante un error de permisos o red para no compartir un reporte parcial', async () => {
     mock.paginas.set('maquinaria_lavados:created_at', [{ error: { message: 'Sin permiso de lectura' } }]);
     await expect(cargarJornadaMaquinaria('2026-12-04')).rejects.toThrow(/lavados/);
+  });
+  it('unifica documentos cargados y actualizados sin consultar nombres ni archivos', async () => {
+    const documento = { id: 'doc-1', equipo_id: 'eq-1', created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T11:00:00Z' };
+    for (const campo of ['created_at', 'updated_at']) mock.paginas.set(`maquinaria_documentos:${campo}`, [{ data: [documento] }]);
+    const datos = await cargarJornadaMaquinaria('2026-12-04');
+    expect(datos.documentos).toEqual([documento]);
+    const consultas = mock.llamadas.filter((l) => l.tabla === 'maquinaria_documentos' && l.metodo === 'select');
+    expect(consultas).toHaveLength(2);
+    expect(consultas.every((l) => l.args[0] === 'id,equipo_id,created_at,updated_at')).toBe(true);
+  });
+  it('avisa cuando no puede leer documentación en lugar de informar cero movimientos', async () => {
+    mock.paginas.set('maquinaria_documentos:updated_at', [{ error: { message: 'Error de conexión' } }]);
+    await expect(cargarJornadaMaquinaria('2026-12-04')).rejects.toThrow(/documentos actualizados/);
   });
 });

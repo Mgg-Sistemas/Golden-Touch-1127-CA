@@ -33,7 +33,7 @@ export function ReporteDiarioMaquinariaModal({ onClose }: { onClose: () => void 
     } finally { if (consulta === secuencia.current) setCargando(false); }
   }, [fecha]);
   useEffect(() => { void cargar(); return () => { secuencia.current++; }; }, [cargar]);
-  useRealtime(['maquinaria_equipos', 'maquinaria_mantenimientos', 'maquinaria_ordenes_servicio', 'maquinaria_estado_eventos', 'maquinaria_lecturas', 'maquinaria_lavados'], () => { void cargar(); });
+  useRealtime(['maquinaria_equipos', 'maquinaria_mantenimientos', 'maquinaria_ordenes_servicio', 'maquinaria_estado_eventos', 'maquinaria_lecturas', 'maquinaria_lavados', 'maquinaria_documentos'], () => { void cargar(); });
   const resultado = useMemo(() => datos ? armarReporteDiarioMaquinaria(datos, fecha, equipoId, categorias, quien) : null, [datos, fecha, equipoId, categorias, quien]);
   const controles = <>
     <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
