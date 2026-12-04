@@ -714,6 +714,7 @@ const ESTADOS_IGNORADOS = new Set(['cancelada', 'rechazada', 'desistida_proveedo
  */
 export function esOrdenEsperandoReintegro(o: Orden & CamposRetencionesCompras): boolean {
   if (ESTADOS_IGNORADOS.has(o.estado)) return false;
+  if (!o.pagada_en && !o.retencion_pagada && o.estado !== 'pagada') return false;
   const esDespues = o.retencion_momento === 'despues_de_pagar' || o.retencion_modo === 'completo_reembolso';
   if (!esDespues) return false;
 

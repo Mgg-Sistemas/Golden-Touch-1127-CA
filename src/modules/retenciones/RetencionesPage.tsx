@@ -68,8 +68,9 @@ import { rifValido } from '@/shared/lib/rif';
 import { list as listProveedores, insert as insertProveedor } from '@/modules/proveedores/proveedores.repository';
 import { EmpresaActualSelector } from './EmpresaActualSelector';
 import { EditorFichasFiscalesEmpresa } from './EditorFichasFiscalesEmpresa';
-import { ReintegrosPendientesView, leerReintegrosLocales, leerReintegrosManuales } from './ReintegrosPendientesView';
-import { cargarOrdenesEsperandoReintegro, type FilaConciliacionEntrada } from '@/modules/conciliacion/conciliacionEntradas';
+import { ReintegrosPendientesView } from './ReintegrosPendientesView';
+import { listarReintegrosRetenciones, sincronizarReintegrosRetenciones, TABLA_REINTEGROS_RETENCIONES } from './reintegrosRetenciones.repository';
+import { empresaReintegro } from './reintegrosRetenciones';
 import { Link } from 'react-router-dom';
 import '@/modules/libroFiscal/libroFiscal.css';
 import '@/modules/libroFiscal/libroFiscalV8.css';
@@ -270,26 +271,16 @@ export function RetencionesPage() {
     void refrescarEmpresas?.();
     const cfg = await getConfigRetencion().catch(() => CONFIG_RETENCION_DEFECTO);
     setConfigFiscal(cfg);
-    const [p, h, libro, fc, fb, sf, reintegrosEsperando] = await Promise.all([
+    const [p, h, libro, fc, fb, sf, reintegrosBase] = await Promise.all([
       listRetencionesPendientes(cfg.estadosKanbanRetencion).catch(() => [] as RetencionItem[]),
       listRetencionesHechas().catch(() => [] as RetencionItem[]),
       listRetenciones({ direccion: 'practicada' }).catch(() => []),
       facturasPorRegistrar().catch(() => [] as FacturaDeOrigen[]),
       listFacturasBuzon().catch(() => [] as FacturaBuzon[]),
       cargarSoportesFisicos().catch(() => ({} as SoportesFisicosMap)),
-      esGt ? cargarOrdenesEsperandoReintegro().catch(() => [] as FilaConciliacionEntrada[]) : Promise.resolve([] as FilaConciliacionEntrada[]),
+      listarReintegrosRetenciones().catch((e) => { toast(e instanceof Error ? e.message : 'No se pudieron leer los reintegros.', 'error'); return []; }),
     ]);
-    const localesReint = new Set(leerReintegrosLocales().map((x: { codigoOc?: string | null; id?: string }) => x.codigoOc || x.id));
-    const pendientesGt = esGt
-      ? reintegrosEsperando.filter((r) => !localesReint.has(r.codigoOc || '') && !localesReint.has(r.id)).length
-      : 0;
-    const manualesPendientes = leerReintegrosManuales().filter((m) => {
-      if (m.estado !== 'esperando_reintegro') return false;
-      return esGt
-        ? (!m.empresaId || m.empresaId === 'empresa-golden-touch' || m.empresaId === 'golden_touch')
-        : (m.empresaId === empresaId);
-    }).length;
-    setReintegrosCount(pendientesGt + manualesPendientes);
+    setReintegrosCount(reintegrosBase.filter((r) => r.estado === 'esperando_reintegro' && empresaReintegro(r.empresaId) === empresaReintegro(empresaId)).length);
     const reg: Registradas = new Map();
     for (const r of libro) {
       if (!r.docId) continue;
@@ -343,7 +334,12 @@ export function RetencionesPage() {
     // Monto neto con que Tesorería pagó las OC ya pagadas (lectura cruzada, solo lectura).
     const idsPagadas = [...p, ...h].filter((i) => i.orden.retencion_pagada).map((i) => i.orden.id);
     setPagosOc(await montosPagadosDeOrdenes(idsPagadas).catch(() => new Map<string, MontoPagado>()));
-  }, []);
+  }, [empresaId]);
+
+  useEffect(() => {
+    if (!canWrite) return;
+    void sincronizarReintegrosRetenciones().then(() => reload()).catch((e) => toast(e instanceof Error ? e.message : 'La migración de reintegros no terminó; los originales locales se conservan.', 'error'));
+  }, [canWrite, reload]);
 
   const cambiarSoporteFisico = useCallback(async (
     item: ItemColaPorHacer,
@@ -398,7 +394,7 @@ export function RetencionesPage() {
   // Realtime multiusuario: lo que registra otro (o paga Tesorería o cambia en Régimen/Parámetros) se refleja al instante.
   // C-g: se suma `retencion_facturas_externas` (solo con el buzón en la base) para que una
   // factura cargada desde el teléfono refresque el contador de nuevas aunque la vista esté cerrada.
-  useRealtime(['ordenes', 'retenciones', 'retencion_decisiones', 'retencion_agente_condiciones', 'parametros', 'retencion_impuestos',
+  useRealtime(['ordenes', 'retenciones', TABLA_REINTEGROS_RETENCIONES, 'retencion_decisiones', 'retencion_agente_condiciones', 'parametros', 'retencion_impuestos',
     'adjuntos_directos', 'retencion_documento_origenes',
     ...(conBuzon ? ['retencion_facturas_externas'] : [])], () => {
     cargarImpuestosActivos();

@@ -364,6 +364,11 @@ describe('obtenerOrdenesEsperandoReintegro', () => {
 
   const proveedores = new Map([['p-1', 'SUPER HOME']]);
 
+  it('no crea una deuda de reintegro si la OC aún no tiene pago registrado', () => {
+    const pendiente = { ...ordenBase, estado: 'oc_emitida' as const, pagada_en: null, retencion_pagada: false };
+    expect(obtenerOrdenesEsperandoReintegro([pendiente], [], { proveedores })).toEqual([]);
+  });
+
   it("identifica órdenes con 'despues_de_pagar' que aún no han sido reintegradas", () => {
     const ordenes = [
       ordenBase,

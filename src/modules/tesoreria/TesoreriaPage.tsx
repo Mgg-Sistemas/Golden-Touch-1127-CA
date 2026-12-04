@@ -1,3 +1,4 @@
+import { ReintegrosRetencionesAcceso } from '@/modules/retenciones/ReintegrosRetencionesAcceso';
 import { rotuloAnticipo, rotuloDestinoBinance } from '@/modules/pedidos/anticipoTesoreria';
 import { skuVisible } from '@/modules/pedidos/nombresGenericos';
 import { ReintegrosProveedor } from '@/modules/pedidos/ReintegrosProveedor';
@@ -464,6 +465,7 @@ export function TesoreriaPage({ movil = false }: { movil?: boolean }) {
 
       {vista === 'tasas' && <TasasView />}
       <ReintegrosProveedor tesoreria canWrite={canWrite} />
+      <ReintegrosRetencionesAcceso canWrite={canWrite} />
 
       {!movil && vista === 'tesoreria' && (
       <>

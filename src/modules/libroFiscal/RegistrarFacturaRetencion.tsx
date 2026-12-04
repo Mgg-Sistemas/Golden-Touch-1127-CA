@@ -56,7 +56,7 @@ import {
   registrarFactura, type FacturaNueva, type LineaFacturaNueva, type TipoDocumento,
 } from './retencionFacturas.repository';
 import { hoyVenezuela } from '@/shared/lib/rangosFecha';
-import { registrarReintegroManual } from '@/modules/retenciones/ReintegrosPendientesView';
+import { registrarReintegroPendiente } from '@/modules/retenciones/reintegrosRetenciones.repository';
 import { soloImpuestosActivos, admiteDireccion, type ImpuestosActivos, type FichaRetencionVista } from '@/modules/retenciones/impuestosVista';
 import { configConRegimenEfectivo, usePuedePracticarEmpresa } from './practicaEmpresa';
 import { documentosDeBuzon, referenciaBuzon } from './documentosBuzon.repository';
@@ -1453,7 +1453,8 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
       // Reintegro pendiente (post-pago): si se pagó el 100% al proveedor, se genera la devolución en Reintegros
       if (modalidadLiquidacion === 'espera_reintegro') {
         const empresaTargetId = empresaId || (empresaFicha as unknown as { id?: string })?.id || null;
-        registrarReintegroManual({
+        await registrarReintegroPendiente({
+          documentoId: res.factura.id,
           empresaId: empresaTargetId,
           ordenId: finalDocKind === 'oc' ? finalDocId : null,
           codigoOc: finalDocKind === 'oc' && ordenSeleccionadaObj?.oc_codigo ? ordenSeleccionadaObj.oc_codigo : null,
@@ -1467,7 +1468,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
           montoUsd: moneda === 'USD' ? totalRetenido : (tasa > 0 ? totalRetenidoBs / tasa : null),
           tipoRetencion: res.lineas.map((l) => l.tipo.toUpperCase()).join(', ') || 'Retención',
           nota: `Retención registrada con pago al 100% · Espera reintegro de ${contraparte || 'proveedor'}`,
-        });
+        }).catch((e) => toast(`La retención ya se emitió. No se confirmó su reintegro; no vuelvas a emitir la retención: ${e instanceof Error ? e.message : 'revisa la conexión.'}`, 'error'));
       }
       // No se cierra aún: se muestra el éxito con «Compartir por WhatsApp».
       setResultado(res);
