@@ -1,5 +1,5 @@
 import { ReporteDiaMaquinariaAcceso } from './ReporteDiarioMaquinariaModal';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { prefetchRuta } from '@/shared/lib/routePrefetch';
 
 /** Submódulos simplificados de Control de Maquinaria (4 pestañas esenciales y directas). */
@@ -42,15 +42,10 @@ const SUBMODULOS_FLOTA = [
 /** Tira de navegación superior limpia y amigable para operarios y usuarios de campo. */
 export function FlotaNav() {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
-  const seleccionado = SUBMODULOS_FLOTA.find((s) => s.match(pathname))?.to ?? SUBMODULOS_FLOTA[0].to;
 
   return (
     <div className="flo-navegacion">
-    <label className="flo-solo-movil">Sección de Maquinaria
-      <select className="select" value={seleccionado} onChange={(e) => navigate(e.target.value)}>{SUBMODULOS_FLOTA.map((s) => <option key={s.to} value={s.to}>{s.label}</option>)}</select>
-    </label>
-    <nav className="flo-subnav flo-solo-escritorio" aria-label="Submódulos de Control de Maquinaria">
+    <nav className="flo-subnav" aria-label="Submódulos de Control de Maquinaria">
       {SUBMODULOS_FLOTA.map((s) => {
         const activo = s.match(pathname);
         return (

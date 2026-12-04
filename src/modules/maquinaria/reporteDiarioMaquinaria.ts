@@ -23,7 +23,8 @@ export const CATEGORIAS_JORNADA = {
 };
 export type CategoriaJornada = keyof typeof CATEGORIAS_JORNADA;
 export interface ActividadMaquinaria {
-  id: string; equipoId: string; categoria: CategoriaJornada; instante: string; detalle: string; actor: string | null;
+  id: string; equipoId: string; categoria: CategoriaJornada; instante: string; detalle: string; actor: string | null; correo?: string | null;
+  titulo?: string; estado?: string; responsable?: string | null; fechaActividad?: string; estadoActual?: boolean;
 }
 const limpio = (s?: string | null) => (s || '').replace(/[\r\n]+/g, ' ').trim();
 const medidores = (r: { horometro: number | null; kilometraje: number | null }) => [
@@ -38,36 +39,37 @@ export function actividadesDeJornada(datos: DatosJornadaMaquinaria, fecha: strin
   const agregar = (a: ActividadMaquinaria, operativa?: string | null) => {
     if (fechaEnCaracas(a.instante) !== fecha) return;
     const diaOperacion = operativa?.includes('T') ? fechaEnCaracas(operativa) : operativa?.slice(0, 10);
-    out.push({ ...a, detalle: [a.detalle, diaOperacion && diaOperacion !== fecha ? `Fecha de actividad: ${formatoFechaCorta(diaOperacion)}` : ''].filter(Boolean).join(' · ') });
+    out.push({ ...a, fechaActividad: diaOperacion && diaOperacion !== fecha ? diaOperacion : undefined });
   };
-  for (const e of datos.equipos) agregar({ id: `alta:${e.id}`, equipoId: e.id, categoria: 'alta', instante: e.created_at, detalle: 'Equipo registrado en la flota', actor: e.created_by });
-  for (const m of datos.mantenimientos) agregar({ id: `mantenimiento:${m.id}`, equipoId: m.equipo_id, categoria: 'mantenimiento', instante: m.created_at,
-    detalle: ['Mantenimiento', (m.tipos?.length ? m.tipos : [m.tipo]).map(tipoVisible).filter(Boolean).join(', '), limpio(m.trabajo), limpio(m.pieza), medidores(m), m.mecanico ? `Mecánico: ${limpio(m.mecanico)}` : '', limpio(m.observacion)].filter(Boolean).join(' · '), actor: m.actor_name || m.created_by }, m.fecha);
+  for (const e of datos.equipos) agregar({ id: `alta:${e.id}`, equipoId: e.id, categoria: 'alta', instante: e.created_at, detalle: 'Equipo registrado en la flota', actor: e.created_by, correo: e.created_by });
+  for (const m of datos.mantenimientos) agregar({ id: `mantenimiento:${m.id}`, equipoId: m.equipo_id, categoria: 'mantenimiento', instante: m.created_at, responsable: m.mecanico,
+    detalle: ['Mantenimiento', (m.tipos?.length ? m.tipos : [m.tipo]).map(tipoVisible).filter(Boolean).join(', '), limpio(m.trabajo), limpio(m.pieza), medidores(m), limpio(m.observacion)].filter(Boolean).join(' · '), actor: m.actor_name || m.created_by, correo: m.created_by }, m.fecha);
   for (const o of datos.ordenes) {
-    const base = `${o.codigo} · Estado actual: ${ORDEN_ESTADOS[o.estado]?.label || tipoVisible(o.estado)}`;
-    const extra = [limpio(o.descripcion), o.responsable ? `Responsable: ${limpio(o.responsable)}` : ''].filter(Boolean).join(' · ');
-    agregar({ id: `orden-alta:${o.id}`, equipoId: o.equipo_id, categoria: 'orden', instante: o.created_at, detalle: `Orden creada · ${base}${extra ? ` · ${extra}` : ''}`, actor: o.actor_name || o.created_by });
-    if (o.cerrada_at) agregar({ id: `orden-cierre:${o.id}`, equipoId: o.equipo_id, categoria: 'orden', instante: o.cerrada_at, detalle: `Orden cerrada · ${base}${o.nota_cierre ? ` · ${limpio(o.nota_cierre)}` : ''}`, actor: null });
+    const estado = ORDEN_ESTADOS[o.estado]?.label || tipoVisible(o.estado);
+    const trabajo = [limpio(o.descripcion), o.trabajos?.map(tipoVisible).join(', '), o.intervenciones?.map(tipoVisible).join(', '), medidores(o)].filter(Boolean).join('; ') || tipoVisible(o.tipo);
+    const contexto = { estado, estadoActual: true, responsable: o.responsable };
+    agregar({ id: `orden-alta:${o.id}`, equipoId: o.equipo_id, categoria: 'orden', instante: o.created_at, titulo: `Orden creada · ${o.codigo}`, detalle: trabajo, actor: o.actor_name || o.created_by, correo: o.created_by, ...contexto });
+    if (o.cerrada_at) agregar({ id: `orden-cierre:${o.id}`, equipoId: o.equipo_id, categoria: 'orden', instante: o.cerrada_at, titulo: `Orden cerrada · ${o.codigo}`, detalle: [limpio(o.nota_cierre), trabajo].filter(Boolean).join('; '), actor: null, ...contexto });
     // updated_at es la última modificación disponible; no se inventan transiciones intermedias.
     if (o.updated_at && fechaEnCaracas(o.updated_at) !== fechaEnCaracas(o.created_at) && (!o.cerrada_at || fechaEnCaracas(o.updated_at) !== fechaEnCaracas(o.cerrada_at))) {
-      agregar({ id: `orden-cambio:${o.id}`, equipoId: o.equipo_id, categoria: 'orden', instante: o.updated_at, detalle: `Orden actualizada · ${base}${extra ? ` · ${extra}` : ''}`, actor: null });
+      agregar({ id: `orden-cambio:${o.id}`, equipoId: o.equipo_id, categoria: 'orden', instante: o.updated_at, titulo: `Orden actualizada · ${o.codigo}`, detalle: trabajo, actor: null, ...contexto });
     }
   }
-  for (const e of datos.estados) agregar({ id: `estado:${e.id}`, equipoId: e.equipo_id, categoria: 'estado', instante: e.created_at,
-    detalle: ['Estado', e.estado_anterior ? tipoVisible(e.estado_anterior) : '', ESTADOS_EQUIPO[e.estado]?.label || tipoVisible(e.estado), limpio(e.motivo), limpio(e.nota), e.material ? `Pendiente: ${limpio(e.material)}` : ''].filter(Boolean).join(' · '), actor: e.actor_name || e.actor });
+  for (const e of datos.estados) agregar({ id: `estado:${e.id}`, equipoId: e.equipo_id, categoria: 'estado', instante: e.created_at, estado: ESTADOS_EQUIPO[e.estado]?.label || tipoVisible(e.estado),
+    detalle: ['Estado', e.estado_anterior ? tipoVisible(e.estado_anterior) : '', ESTADOS_EQUIPO[e.estado]?.label || tipoVisible(e.estado), limpio(e.motivo), limpio(e.nota), e.material ? `Pendiente: ${limpio(e.material)}` : ''].filter(Boolean).join(' · '), actor: e.actor_name || e.actor, correo: e.actor });
   for (const l of datos.lecturas) agregar({ id: `lectura:${l.id}`, equipoId: l.equipo_id, categoria: 'lectura', instante: l.created_at,
-    detalle: [l.es_correccion ? 'Corrección de lectura' : 'Lectura registrada', medidores(l), limpio(l.nota)].filter(Boolean).join(' · '), actor: l.actor_name || l.actor }, l.fecha);
-  for (const l of datos.lavados) agregar({ id: `lavado:${l.id}`, equipoId: l.equipo_id, categoria: 'lavado', instante: l.created_at,
-    detalle: ['Lavado', tipoVisible(l.tipo), l.responsable ? `Responsable: ${limpio(l.responsable)}` : '', medidores(l), limpio(l.nota)].filter(Boolean).join(' · '), actor: l.actor_name || l.actor }, l.fecha);
+    detalle: [l.es_correccion ? 'Corrección de lectura' : 'Lectura registrada', medidores(l), limpio(l.nota)].filter(Boolean).join(' · '), actor: l.actor_name || l.actor, correo: l.actor }, l.fecha);
+  for (const l of datos.lavados) agregar({ id: `lavado:${l.id}`, equipoId: l.equipo_id, categoria: 'lavado', instante: l.created_at, responsable: l.responsable,
+    detalle: ['Lavado', tipoVisible(l.tipo), medidores(l), limpio(l.nota)].filter(Boolean).join(' · '), actor: l.actor_name || l.actor, correo: l.actor }, l.fecha);
   return [...new Map(out.map((a) => [a.id, a])).values()].sort((a, b) => new Date(a.instante).getTime() - new Date(b.instante).getTime() || a.id.localeCompare(b.id));
 }
 
-export function armarReporteDiarioMaquinaria(datos: DatosJornadaMaquinaria, fecha: string, equipoId = '', categorias: ReadonlySet<CategoriaJornada> = new Set(Object.keys(CATEGORIAS_JORNADA) as CategoriaJornada[])): { texto: string; registros: number; equipos: number } {
+export function armarReporteDiarioMaquinaria(datos: DatosJornadaMaquinaria, fecha: string, equipoId = '', categorias: ReadonlySet<CategoriaJornada> = new Set(Object.keys(CATEGORIAS_JORNADA) as CategoriaJornada[]), resolverActor: (guardado: string | null, correo?: string | null) => string = (guardado, correo) => limpio(guardado || correo)): { texto: string; registros: number; equipos: number } {
   const actividades = actividadesDeJornada(datos, fecha).filter((a) => (!equipoId || a.equipoId === equipoId) && categorias.has(a.categoria));
   const ids = [...new Set(actividades.map((a) => a.equipoId))];
   const equipos = new Map(datos.equipos.map((e) => [e.id, e]));
-  const lineas = ['📲 *REPORTE DEL DÍA · CONTROL DE MAQUINARIA Y VEHÍCULOS*', `📅 ${formatoFechaCorta(fecha)} · Jornada Venezuela`,
-    '📝 Actividad registrada en el sistema durante la jornada.', `🚜 Equipos con actividad: ${ids.length} · Eventos: ${actividades.length}`,
+  const lineas = ['📲 *REPORTE DEL DÍA · CONTROL DE MAQUINARIA Y VEHÍCULOS*', `📅 Fecha: ${formatoFechaCorta(fecha)}`,
+    '📝 Actividad registrada en el sistema en la fecha seleccionada.', `🚜 Equipos con actividad: ${ids.length} · Eventos: ${actividades.length}`,
     equipoId ? `🔎 Equipo: ${limpio(equipos.get(equipoId)?.equipo) || 'Equipo seleccionado'}` : '🔎 Todos los equipos',
     `📋 Incluye: ${[...categorias].map((c) => CATEGORIAS_JORNADA[c]).join(', ') || 'ninguna categoría'}`];
   for (const c of Object.keys(CATEGORIAS_JORNADA) as CategoriaJornada[]) {
@@ -75,13 +77,22 @@ export function armarReporteDiarioMaquinaria(datos: DatosJornadaMaquinaria, fech
     if (n) lineas.push(`📌 ${CATEGORIAS_JORNADA[c]}: ${n}${c === 'orden' ? ' eventos' : ''}`);
   }
   if (!actividades.length) lineas.push('', '✅ Sin actividad registrada para la fecha y los filtros seleccionados.');
-  for (const id of ids) {
-    const e = equipos.get(id);
-    lineas.push('', `🚜 *${limpio(e?.equipo) || 'Equipo no disponible'}*${e?.placa ? ` · ${limpio(e.placa)}` : ''}${e?.propietario ? ` · ${limpio(e.propietario)}` : ''}`);
-    for (const a of actividades.filter((x) => x.equipoId === id)) {
-      const hora = new Intl.DateTimeFormat('es-VE', { timeZone: 'America/Caracas', hour: '2-digit', minute: '2-digit' }).format(new Date(a.instante));
-      lineas.push(`🕒 ${hora} · ${a.detalle}${a.actor ? ` · Registrado por: ${limpio(a.actor)}` : ''}`);
-    }
-  }
+  const titulos: Record<CategoriaJornada, string> = { alta: 'Alta de equipo', mantenimiento: 'Mantenimiento', orden: 'Orden de servicio', estado: 'Cambio de estado', lectura: 'Lectura', lavado: 'Lavado' };
+  const nombreLegible = (guardado: string | null, correo?: string | null, ausente = 'No registrado') => {
+    const resuelto = limpio(resolverActor(guardado, correo));
+    return resuelto.includes('@') || /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(resuelto) ? 'Nombre no disponible' : resuelto || ausente;
+  };
+  actividades.forEach((a, indice) => {
+    const e = equipos.get(a.equipoId);
+    const hora = new Intl.DateTimeFormat('es-VE', { timeZone: 'America/Caracas', hour: '2-digit', minute: '2-digit' }).format(new Date(a.instante));
+    lineas.push('', `*${indice + 1}. ${a.titulo || titulos[a.categoria]}*`,
+      `Estado${a.estadoActual ? ' actual' : ''}: ${a.estado || 'Registrado'}`,
+      `Equipo: ${limpio(e?.equipo) || 'Equipo no disponible'}${e?.placa ? ` · ${limpio(e.placa)}` : ''}`,
+      `Actividad: ${a.detalle || 'Sin detalle adicional'}`,
+      `Responsable: ${nombreLegible(a.responsable || null)}`,
+      `Registrado por: ${nombreLegible(a.actor, a.correo, 'Autor no registrado')}`,
+      `Hora: ${hora}`);
+    if (a.fechaActividad) lineas.push(`Fecha de actividad: ${formatoFechaCorta(a.fechaActividad)}`);
+  });
   return { texto: lineas.join('\n'), registros: actividades.length, equipos: ids.length };
 }

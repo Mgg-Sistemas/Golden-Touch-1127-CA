@@ -239,7 +239,8 @@
 @media (max-width: 720px) {
   /* Sin tarjetas alrededor sobra el lugar reservado para ellas: el anillo y la medalla se agrandan
      sobre el centro (el anillo llega a 194/460 del medio lado; × 2,15 queda dentro de la caja). */
-  .ros-escena { width: min(100%, 420px); }
+  /* El SVG ampliado desbordaba su caja y tapaba los botones superiores en teléfono. */
+  .ros-escena { width: min(100%, 420px); overflow: hidden; }
   .ros-svg { transform: scale(2.15); transform-origin: 50% 50%; }
   .ros-medalla { transform: translate(-50%, -50%) scale(2.15); }
   .ros-escena .ros-tarjeta.en-escena, .ros-linea { display: none; }

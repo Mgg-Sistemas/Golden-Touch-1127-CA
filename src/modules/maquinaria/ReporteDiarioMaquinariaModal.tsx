@@ -1,3 +1,4 @@
+import { useQuien } from '@/shared/lib/directorioUsuarios';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { WhatsappReporteEjecutivoModal } from '@/shared/ui/WhatsappReporteEjecutivoModal';
 import { BotonReporteDia } from '@/shared/ui/RecordatorioJornada';
@@ -13,6 +14,7 @@ export function ReporteDiaMaquinariaAcceso() {
 }
 
 export function ReporteDiarioMaquinariaModal({ onClose }: { onClose: () => void }) {
+  const quien = useQuien();
   const [fecha, setFecha] = useState(() => fechaEnCaracas());
   const [datos, setDatos] = useState<DatosJornadaMaquinaria | null>(null);
   const [cargando, setCargando] = useState(true);
@@ -32,10 +34,10 @@ export function ReporteDiarioMaquinariaModal({ onClose }: { onClose: () => void 
   }, [fecha]);
   useEffect(() => { void cargar(); return () => { secuencia.current++; }; }, [cargar]);
   useRealtime(['maquinaria_equipos', 'maquinaria_mantenimientos', 'maquinaria_ordenes_servicio', 'maquinaria_estado_eventos', 'maquinaria_lecturas', 'maquinaria_lavados'], () => { void cargar(); });
-  const resultado = useMemo(() => datos ? armarReporteDiarioMaquinaria(datos, fecha, equipoId, categorias) : null, [datos, fecha, equipoId, categorias]);
+  const resultado = useMemo(() => datos ? armarReporteDiarioMaquinaria(datos, fecha, equipoId, categorias, quien) : null, [datos, fecha, equipoId, categorias, quien]);
   const controles = <>
     <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
-      <label>Jornada (Venezuela)<input className="input" type="date" value={fecha} max={fechaEnCaracas()} onChange={(e) => { if (e.target.value) setFecha(e.target.value); }} /></label>
+      <label>Fecha<input className="input" type="date" value={fecha} max={fechaEnCaracas()} onChange={(e) => { if (e.target.value) setFecha(e.target.value); }} /></label>
       <label>Equipo<select className="select" value={equipoId} onChange={(e) => setEquipoId(e.target.value)}><option value="">Todos los equipos</option>{datos?.equipos.map((e) => <option key={e.id} value={e.id}>{e.equipo}{e.placa ? ` · ${e.placa}` : ''}</option>)}</select></label>
       <button type="button" className="btn btn-ghost" disabled={cargando} onClick={() => void cargar()}>Actualizar</button>
     </div>
@@ -44,5 +46,5 @@ export function ReporteDiarioMaquinariaModal({ onClose }: { onClose: () => void 
   if (error) return <Modal title="Reporte del día · Maquinaria y Vehículos" compact style={{ width: 'min(780px, 95vw)', maxWidth: 780 }} onClose={onClose}>
     <p role="alert">{error}</p><p>No se generó el reporte. Reintenta para obtener la actividad completa.</p><button type="button" className="btn btn-primary" onClick={() => void cargar()}>Reintentar</button>
   </Modal>;
-  return <WhatsappReporteEjecutivoModal titulo="Control de Maquinaria y Vehículos · Reporte del día" subtitulo="Actividad registrada durante la jornada en Venezuela. Revisa y comparte el reporte por WhatsApp." texto={resultado?.texto || ''} cargando={cargando || !resultado} controles={controles} onClose={onClose} />;
+  return <WhatsappReporteEjecutivoModal titulo="Control de Maquinaria y Vehículos · Reporte del día" subtitulo="Actividad registrada en la fecha seleccionada. Revisa y comparte el reporte por WhatsApp." texto={resultado?.texto || ''} cargando={cargando || !resultado} controles={controles} onClose={onClose} />;
 }

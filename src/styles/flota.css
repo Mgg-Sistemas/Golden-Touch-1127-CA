@@ -1413,13 +1413,6 @@ a.flo-kcard:hover { border-color: var(--border-strong); }
   word-break: normal;
 }
 
-/* Navegación móvil directa: selectores nativos, sin desplazamiento ni hover. */
+/* Mantener las pestañas y el estilo de la flota en todos los tamaños. */
 .flo-navegacion { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-bottom: .8rem; }
 .flo-navegacion .flo-subnav { flex: 1 1 600px; min-width: 0; margin-bottom: 0; }
-.flo-solo-movil { display: none; }
-@media (max-width: 768px), (pointer: coarse) {
-  .flo-navegacion .flo-solo-escritorio, .flo-vistas .flo-solo-escritorio { display: none; }
-  .flo-navegacion .flo-solo-movil, .flo-vistas .flo-solo-movil { display: flex; flex: 1 1 100%; flex-direction: column; gap: .3rem; min-width: 0; }
-  .flo-navegacion .select, .flo-vistas .select { width: 100%; min-height: 44px; touch-action: manipulation; }
-  .flo-vistas { width: 100%; }
-}

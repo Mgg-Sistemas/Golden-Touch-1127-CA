@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { actividadesDeJornada, armarReporteDiarioMaquinaria, type DatosJornadaMaquinaria } from './reporteDiarioMaquinaria';
 import type { MantenimientoMaquinaria } from './maquinariaMant.repository';
 import type { OrdenServicio } from './flota.repository';
+import { nombreVisible } from '@/shared/lib/directorioUsuarios';
 
 const vacio = (): DatosJornadaMaquinaria => ({ equipos: [{ id: 'eq-1', equipo: 'Equipo de prueba', placa: 'PRUEBA', propietario: 'Propietario de prueba', created_at: '2026-01-01T10:00:00Z', created_by: 'usuario-prueba' }], mantenimientos: [], ordenes: [], estados: [], lavados: [], lecturas: [] });
 const mantenimiento = (extra: Partial<MantenimientoMaquinaria> = {}): MantenimientoMaquinaria => ({
@@ -11,6 +12,35 @@ const mantenimiento = (extra: Partial<MantenimientoMaquinaria> = {}): Mantenimie
 });
 
 describe('reporte de la actividad diaria de Maquinaria', () => {
+  it('presenta una lista de registros con estado, equipo, actividad, responsable y autor en líneas separadas', () => {
+    const datos = vacio();
+    const trabajo = 'Se reemplazó el sensor de freno de la unidad de prueba. Verificación completada.';
+    datos.ordenes = [{ id: 'os-prueba', codigo: 'OS-PRUEBA', equipo_id: 'eq-1', estado: 'abierta', created_at: '2026-12-04T14:00:00Z', descripcion: trabajo, responsable: 'responsable@ejemplo.invalid', created_by: 'analista@ejemplo.invalid', actor_name: null } as OrdenServicio];
+    const directorio = new Map([['analista@ejemplo.invalid', 'ANA PÉREZ'], ['responsable@ejemplo.invalid', 'JORGE PRUEBA']]);
+    const r = armarReporteDiarioMaquinaria(datos, '2026-12-04', '', undefined, (nombre, correo) => nombreVisible(nombre, correo, directorio));
+    expect(r.texto).toContain('*1. Orden creada · OS-PRUEBA*\nEstado actual: Abierta\nEquipo: Equipo de prueba · PRUEBA\nActividad: ' + trabajo);
+    expect(r.texto).toContain('\nResponsable: JORGE PRUEBA\nRegistrado por: ANA PÉREZ\nHora:');
+    expect(r.texto).toContain('📅 Fecha:');
+    expect(r.texto).not.toContain('Jornada');
+    expect(r.texto).not.toContain('@ejemplo.invalid');
+  });
+  it('muestra la analista con nombre y apellido tanto en altas como en movimientos, respetando nombres históricos', () => {
+    const datos = vacio();
+    datos.equipos[0] = { ...datos.equipos[0], created_at: '2026-12-04T14:00:00Z', created_by: 'analista@ejemplo.invalid' };
+    datos.mantenimientos = [mantenimiento({ actor_name: 'ANA', created_by: 'analista@ejemplo.invalid' }), mantenimiento({ id: 'historico', actor_name: 'MARÍA EJEMPLO', created_by: 'analista@ejemplo.invalid' })];
+    const directorio = new Map([['analista@ejemplo.invalid', 'ANA PÉREZ']]);
+    const resultado = armarReporteDiarioMaquinaria(datos, '2026-12-04', '', undefined, (guardado, correo) => nombreVisible(guardado, correo, directorio));
+    expect(resultado.texto.match(/Registrado por: ANA PÉREZ/g)).toHaveLength(2);
+    expect(resultado.texto).toContain('Registrado por: MARÍA EJEMPLO');
+    expect(resultado.texto).not.toContain('analista@ejemplo.invalid');
+  });
+  it('no muestra correos si no hay nombre disponible y hace explícito un autor no registrado', () => {
+    const datos = vacio(); datos.mantenimientos = [mantenimiento({ actor_name: null, created_by: 'sin-directorio@ejemplo.invalid' }), mantenimiento({ id: 'sin-autor', actor_name: null, created_by: null })];
+    const r = armarReporteDiarioMaquinaria(datos, '2026-12-04', '', undefined, (guardado, correo) => nombreVisible(guardado, correo, new Map()));
+    expect(r.texto).toContain('Registrado por: Nombre no disponible');
+    expect(r.texto).not.toContain('sin-directorio@ejemplo.invalid');
+    expect(r.texto).toContain('Registrado por: Autor no registrado');
+  });
   it('respeta el corte de Caracas e incluye trabajo registrado después de medianoche UTC', () => {
     const datos = vacio(); datos.mantenimientos = [mantenimiento(), mantenimiento({ id: 'otro-dia', created_at: '2026-12-05T04:00:00Z' })];
     const r = armarReporteDiarioMaquinaria(datos, '2026-12-04');
@@ -29,7 +59,7 @@ describe('reporte de la actividad diaria de Maquinaria', () => {
     const orden = { id: 'os-1', equipo_id: 'eq-1', codigo: 'OS-PRUEBA', estado: 'realizada', created_at: '2026-11-01T10:00:00Z', updated_at: '2026-12-04T15:00:00Z', cerrada_at: '2026-12-04T15:00:00Z', responsable: 'Responsable de prueba', actor_name: 'Creador anterior', nota_cierre: 'Trabajo completado' } as OrdenServicio;
     datos.ordenes = [orden];
     const r = actividadesDeJornada(datos, '2026-12-04');
-    expect(r).toHaveLength(1); expect(r[0].detalle).toContain('Orden cerrada');
+    expect(r).toHaveLength(1); expect(r[0].titulo).toContain('Orden cerrada');
     expect(r[0].actor).toBeNull(); // no atribuir el cierre al autor original ni al responsable asignado
     expect(actividadesDeJornada({ ...datos, ordenes: [{ ...orden, updated_at: null, cerrada_at: null, estado: 'abierta' }] }, '2026-12-04')).toEqual([]);
   });
