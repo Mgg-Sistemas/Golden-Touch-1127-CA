@@ -53,6 +53,16 @@ describe('persistencia y migración de reintegros fiscales', () => {
     filas.mockResolvedValue([{ ...fila, estado: 'recibido', movimiento_id: 'mov-1' }]);
     expect((await listarReintegrosRetenciones())[0]).toMatchObject({ id: 'bd-1', ordenId: 'orden-resuelta', estado: 'reintegrado', movimientoId: 'mov-1' });
   });
+  it('un correlativo repetido en otra empresa no enlaza la migración a una factura ajena', async () => {
+    const local = { ...base, empresaId: 'empresa-mgg', numeroComprobante: '0001' };
+    datos.set('gt.retenciones.pendientes_reintegro', JSON.stringify([local]));
+    retenciones.mockResolvedValue([
+      { empresaId: 'empresa-golden-touch', numeroComprobante: '0001', documentoId: 'doc-gt', facturaNumero: 'F1', docKind: 'manual' },
+      { empresaId: 'empresa-mgg', numeroComprobante: '0001', documentoId: 'doc-mgg', facturaNumero: 'F1', docKind: 'manual' },
+    ]);
+    await sincronizarReintegrosRetenciones();
+    expect(rpc.mock.calls[0][1].p_datos).toMatchObject({ empresa_id: 'empresa-mgg', documento_id: 'doc-mgg' });
+  });
   it('consulta la fecha real del movimiento (at), que es la columna de Tesorería', async () => {
     const ingreso = { id: 'm-1', at: '2026-12-01T10:00:00Z', monto: 1234.56, moneda: 'Bs' };
     const q = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue({ data: [ingreso], error: null }) };

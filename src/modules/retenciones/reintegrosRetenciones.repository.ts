@@ -66,7 +66,9 @@ export async function sincronizarReintegrosRetenciones(): Promise<void> {
       montoUsd: o.montoRetenidoUsd ?? o.montoUsd, tipoRetencion: o.tipoRetencion, estado: 'esperando_reintegro', registradoEn: new Date().toISOString() };
   });
   for (const m of leerReintegrosManuales()) {
-    const coincidencia = activos.find((r) => m.numeroComprobante?.split(',').some((n) => n.trim() === r.numeroComprobante));
+    const coincidencia = activos.find((r) => empresaReintegro(r.empresaId) === empresaReintegro(m.empresaId)
+      && (!m.facturas.length || m.facturas.some((n) => n.trim() === r.facturaNumero?.trim()))
+      && m.numeroComprobante?.split(',').some((n) => n.trim() === r.numeroComprobante));
     const candidato = { ...m, documentoId: m.documentoId ?? coincidencia?.documentoId, ordenId: m.ordenId ?? (coincidencia?.docKind === 'oc' ? coincidencia.docId : null) };
     await guardarReintegroRetencion(candidato, m);
   }
