@@ -309,40 +309,22 @@ export async function updateCatalogo(id: string, valor: string): Promise<void> {
   const v = valor.trim();
   if (!v) throw new Error('Indica el valor.');
   // Traemos el valor viejo + tipo para propagar el cambio a los movimientos que lo usaban.
-  const { data: prev } = await supabase.from('combustible_catalogos').select('tipo, valor').eq('id', id).maybeSingle();
-  const { error } = await supabase.from('combustible_catalogos').update({ valor: v }).eq('id', id);
+  const { data: prev, error: lecturaError } = await supabase.from('combustible_catalogos').select('tipo, valor').eq('id', id).single();
+  if (lecturaError) throw lecturaError;
+  const { error } = await supabase.from('combustible_catalogos').update({ valor: v }).eq('id', id).select('id').single();
   if (error) {
     if ((error as { code?: string }).code === '23505') throw new Error('Ese valor ya existe en el catálogo (los acentos no cuentan: «MARÍA» y «MARIA» son el mismo).');
     throw error;
   }
-  // Cascada: los movimientos guardan el texto (no un FK), así que renombramos también ahí.
+  // La base propaga el nombre de los equipos dentro de la misma transacción.
   const p = prev as { tipo?: string; valor?: string } | null;
+  if (p?.tipo === 'equipo') return;
   const col = p?.tipo ? COL_MOV_POR_TIPO[p.tipo] : undefined;
   if (col && p?.valor && p.valor !== v) {
     const { error: e2 } = await supabase.from('combustible_tanque_movimientos').update({ [col]: v }).eq(col, p.valor);
     if (e2) throw e2;
   }
 
-  // GT-INT-15 · La ficha del equipo en Maquinaria TAMBIÉN guarda este texto, en
-  // `combustible_equipo`. Si no se renombra aquí, el equipo queda apuntando a un valor que
-  // ya no existe y pierde en silencio su horómetro y su consumo de gasoil — con lo cual la
-  // alerta de mantenimiento preventivo por horas deja de dispararse y nadie se entera.
-  // Pasó de verdad: cinco generadores quedaron colgados de nombres viejos con prefijo «GT».
-  if (p?.tipo === 'equipo' && p?.valor && p.valor !== v) {
-    const { error: e3 } = await supabase
-      .from('maquinaria_equipos')
-      .update({ combustible_equipo: v })
-      .eq('combustible_equipo', p.valor);
-    // No es best-effort: si esto falla, el vínculo queda roto sin que nadie lo note, que es
-    // justamente el problema. Se avisa, aunque el renombrado del catálogo ya haya quedado.
-    if (e3) {
-      throw new Error(
-        `El catálogo se renombró a «${v}», pero NO se pudo actualizar la ficha de los equipos ` +
-        `que lo usaban: ${e3.message}. Revisa en Maquinaria que el equipo siga vinculado, ` +
-        `o su alerta de mantenimiento dejará de sonar.`,
-      );
-    }
-  }
 }
 
 /** Dónde se está usando un valor del catálogo. Se consulta antes de borrarlo: el vínculo
