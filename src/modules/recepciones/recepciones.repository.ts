@@ -6,6 +6,7 @@
    Laboratorio». La recepción NO entra al inventario al cerrar la caja: el
    ingreso a inventario ocurre en un paso posterior (a definir).
    ============================================================ */
+import type { FechaResumenOrigen } from './fechaRecepcion';
 import { supabase } from '@/shared/lib/supabase';
 import { registrarMovimiento } from '@/modules/inventario/movimientos.repository';
 import { ALMACEN_MINA } from '@/modules/inventario/depositos';
@@ -986,7 +987,7 @@ export async function listTotales(): Promise<TotalesDoc[]> {
   return (data ?? []).map((r) => normTot(r as Record<string, unknown>));
 }
 
-export async function crearTotales(input: { numero?: number | null; actor: string; actorName?: string | null }): Promise<TotalesDoc> {
+export async function crearTotales(input: { numero?: number | null; fecha?: string; actor: string; actorName?: string | null }): Promise<TotalesDoc> {
   let numero = input.numero != null ? Math.max(1, Math.round(num(input.numero))) : 0;
   if (!numero) {
     const { data: rows } = await supabase.from(TABLE_TOT).select('numero');
@@ -995,15 +996,22 @@ export async function crearTotales(input: { numero?: number | null; actor: strin
     numero = max + 1;
   }
   const { data, error } = await supabase.from(TABLE_TOT).insert({
-    numero, centros: [], gastos: 0, pesos_kg: 0, humedad_prov: 0, humedad_final: 0, fe_esteril: 0,
+    numero, ...(input.fecha ? { fecha: input.fecha } : {}), centros: [], gastos: 0, pesos_kg: 0, humedad_prov: 0, humedad_final: 0, fe_esteril: 0,
     created_by: input.actor, actor_name: input.actorName ?? null,
   }).select('*').single();
   if (error) throw error;
   return normTot(data as Record<string, unknown>);
 }
 
+export async function actualizarFechaResumen(origen: FechaResumenOrigen, fecha: string): Promise<void> {
+  const tablas = { conciliacion: 'recepciones_conciliaciones', totales: 'recepciones_totales', recepcion: 'recepciones_lab' };
+  const campo = origen.tipo === 'recepcion' ? 'fecha_hora' : 'fecha';
+  const { error } = await supabase.from(tablas[origen.tipo]).update({ [campo]: fecha }).eq('id', origen.id).select('id').single();
+  if (error) throw new Error(error.message);
+}
+
 export async function actualizarTotales(id: string, patch: {
-  numero?: number; centros?: TotalCentro[]; gastos?: number | null; pesos_kg?: number | null;
+  numero?: number; fecha?: string; centros?: TotalCentro[]; gastos?: number | null; pesos_kg?: number | null;
   humedad_prov?: number | null; humedad_final?: number | null; fe_esteril?: number | null; observacion?: string | null;
 }): Promise<void> {
   const { data: cur } = await supabase.from(TABLE_TOT).select('centros, gastos, pesos_kg, humedad_prov, humedad_final, fe_esteril').eq('id', id).single();
@@ -1025,6 +1033,7 @@ export async function actualizarTotales(id: string, patch: {
     updated_at: new Date().toISOString(),
   };
   if (patch.numero != null) upd.numero = Math.max(1, Math.round(num(patch.numero)));
+  if (patch.fecha != null) upd.fecha = patch.fecha;
   if (patch.observacion !== undefined) upd.observacion = patch.observacion?.trim() || null;
   const { error } = await supabase.from(TABLE_TOT).update(upd).eq('id', id);
   if (error) throw error;

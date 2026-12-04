@@ -1,3 +1,5 @@
+import { FechaResumenRecepcion } from './FechaResumenRecepcion';
+import { fechaRecepcionInput, fechaRecepcionIso, mostrarFechaRecepcion, type FechaResumenOrigen } from './fechaRecepcion';
 import { numeroDocumentoRecepcion, numeroRecepcionActual } from './numeroRecepcion';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { descargarResumenRecepcionPdf, type ResumenRecepcionData } from './recepcionResumenPdf';
@@ -135,6 +137,12 @@ export function RecepcionesPage() {
      (recepción/pesadas, conciliación, humedad, Fe y análisis) y arma la hoja clásica.
      Agregado sobre la recepción de trabajo actual. ── */
   const numeroActual = numeroRecepcionActual(concils, tots);
+  const conciliacionResumen = concils.find((c) => c.numero === numeroActual);
+  const totalesResumen = tots.find((t) => t.numero === numeroActual);
+  const fechaOrigen: FechaResumenOrigen | null =
+    conciliacionResumen ? { tipo: 'conciliacion', id: conciliacionResumen.id, fecha: conciliacionResumen.fecha }
+      : totalesResumen ? { tipo: 'totales', id: totalesResumen.id, fecha: totalesResumen.fecha }
+        : filas[0] ? { tipo: 'recepcion', id: filas[0].id, fecha: filas[0].fecha_hora } : null;
   const resumen = useMemo<ResumenRecepcionData>(() => {
     const r2 = (n: number) => Math.round(n * 100) / 100;
     const toN = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -173,8 +181,8 @@ export function RecepcionesPage() {
     const kgNetoSn = r2(kgFinales * tenorProm / 100);
     // Encabezado: N° y fecha de la conciliación (o de la recepción más antigua).
     const numero = numeroActual ? String(numeroActual) : (filas[0] ? String(filas[0].item) : '');
-    const fechaBase = concil?.fecha ?? filas[0]?.fecha_hora ?? new Date().toISOString();
-    const fecha = new Date(fechaBase).toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit', year: '2-digit' });
+    const fechaBase = concil?.fecha ?? tot?.fecha ?? filas[0]?.fecha_hora ?? new Date().toISOString();
+    const fecha = mostrarFechaRecepcion(fechaBase);
     const procedencia = (concil?.centros?.map((c) => c.nombre).filter(Boolean).join(' · ')) || filas[0]?.procedencia || 'PERAMANAL';
     const nBigbags = pesadasList.reduce((a, p) => a + toN(p.n_bigbags), 0);
     return {
@@ -459,7 +467,7 @@ export function RecepcionesPage() {
       </div>
 
       {resumenOpen && (
-        <ResumenRecepcionModal resumen={resumen} onClose={() => setResumenOpen(false)} />
+        <ResumenRecepcionModal resumen={resumen} fechaOrigen={fechaOrigen} canWrite={canWrite} onSaved={reload} onClose={() => setResumenOpen(false)} />
       )}
       {generalOpen && <RecepcionGeneral filas={resumenGeneral} onClose={() => setGeneralOpen(false)} />}
       {mensajeWhatsapp && <RecepcionWhatsapp texto={mensajeWhatsapp} onClose={() => setMensajeWhatsapp(null)} />}
@@ -1337,7 +1345,7 @@ function ConciliacionModal({ numeroActual, onSaved, canWrite, actor, actorName, 
     // Peso Kg Total = PESO HÚMEDO TOTAL RECEPCIONADO (bruto «Peso Kgs Total», SIN restar merma),
     // igual que en los libros: faltante = Peso Kg total − reportado por el centro.
     // Centro «Peramanal» = Saldo Kg de casiterita reportado por la caja del acopio (= peso de las recepciones del cierre).
-    setDraft({ id: null, numero, fecha: isoToLocal(new Date().toISOString()), peso_kg_total: pesoHumedoRecep || 0, kg_bolsas: 0, muestras_lab: 0,
+    setDraft({ id: null, numero, fecha: fechaRecepcionInput(new Date().toISOString()), peso_kg_total: pesoHumedoRecep || 0, kg_bolsas: 0, muestras_lab: 0,
       centros: [{ nombre: 'Peramanal', kg: pesoTotal || null, categoria: null, entra_inventario: false, almacen: null }], observacion: '' });
     setMode('form');
   }
@@ -1348,7 +1356,7 @@ function ConciliacionModal({ numeroActual, onSaved, canWrite, actor, actorName, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, lista.length, canWrite]);
   function abrir(c: Conciliacion) {
-    setDraft({ id: c.id, numero: c.numero, fecha: isoToLocal(c.fecha), peso_kg_total: Number(c.peso_kg_total) || 0, kg_bolsas: Number(c.kg_bolsas) || 0, muestras_lab: Number(c.muestras_lab) || 0, centros: c.centros.map((x) => ({ ...x })), observacion: c.observacion ?? '' });
+    setDraft({ id: c.id, numero: c.numero, fecha: fechaRecepcionInput(c.fecha), peso_kg_total: Number(c.peso_kg_total) || 0, kg_bolsas: Number(c.kg_bolsas) || 0, muestras_lab: Number(c.muestras_lab) || 0, centros: c.centros.map((x) => ({ ...x })), observacion: c.observacion ?? '' });
     setMode('form');
   }
   function setLocal(patch: Partial<ConcilDraft>) { setDraft((p) => (p ? { ...p, ...patch } : p)); }
@@ -1365,7 +1373,7 @@ function ConciliacionModal({ numeroActual, onSaved, canWrite, actor, actorName, 
     const d = draft; if (!d) return;
     setGuardando(true);
     try {
-      const campos = { ...(d.fecha ? { fecha: localToIso(d.fecha) } : {}), peso_kg_total: d.peso_kg_total, kg_bolsas: d.kg_bolsas, muestras_lab: d.muestras_lab, centros: d.centros, observacion: d.observacion };
+      const campos = { fecha: fechaRecepcionIso(d.fecha ?? '', lista.find((f) => f.id === d.id)?.fecha), peso_kg_total: d.peso_kg_total, kg_bolsas: d.kg_bolsas, muestras_lab: d.muestras_lab, centros: d.centros, observacion: d.observacion };
       if (d.id) {
         await actualizarConciliacion(d.id, { numero: d.numero, ...campos });
         toast(`Conciliación N° ${d.numero} actualizada`, 'success');
@@ -1642,7 +1650,7 @@ function TotalesModal({ numeroActual, onSaved, canWrite, actor, actorName, pesoT
     // casiterita y Precio/Tasa = tasa del cierre.
     // Pesos Kg (base RECEPCIONADA) = NETO HÚMEDO recepcionado (p. ej. 2.570). Las mermas de
     // humedad (provisional/final) se RESTAN de aquí para llegar al costo final (seco).
-    setDraft({ id: null, numero, fecha: null, centros: [{ nombre: 'Peramanal', sno2: pesoTotal || null, precio: cajaTasa || null }], gastos: 0, pesos_kg: netoHumedoTotal || pesoTotal || 0, humedad_prov: 0, humedad_final: 0, fe_esteril: 0, observacion: '' });
+    setDraft({ id: null, numero, fecha: fechaRecepcionInput(new Date().toISOString()), centros: [{ nombre: 'Peramanal', sno2: pesoTotal || null, precio: cajaTasa || null }], gastos: 0, pesos_kg: netoHumedoTotal || pesoTotal || 0, humedad_prov: 0, humedad_final: 0, fe_esteril: 0, observacion: '' });
     setMode('form');
   }
   // Si no hay totales guardados, abrir directamente el formulario (no una lista vacía).
@@ -1652,7 +1660,7 @@ function TotalesModal({ numeroActual, onSaved, canWrite, actor, actorName, pesoT
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, lista.length, canWrite]);
   function abrir(d: TotalesDoc) {
-    setDraft({ id: d.id, numero: d.numero, fecha: d.fecha, centros: d.centros.map((x) => ({ ...x })), gastos: Number(d.gastos) || 0, pesos_kg: Number(d.pesos_kg) || 0, humedad_prov: Number(d.humedad_prov) || 0, humedad_final: Number(d.humedad_final) || 0, fe_esteril: Number(d.fe_esteril) || 0, observacion: d.observacion ?? '' });
+    setDraft({ id: d.id, numero: d.numero, fecha: fechaRecepcionInput(d.fecha), centros: d.centros.map((x) => ({ ...x })), gastos: Number(d.gastos) || 0, pesos_kg: Number(d.pesos_kg) || 0, humedad_prov: Number(d.humedad_prov) || 0, humedad_final: Number(d.humedad_final) || 0, fe_esteril: Number(d.fe_esteril) || 0, observacion: d.observacion ?? '' });
     setMode('form');
   }
   function setLocal(patch: Partial<TotalesDraft>) { setDraft((p) => (p ? { ...p, ...patch } : p)); }
@@ -1694,9 +1702,9 @@ function TotalesModal({ numeroActual, onSaved, canWrite, actor, actorName, pesoT
     const d = draft; if (!d) return;
     setGuardando(true);
     try {
-      const campos = { centros: d.centros, gastos: d.gastos, pesos_kg: d.pesos_kg, humedad_prov: humProvCalc, humedad_final: humAdicCalc, fe_esteril: d.fe_esteril, observacion: d.observacion };
+      const campos = { fecha: fechaRecepcionIso(d.fecha ?? '', lista.find((f) => f.id === d.id)?.fecha), centros: d.centros, gastos: d.gastos, pesos_kg: d.pesos_kg, humedad_prov: humProvCalc, humedad_final: humAdicCalc, fe_esteril: d.fe_esteril, observacion: d.observacion };
       if (d.id) { await actualizarTotales(d.id, { numero: d.numero, ...campos }); toast(`Totales N° ${d.numero} actualizados`, 'success'); }
-      else { const c = await crearTotales({ numero: d.numero, actor, actorName }); await actualizarTotales(c.id, campos); toast(`Totales N° ${d.numero} guardados`, 'success'); }
+      else { const c = await crearTotales({ numero: d.numero, fecha: campos.fecha, actor, actorName }); await actualizarTotales(c.id, campos); toast(`Totales N° ${d.numero} guardados`, 'success'); }
       await Promise.all([cargar(), onSaved()]); setMode('list'); setDraft(null);
     } catch (e) { toast(e instanceof Error ? e.message : 'No se pudieron guardar los totales', 'error'); }
     finally { setGuardando(false); }
@@ -1757,6 +1765,10 @@ function TotalesModal({ numeroActual, onSaved, canWrite, actor, actorName, pesoT
             <label>N° de recepción</label>
             <input className="input mono" type="number" min={1} value={draft.numero} disabled={!canWrite}
               onChange={(e) => setLocal({ numero: Math.max(1, Math.round(Number(e.target.value) || 1)) })} />
+          </div>
+          <div className="form-row" style={{ maxWidth: 260, marginBottom: '1rem' }}>
+            <label>Fecha y hora de totales</label>
+            <input className="input" type="datetime-local" value={draft.fecha ?? ''} onChange={(e) => setLocal({ fecha: e.target.value })} disabled={!canWrite} />
           </div>
 
           <div className="table-wrap" style={{ overflowX: 'auto' }}>
@@ -2140,7 +2152,10 @@ function CierresModal({ numeroActual, canWrite, actor, actorName, onCerrado, onC
 
 /* ───────── Resumen «hoja de recepción» (Resúmenes → vista previa + PDF) ───────── */
 
-function ResumenRecepcionModal({ resumen, onClose }: { resumen: ResumenRecepcionData; onClose: () => void }) {
+function ResumenRecepcionModal({ resumen, fechaOrigen, canWrite, onSaved, onClose }: {
+  resumen: ResumenRecepcionData; fechaOrigen: FechaResumenOrigen | null; canWrite: boolean;
+  onSaved: () => Promise<void>; onClose: () => void;
+}) {
   const kg = (n: number) => Number(n || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const pc = (n: number) => `${Number(n || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
   const bd = '1px solid var(--border, #2a3240)';
@@ -2160,6 +2175,7 @@ function ResumenRecepcionModal({ resumen, onClose }: { resumen: ResumenRecepcion
         </>
       }
     >
+      {fechaOrigen && <FechaResumenRecepcion key={fechaOrigen.id + fechaOrigen.fecha} origen={fechaOrigen} canWrite={canWrite} onSaved={onSaved} />}
       <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: '.9rem' }}>
         <tbody>
           <tr><td style={cellL}>RECEPCIÓN#</td><td style={cellV} colSpan={3}>{resumen.numero || '—'}</td><td style={cellO}></td></tr>
