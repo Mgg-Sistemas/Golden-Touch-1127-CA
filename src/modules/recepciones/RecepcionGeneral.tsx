@@ -4,6 +4,7 @@ import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
 import { dateTime } from '@/shared/lib/format';
 import { filtrarRecepcionesPorPeso, MostrarRecepcionesCero } from './MostrarRecepcionesCero';
+import { tituloRecepcionGeneral } from './numeroRecepcion';
 import { kgRecepcion, totalesRecepcion, whatsappResumenRecepcion, type ResumenProcedencia } from './resumenGeneralRecepcion';
 
 export function RecepcionWhatsapp({ texto, onClose }: { texto: string; onClose: () => void }) {
@@ -14,7 +15,7 @@ export function RecepcionWhatsapp({ texto, onClose }: { texto: string; onClose: 
   );
 }
 
-export function RecepcionGeneral({ filas, onClose }: { filas: ResumenProcedencia[]; onClose: () => void }) {
+export function RecepcionGeneral({ filas, numero, onClose }: { filas: ResumenProcedencia[]; numero: number | null; onClose: () => void }) {
   const [checks, setChecks] = useState<Record<string, boolean>>({});
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [mostrarCeros, setMostrarCeros] = useState(false);
@@ -38,7 +39,7 @@ export function RecepcionGeneral({ filas, onClose }: { filas: ResumenProcedencia
     <Modal title="📥 Recepción General" size="xl" onClose={onClose} footer={
       <>
         <button className="btn btn-ghost" onClick={onClose}>Cerrar</button>
-        <button className="btn btn-ghost" disabled={sinDatos} onClick={() => setMensaje(whatsappResumenRecepcion('RECEPCIÓN GENERAL · RESUMEN', visibles))}>💬 Resumen por WhatsApp</button>
+        <button className="btn btn-ghost" disabled={sinDatos} onClick={() => setMensaje(whatsappResumenRecepcion(tituloRecepcionGeneral([numero]), visibles))}>💬 Resumen por WhatsApp</button>
         <button className="btn btn-primary" disabled={sinDatos} onClick={() => void verPdf()}>↓ PDF (vista previa)</button>
       </>
     }>
@@ -72,7 +73,7 @@ export function RecepcionGeneral({ filas, onClose }: { filas: ResumenProcedencia
                 <tr key={f.nombre}>
                   <td>{f.nombre}</td><td className="num mono">{f.recepciones.length}</td>
                   <td className="num mono">{kgRecepcion(f.recibido)}</td><td className="num mono">{kgRecepcion(f.humedo)}</td><td className="num mono">{kgRecepcion(f.seco)}</td>
-                  <td><button className="btn btn-sm btn-ghost" disabled={!f.tieneDatos} onClick={() => setMensaje(whatsappResumenRecepcion('RECEPCIÓN DE CASITERITA · RESUMEN', [f]))}>WhatsApp</button></td>
+                  <td><button className="btn btn-sm btn-ghost" disabled={!f.tieneDatos} onClick={() => setMensaje(whatsappResumenRecepcion(`RECEPCIÓN DE CASITERITA${numero ? ` N.º ${numero}` : ''} · RESUMEN`, [f]))}>WhatsApp</button></td>
                 </tr>
               ))}
             </tbody>

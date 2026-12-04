@@ -469,7 +469,7 @@ export function RecepcionesPage() {
       {resumenOpen && (
         <ResumenRecepcionModal resumen={resumen} fechaOrigen={fechaOrigen} canWrite={canWrite} onSaved={reload} onClose={() => setResumenOpen(false)} />
       )}
-      {generalOpen && <RecepcionGeneral filas={resumenGeneral} onClose={() => setGeneralOpen(false)} />}
+      {generalOpen && <RecepcionGeneral filas={resumenGeneral} numero={numeroActual} onClose={() => setGeneralOpen(false)} />}
       {mensajeWhatsapp && <RecepcionWhatsapp texto={mensajeWhatsapp} onClose={() => setMensajeWhatsapp(null)} />}
 
       {concilOpen && <ConciliacionModal numeroActual={numeroActual} onSaved={reload} canWrite={canWrite} actor={actor} actorName={actorName} pesoTotal={pesoTotal} pesoHumedoRecep={pesoTotal} desgloseProc={desgloseProcHumedo} onClose={() => setConcilOpen(false)} />}
