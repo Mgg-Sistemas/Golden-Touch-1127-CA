@@ -1,6 +1,6 @@
 import { FechaResumenRecepcion } from './FechaResumenRecepcion';
 import { fechaRecepcionInput, fechaRecepcionIso, mostrarFechaRecepcion, type FechaResumenOrigen } from './fechaRecepcion';
-import { numeroDocumentoRecepcion, numeroRecepcionActual } from './numeroRecepcion';
+import { numeroDocumentoRecepcion, numeroRecepcionActual, numeroRecepcionParaResumen } from './numeroRecepcion';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { descargarResumenRecepcionPdf, type ResumenRecepcionData } from './recepcionResumenPdf';
 import { RecepcionGeneral, RecepcionWhatsapp } from './RecepcionGeneral';
@@ -469,7 +469,7 @@ export function RecepcionesPage() {
       {resumenOpen && (
         <ResumenRecepcionModal resumen={resumen} fechaOrigen={fechaOrigen} canWrite={canWrite} onSaved={reload} onClose={() => setResumenOpen(false)} />
       )}
-      {generalOpen && <RecepcionGeneral filas={resumenGeneral} numero={numeroActual} onClose={() => setGeneralOpen(false)} />}
+      {generalOpen && <RecepcionGeneral filas={resumenGeneral} numero={numeroRecepcionParaResumen(concils, tots)} onClose={() => setGeneralOpen(false)} />}
       {mensajeWhatsapp && <RecepcionWhatsapp texto={mensajeWhatsapp} onClose={() => setMensajeWhatsapp(null)} />}
 
       {concilOpen && <ConciliacionModal numeroActual={numeroActual} onSaved={reload} canWrite={canWrite} actor={actor} actorName={actorName} pesoTotal={pesoTotal} pesoHumedoRecep={pesoTotal} desgloseProc={desgloseProcHumedo} onClose={() => setConcilOpen(false)} />}
