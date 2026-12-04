@@ -131,6 +131,8 @@ describe('AdminRepo · documentos ampliados (costo, aviso, prioridad, badge, sub
       ['CI_Socio_Pedro.pdf', 'socios_representantes', 'cedula_socio'],
       ['Cedula_Representante_Legal.pdf', 'socios_representantes', 'cedula'],
       // Tributario y Municipal
+      ['DPP_Noviembre_2026.pdf', 'tributario_fiscal', 'dpp'],
+      ['Declaración para la Protección de las Pensiones.pdf', 'tributario_fiscal', 'dpp'],
       ['Impuesto_Municipal_Caroni.pdf', 'tributario_fiscal', 'isae'],
       ['Patente_Industria_Comercio.pdf', 'tributario_fiscal', 'patente_municipal'],
       ['Aseo_Urbano_Caroni.pdf', 'tributario_fiscal', 'solvencia_municipal'],

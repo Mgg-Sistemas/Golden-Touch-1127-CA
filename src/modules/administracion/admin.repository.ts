@@ -456,6 +456,7 @@ export type TipoDocumento =
   | 'cedula_socio'
   | 'rif_socio'
   | 'islr'
+  | 'dpp'
   | 'iva'
   | 'igtf'
   | 'isae'
@@ -503,6 +504,7 @@ export const TIPO_DOCUMENTO_LABEL: Record<TipoDocumento, string> = {
   cedula_socio: 'Cédula de Identidad (Socio)',
   rif_socio: 'RIF Personal (Socio)',
   islr: 'ISLR · Impuesto Sobre la Renta',
+  dpp: 'DPP · Declaración para la Protección de las Pensiones',
   iva: 'IVA · Impuesto al Valor Agregado',
   igtf: 'IGTF · Grandes Transacciones Financieras',
   isae: 'ISAE · Impuesto Actividades Económicas (Municipal)',
@@ -634,6 +636,10 @@ export function inferirCarpetaYTipo(nombreArchivo: string): { carpeta: CarpetaDo
   const esPlanilla = /planill|forma/i.test(s);
   const esPago = /pago|pagos|aport|comprob|recib|depos|transf|voucher/i.test(s);
   const esSolvencia = /solv|certif|constanc/i.test(s);
+
+  if (tieneToken('dpp') || /proteccion.*pensiones/i.test(s)) {
+    return { carpeta: 'tributario_fiscal', tipo: 'dpp' };
+  }
 
   if (/rupdae/i.test(s)) return { carpeta: 'permisos_mineros', tipo: 'rupdae' };
   if (/ra[cg]da|rasda/i.test(s)) return { carpeta: 'permisos_mineros', tipo: 'ragda' };

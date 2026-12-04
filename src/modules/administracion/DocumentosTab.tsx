@@ -158,6 +158,7 @@ const OPCIONES_TIPO_DOC: SearchOption[] = [
   { value: 'rif_socio', label: 'RIF Personal de Socio (SENIAT)', hint: 'SENIAT', group: 'Socios y Representantes', groupIcon: '👥' },
   { value: 'cedula', label: 'Cédula de Identidad Representante Legal', hint: 'Identificación', group: 'Socios y Representantes', groupIcon: '👥' },
   // Tributario y Municipal
+  { value: 'dpp', label: 'DPP · Declaración para la Protección de las Pensiones', hint: 'Declaración', group: 'Tributario y Municipal', groupIcon: '🏛️', keywords: ['dpp', 'declaracion', 'proteccion', 'pensiones'] },
   { value: 'islr', label: 'ISLR · Impuesto Sobre la Renta (Declaración / Pago)', hint: 'SENIAT', group: 'Tributario y Municipal', groupIcon: '🏛️', keywords: ['islr', 'impuesto sobre la renta', 'renta', 'dpj', 'ari', 'forma 99026'] },
   { value: 'iva', label: 'IVA · Impuesto al Valor Agregado (Declaración / Libro)', hint: 'SENIAT', group: 'Tributario y Municipal', groupIcon: '🏛️', keywords: ['iva', 'impuesto al valor agregado', 'valor agregado', 'forma 30', 'libro'] },
   { value: 'igtf', label: 'IGTF · Grandes Transacciones Financieras', hint: 'SENIAT', group: 'Tributario y Municipal', groupIcon: '🏛️', keywords: ['igtf', 'grandes transacciones', 'financieras'] },

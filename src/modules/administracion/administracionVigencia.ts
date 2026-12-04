@@ -59,6 +59,10 @@ export interface SugerenciaTipoDocumento {
 
 /** Vigencias legales recomendadas y organismo emisor sugerido según el tipo de documento. */
 export const SUGERENCIA_POR_TIPO_DOCUMENTO: Partial<Record<TipoDocumento, SugerenciaTipoDocumento>> = {
+  dpp: {
+    vigenciaTexto: 'Declaración para la Protección de las Pensiones',
+    carpetaSugerida: 'tributario_fiscal',
+  },
   rupdae: {
     vigenciaTexto: 'Registro minero obligatorio (Min. Minas)',
     carpetaSugerida: 'permisos_mineros',
