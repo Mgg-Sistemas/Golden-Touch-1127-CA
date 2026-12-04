@@ -57,6 +57,19 @@ export function firmaDeAprobador(email?: string | null): 'leydis' | 'gerente' {
   return norm(email) === APROBADOR_LEYDIS_EMAIL ? 'leydis' : 'gerente';
 }
 
+/**
+ * Firma fija de respaldo solo para los aprobadores históricos con firma fija:
+ *  · 'leydis'  → LEYDIS RENGEL (public/firma2.jpeg)
+ *  · 'gerente' → JESUS LOZADA (public/firma.png) o registros históricos sin correo
+ *  · null      → Cualquier otro usuario sin firma cargada (queda en blanco).
+ */
+export function firmaFijaDeAprobador(email?: string | null): 'leydis' | 'gerente' | null {
+  const e = norm(email);
+  if (!e || e === APROBADOR_JESUS_EMAIL) return 'gerente';
+  if (e === APROBADOR_LEYDIS_EMAIL) return 'leydis';
+  return null;
+}
+
 /** Etapas en las que la OC ya lleva la firma (espera método de pago o
  *  confirmada para pagar). Desde aquí, cancelarla o anularla es decisión de usuarios autorizados. */
 export const ESTADOS_FIRMADOS_GG = ['confirmada_metodo', 'oc_aprobada'] as const;

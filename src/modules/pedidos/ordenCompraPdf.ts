@@ -7,7 +7,7 @@ import { loadLogoPdfDataUrl, loadFirmaDataUrl, loadFirma2DataUrl, anchoLogoPdf, 
 import type { OfertaProveedor, Orden, Proveedor } from '@/shared/lib/types';
 import { previewPdf } from '@/shared/lib/reportePreview';
 import { pdfSafe } from '@/shared/lib/pdfSafe';
-import { firmaDeAprobador } from './aprobadoresOc';
+import { firmaFijaDeAprobador } from './aprobadoresOc';
 import { firmaCargadaDe } from '@/modules/usuarios/autorizados.repository';
 import { esRecargaAgua } from './servicios.repository';
 import { esCambioProveedor, leerCambioProveedor, type EventoCambioProveedor } from './cambioProveedor';
@@ -142,7 +142,7 @@ export async function descargarOrdenCompraPdf(ordenId: string): Promise<void> {
   const ocAprobEn = orden.oc_aprobada_en ?? orden.aprobada_en ?? null;
   // La firma que se estampa depende de QUIÉN aprobó la OC: LEYDIS RENGEL usa su
   // firma (firma2.jpeg); JESUS LOZADA / cualquier otro admin usa firma.png.
-  const quienFirma = firmaDeAprobador(ocAprobPor);
+  const quienFirma = firmaFijaDeAprobador(ocAprobPor);
   // Si quien aprobó, creó o solicitó tiene su firma cargada en «Usuarios autorizados», se estampa esa.
   const emailSol = (
     orden.solicitante_email ||
@@ -705,7 +705,7 @@ export async function descargarOrdenCompraPdf(ordenId: string): Promise<void> {
         const sx = col1_cx - sw / 2;
         const sy = yLine - sh + 4;
         doc.addImage(firmaLeydis.dataUrl, 'PNG', sx, sy, sw, sh);
-      } else if (firmaGerente) {
+      } else if (quienFirma === 'gerente' && firmaGerente) {
         const sw = Math.min(maxSigW, 110);
         const sh = Math.min(maxSigH, (sw * 317) / 707);
         const sx = col1_cx - sw / 2;

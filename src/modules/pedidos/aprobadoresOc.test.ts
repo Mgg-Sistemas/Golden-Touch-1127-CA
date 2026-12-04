@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setAutorizados } from '@/modules/usuarios/autorizados';
-import { APROBADOR_LEYDIS_EMAIL, puedeAprobarOc, puedeCancelarOc } from './aprobadoresOc';
+import { APROBADOR_JESUS_EMAIL, APROBADOR_LEYDIS_EMAIL, firmaFijaDeAprobador, puedeAprobarOc, puedeCancelarOc } from './aprobadoresOc';
 
 describe('puedeCancelarOc · quién puede cancelar según la etapa', () => {
   afterEach(() => setAutorizados(null));
@@ -24,5 +24,11 @@ describe('puedeCancelarOc · quién puede cancelar según la etapa', () => {
   it('puedeAprobarOc: el rol solo no alcanza, hace falta estar en la lista', () => {
     expect(puedeAprobarOc('admin', null)).toBe(false);
     expect(puedeAprobarOc('compras', null)).toBe(false);
+  });
+  it('firmaFijaDeAprobador: otro usuario (ej. administrador) sin firma cargada queda en blanco (null)', () => {
+    expect(firmaFijaDeAprobador(APROBADOR_JESUS_EMAIL)).toBe('gerente');
+    expect(firmaFijaDeAprobador(APROBADOR_LEYDIS_EMAIL)).toBe('leydis');
+    expect(firmaFijaDeAprobador(null)).toBe('gerente');
+    expect(firmaFijaDeAprobador('administrador@goldentouch1127.com')).toBeNull();
   });
 });
