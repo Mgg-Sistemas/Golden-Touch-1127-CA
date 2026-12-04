@@ -17,6 +17,7 @@ import type { AceiteMovimiento } from './aceite.repository';
 const fmt2 = (n: number) => n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmt0 = (n: number) => Math.round(n).toLocaleString('es-VE', { maximumFractionDigits: 0 });
 const usd = (n: number) => `$ ${fmt2(n)}`;
+const pesoKg = (n: number) => `${fmt2(n)} kg`;
 const numV = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
 export interface SaldosCierreAcopio {
@@ -179,19 +180,38 @@ export function armarReporteDiarioAcopio(o: OpcionesReporteDiarioAcopio): Result
     L.push('');
     L.push(`💰 *Movimientos de Caja cargados hoy (${movsHoy.length})*`);
     if (entradas > 0) L.push(`💵 Entradas (USD entregados): *${usd(entradas)}*`);
-    if (facturados > 0 || kgCerrados > 0) {
-      L.push(`🧾 Facturado: *${usd(facturados)}*${kgCerrados > 0 ? ` (${fmt0(kgCerrados)} Kg cerrados)` : ''}`);
-    }
-    if (kgRecibidos > 0) L.push(`📦 Kg recibidos por MGG: *${fmt0(kgRecibidos)} Kg*`);
-    L.push(`💸 Gastos Caja: *${usd(gastos)}* | 👷 Nómina: *${usd(nominas)}* | 🚚 Traslado: *${usd(traslado)}* | 🏗️ Inversión: *${usd(inversion)}*`);
-    L.push('📂 Por categoría:');
+    if (facturados !== 0) L.push(`🧾 Facturado: *${usd(facturados)}*`);
+    if (kgCerrados !== 0) L.push(`⚖ Cerrados: *${pesoKg(kgCerrados)}*`);
+    if (kgRecibidos !== 0) L.push(`📦 Recibidos por MGG: *${pesoKg(kgRecibidos)}*`);
+    if (gastos !== 0) L.push(`💸 Gastos de caja: *${usd(gastos)}*`);
+    if (nominas !== 0) L.push(`👷 Nómina: *${usd(nominas)}*`);
+    if (traslado !== 0) L.push(`🚚 Traslado: *${usd(traslado)}*`);
+    if (inversion !== 0) L.push(`🏗 Inversión: *${usd(inversion)}*`);
+    L.push('', '📂 *Por categoría*');
     const catsOrd = [...porCat.entries()].sort((a, b) => b[1].usd - a[1].usd || b[1].count - a[1].count);
     for (const [cat, info] of catsOrd) {
-      const kgTxt = info.kg > 0 ? ` · ${fmt0(info.kg)} Kg` : '';
+      const kgTxt = info.kg !== 0 ? ` · ${pesoKg(info.kg)}` : '';
       L.push(`  🔹 ${cat}: *${usd(info.usd)}*${kgTxt} (${info.count})`);
     }
+    L.push('', '📋 *Detalle de los movimientos*');
+    for (const m of movsHoy) {
+      const valores: ReadonlyArray<readonly [string, number, (n: number) => string]> = [
+        ['💵 Entregado', numV(m.usd_entregado), usd],
+        ['⚖ Cerrados', numV(m.kg_cerrados), pesoKg],
+        ['📦 Recibidos por MGG', numV(m.kg_recibidos), pesoKg],
+        ['🧾 Facturado', numV(m.facturados), usd],
+        ['💸 Gastos', numV(m.gastos), usd],
+        ['👷 Nómina', numV(m.nominas), usd],
+        ['🚚 Traslado', numV(m.traslado), usd],
+        ['🏗 Inversión', numV(m.inversion), usd],
+      ];
+      L.push('', `▪ ${m.descripcion?.trim() || 'Movimiento de caja'}`);
+      for (const [etiqueta, valor, formato] of valores) {
+        if (valor !== 0) L.push(`  ${etiqueta} *${formato(valor)}*`);
+      }
+    }
     const usersTxt = [...porUser.entries()].sort((a, b) => b[1] - a[1]).map(([u, c]) => `${u} (${c})`).join(', ');
-    L.push(`👥 Quién cargó: ${usersTxt}`);
+    L.push('', `👥 Quién cargó *${usersTxt}*`);
   }
 
   // 2. Recepciones de Mineral hoy
@@ -205,7 +225,8 @@ export function armarReporteDiarioAcopio(o: OpcionesReporteDiarioAcopio): Result
         ? numV(r.mov_cantidad)
         : (r.lotes ?? []).reduce((a, l) => a + numV(l.peso_recepcionado_kg || l.peso_neto_kg), 0);
       const quien = actorVisible(r.actor_name, r.cerrada_por || r.created_by, o.resolverActor);
-      L.push(`${icon} *${r.numero}* (${estTxt})${kg > 0 ? `: *${fmt0(kg)} Kg*` : ''} · Cargó/Cerró: ${quien}`);
+      L.push('', `${icon} *${r.numero}* (${estTxt})${kg > 0 ? `: *${pesoKg(kg)}*` : ''}`);
+      L.push(`  👤 Cargó/Cerró *${quien}*`);
     }
   }
 
@@ -231,18 +252,17 @@ export function armarReporteDiarioAcopio(o: OpcionesReporteDiarioAcopio): Result
     }
   }
 
-  // 4. Saldos actuales al cierre del día
-  L.push('');
-  L.push('📌 *Saldos actuales al cierre*');
-  L.push(`💼 Saldo de caja: *${usd(o.saldosActuales.saldoUsd)}*`);
-  L.push(`⚖️ Saldo en Kg (casiterita): *${fmt0(o.saldosActuales.saldoKg)} Kg*`);
-  L.push(`📈 Tasa actual: *${usd(o.saldosActuales.tasa)} /Kg*`);
-
   const quienAct = o.actualizadaPor?.trim();
   if (quienAct) {
     L.push('');
     L.push(`*CAJA ACTUALIZADA POR ${quienAct.toUpperCase()}*`);
   }
+  const recibidoAcumulado = o.movimientosCaja.reduce((total, m) => total + numV(m.kg_recibidos), 0);
+  L.push('', '📌 *Saldos actuales*');
+  L.push(`💼 Saldo de caja: *${usd(o.saldosActuales.saldoUsd)}*`);
+  L.push(`⚖ Saldo de casiterita: *${pesoKg(o.saldosActuales.saldoKg)}*`);
+  L.push(`📦 Recibido por MGG: *${pesoKg(recibidoAcumulado)}*`);
+  L.push(`📈 Tasa actual: *${usd(o.saldosActuales.tasa)}/kg*`);
 
   return {
     texto: L.join('\n'),

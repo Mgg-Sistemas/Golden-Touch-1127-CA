@@ -93,10 +93,11 @@ describe('reporteDiarioAcopio', () => {
     expect(res.texto).toContain('Entradas (USD entregados): *$ 5.000,00*');
     expect(res.texto).toContain('Movimientos de Caja › Entrega Efectivo: *$ 5.000,00* (1)');
     expect(res.texto).toContain('Gastos Caja › Repuestos: *$ 420,00* (1)');
-    expect(res.texto).toContain('REC-2026-084* (Cerrada): *1.250 Kg*');
+    expect(res.texto).toContain('REC-2026-084* (Cerrada): *1.250,00 kg*');
     expect(res.texto).toContain('Martillos: *4 und* consumidas');
     expect(res.texto).toContain('Saldo de caja: *$ 4.580,00*');
-    expect(res.texto).toContain('Saldo en Kg (casiterita): *1.840 Kg*');
+    expect(res.texto).toContain('Saldo de casiterita: *1.840,00 kg*');
+    expect(res.texto).toContain('\n\n📋 *Detalle de los movimientos*\n\n▪ ');
     expect(res.texto).not.toContain('•');
   });
 
