@@ -1,3 +1,4 @@
+import { SelectorRetiroMotorizado, type RetiroMotorizado } from './retiroMotorizado';
 import { Quien } from '@/shared/ui/Quien';
 import { ReintegrosProveedor } from './ReintegrosProveedor';
 import { PendientesCotizar } from './PendientesCotizar';
@@ -532,7 +533,7 @@ export function PedidosPage() {
   // 27/11/2026: al confirmar el retiro se abre el WhatsApp ya armado. Nada se envía solo.
   const [retiroWhatsappTexto, setRetiroWhatsappTexto] = useState<string | null>(null);
   const confirmarRetiroRapido = useCallback(async (o: Orden) => {
-    if (!o.modalidad_entrega) { openDetail(o.id); return; }
+    if (!o.modalidad_entrega || o.modalidad_entrega === 'delivery') { openDetail(o.id); return; }
     setConfirmandoRetiro(o.id);
     try {
       const confirmada = await confirmarRetiroOc(o, o.modalidad_entrega, user?.email ?? '');
@@ -4654,12 +4655,14 @@ function ConfirmarRetiroBox({
   onDone: () => void;
 }) {
   const [modalidad, setModalidad] = useState<ModalidadEntrega | null>(o.modalidad_entrega ?? null);
+  const [retiroMotorizado, setRetiroMotorizado] = useState<RetiroMotorizado | null>(null);
+  const requiereMoto = modalidad === 'delivery' && !retiroMotorizado;
   const [saving, setSaving] = useState(false);
   async function confirmar() {
-    if (!modalidad || saving) return;
+    if (!modalidad || requiereMoto || saving) return;
     setSaving(true);
     try {
-      const confirmada = await confirmarRetiroOc(o, modalidad, actorEmail);
+      const confirmada = await confirmarRetiroOc(o, modalidad, actorEmail, retiroMotorizado);
       onMensaje(mensajeConfirmarRetiroWhatsapp(confirmada, proveedor, modalidad, actorEmail, personas));
       notify(modalidad === 'proveedor'
         ? `OC ${o.oc_codigo} · retiro confirmado: la trae el proveedor`
@@ -4684,7 +4687,10 @@ function ConfirmarRetiroBox({
           </label>
         ))}
       </div>
-      <button className="btn btn-primary btn-sm" disabled={!modalidad || saving} onClick={() => void confirmar()}>
+      {modalidad === 'delivery' && (
+        <SelectorRetiroMotorizado valor={retiroMotorizado} onChange={setRetiroMotorizado} disabled={saving} />
+      )}
+      <button className="btn btn-primary btn-sm" disabled={!modalidad || requiereMoto || saving} onClick={() => void confirmar()}>
         {saving ? 'Confirmando…' : '✓ Confirmar retiro'}
       </button>
     </div>

@@ -136,3 +136,15 @@ describe('mensajeConfirmarRetiroWhatsapp', () => {
     expect(t).not.toContain('@');
   });
 });
+
+
+it.each([
+  ['motocarga', 'MOTOCARGA'],
+  ['moto_delivery', 'MOTO DELIVERY'],
+])('muestra el tipo de moto guardado (%s) al volver a abrir el WhatsApp', (retiro_motorizado, etiqueta) => {
+  const historial = [{ evento: 'retiro_confirmado', at: '2026-11-27T14:41:00.000Z', actor: 'analista', retiro_motorizado }];
+  const texto = mensaje({ ...base, historial });
+  expect(texto).toContain(`*CONFIRMAR RETIRO POR SISTEMAS - ${etiqueta}*`);
+  expect(texto).toContain(`🚚 *Entrega:* ${etiqueta}`);
+  expect(texto).toContain(` · ${etiqueta}`);
+});

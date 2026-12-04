@@ -1,3 +1,4 @@
+import type { RetiroMotorizado } from './retiroMotorizado';
 import { validarPagoTecnologico } from './serviciosTecnologicos';
 import { importeRecepcionComprada } from './recepcionExcedentes';
 import { supabase } from '@/shared/lib/supabase';
@@ -2431,13 +2432,13 @@ export async function pagarOrdenCompra(input: PagarOcInput): Promise<Orden> {
  * (delivery, carga pesada o a domicilio). Recién entonces le llega al delivery (la base avisa
  * y la lista). Atómico: solo si sigue pagada y sin confirmar.
  */
-export async function confirmarRetiroOc(o: Orden, modalidad: NonNullable<Orden['modalidad_entrega']>, actorEmail: string): Promise<Orden> {
+export async function confirmarRetiroOc(o: Orden, modalidad: NonNullable<Orden['modalidad_entrega']>, actorEmail: string, retiroMotorizado?: RetiroMotorizado | null): Promise<Orden> {
   if (o.estado !== 'pagada' || o.recibida_en) throw new Error('Solo se confirma el retiro de una OC pagada y sin recibir.');
   const { data, error } = await supabase.from(TABLE).update({
     modalidad_entrega: modalidad,
     retiro_confirmado_en: new Date().toISOString(),
     retiro_confirmado_por: actorEmail,
-    historial: appendHistorial(o, 'retiro_confirmado', actorEmail, { modalidad, antes: o.modalidad_entrega ?? null }),
+    historial: appendHistorial(o, 'retiro_confirmado', actorEmail, { modalidad, antes: o.modalidad_entrega ?? null, retiro_motorizado: modalidad === 'delivery' ? retiroMotorizado : null }),
   }).eq('id', o.id).eq('estado', 'pagada').is('retiro_confirmado_en', null).select('*');
   if (error) throw error;
   const r = (data ?? [])[0] as Orden | undefined;

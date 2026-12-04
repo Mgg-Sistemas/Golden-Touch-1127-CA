@@ -1,3 +1,4 @@
+import { etiquetaRetiroMotorizado } from './retiroMotorizado';
 /* ============================================================
    Golden Touch · Compras · WhatsApp al confirmar el retiro (27/11/2026)
 
@@ -43,13 +44,14 @@ type DatosRetiro = Pick<Orden,
  * `confirmarRetiroOc` haya guardado el retiro (así no se avisa dos veces).
  */
 export function mensajeConfirmarRetiroWhatsapp(
-  o: DatosRetiro,
+  o: DatosRetiro & Partial<Pick<Orden, 'historial'>>,
   proveedor: Pick<Proveedor, 'razon_social' | 'direccion'> | null | undefined,
   modalidad: ModalidadEntrega,
   actor?: string | null,
   personas?: Map<string, string>,
 ): string {
-  const etiquetaModalidad = MODALIDADES_ENTREGA.find((x) => x.key === modalidad)?.label ?? 'Delivery';
+  const motorizado = modalidad === 'delivery' ? etiquetaRetiroMotorizado(o.historial) : undefined;
+  const etiquetaModalidad = motorizado ?? MODALIDADES_ENTREGA.find((x) => x.key === modalidad)?.label ?? 'Delivery';
   // 27/11/2026: el encabezado y el pie tienen que decir la modalidad real de la OC.
   // Antes quedaba fijo «DELIVERY» incluso en carga pesada.
   const encabezado = `*${TEXTO_CONFIRMAR_RETIRO} - ${etiquetaModalidad.toUpperCase()}*`;
