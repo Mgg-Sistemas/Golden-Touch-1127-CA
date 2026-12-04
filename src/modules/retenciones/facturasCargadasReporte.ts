@@ -27,4 +27,3 @@ export function totalizarFacturasBuzon(facs: readonly FacturaBuzon[]) {
   const usd = todasConUsd ? vigentes.reduce((s, f) => s + (Number(f.montoUsd) || 0), 0) : null;
   return { bs, usd, vigentes: vigentes.length };
 }
-

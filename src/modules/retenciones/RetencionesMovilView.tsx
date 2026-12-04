@@ -1,3 +1,5 @@
+import { EditarFacturaBuzon } from './EditarFacturaBuzon';
+import { FiltroMesCarga } from './FiltroMesCarga';
 import { mesCargaBuzon, nombreMesCarga, ordenarCargasBuzon } from './mesesBuzon';
 import { Fragment } from 'react';
 /* ============================================================
@@ -41,7 +43,7 @@ import {
   type FacturaExternaBuzon, type EstatusFacturaBuzon, type NuevaFacturaBuzonInput,
 } from './facturasBuzon.repository';
 import {
-  REGLA_BUZON, clasificarArchivos, validarAdjuntosBuzon, prepararAdjuntosBuzon, obtenerUrlAdjunto,
+  REGLA_BUZON, clasificarArchivos, validarAdjuntosBuzon, prepararAdjuntosBuzon, obtenerUrlAdjunto, previsualizarAdjuntoBuzon,
   type AdjuntoFacturaItem,
 } from './adjuntosBuzon';
 import {
@@ -386,10 +388,7 @@ export function RetencionesMovilView() {
                 ) : null;
               })()}
 
-              <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                <label>Mes de carga <input type="month" className="input" value={mesCarga} onChange={(e) => setMesCarga(e.target.value)} /></label>
-                <button type="button" className="btn btn-ghost" onClick={() => setMesCarga('')}>Todos los meses</button>
-              </div>
+              <FiltroMesCarga mes={mesCarga} onChange={setMesCarga} />
               {/* C-h: búsqueda + filtro de estado (como la vista PC) */}
               <div className="buzon-movil-filtros" style={{ display: 'flex', flexDirection: 'column', gap: '.5rem', margin: '.5rem 0' }}>
                 <input
@@ -543,7 +542,7 @@ export function RetencionesMovilView() {
       )}
 
       {/* Modal: Detalle de Factura */}
-      {detalle && <DetalleFactura factura={detalle} onClose={() => setDetalle(null)} />}
+      {detalle && <DetalleFactura key={detalle.id} factura={detalle} canWrite={canWrite} onClose={() => setDetalle(null)} onGuardada={(fac) => { setDetalle(fac); setFacturas((xs) => xs.map((f) => f.id === fac.id ? fac : f)); }} />}
 
       {/* Modal: Resumen WhatsApp post-carga */}
       {facturaWhatsApp && (
@@ -680,7 +679,8 @@ function AvisoSinEmpresas({ canWrite, onAgregar, onCancelar }: {
    enlaces firmados (de diez minutos) que se piden al abrirlo y se
    vuelven a pedir, frescos, cada vez que se toca una miniatura.
    ──────────────────────────────────────────────────────────── */
-function DetalleFactura({ factura, onClose }: { factura: FacturaExternaBuzon; onClose: () => void }) {
+function DetalleFactura({ factura, onClose, canWrite, onGuardada }: { factura: FacturaExternaBuzon; onClose: () => void; canWrite: boolean; onGuardada: (fac: FacturaExternaBuzon) => void }) {
+  const [editando, setEditando] = useState(false);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const estConfig = estatusDe(factura);
   const montos = montosDeFactura(factura);
@@ -711,21 +711,18 @@ function DetalleFactura({ factura, onClose }: { factura: FacturaExternaBuzon; on
 
   // El enlace firmado dura 10 min; al tocar una miniatura se pide SIEMPRE uno fresco
   // (el que se cargó al abrir el detalle puede haber vencido).
-  const abrirSoporte = async (path: string) => {
-    try {
-      const url = await obtenerUrlAdjunto(path);
-      setUrls((prev) => ({ ...prev, [path]: url }));
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } catch (e) {
-      toast(motivoDe(e, 'No se pudo abrir el archivo.'), 'error');
-    }
+  const abrirSoporte = async (adj: AdjuntoFacturaItem) => {
+    try { await previsualizarAdjuntoBuzon(adj); }
+    catch (e) { toast(motivoDe(e, 'No se pudo abrir el soporte.'), 'error'); }
   };
 
+  if (editando) return <EditarFacturaBuzon factura={factura} onClose={() => setEditando(false)} onGuardada={(fac) => { setEditando(false); onGuardada(fac); }} />;
   return (
     <Modal
       title={`Factura ${rotuloNumeroFactura(factura.facturaNumero)} · ${factura.proveedorNombre}`}
       onClose={onClose}
       size="lg"
+      footer={canWrite && ['recibida', 'en_revision'].includes(factura.estatus) ? <button type="button" className="btn btn-primary" onClick={() => setEditando(true)}>Editar datos de la factura</button> : undefined}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -809,7 +806,7 @@ function DetalleFactura({ factura, onClose }: { factura: FacturaExternaBuzon; on
                     className="buzon-thumb-item"
                     title={nombre}
                     style={{ border: 'none', padding: 0, cursor: 'pointer', background: 'none' }}
-                    onClick={() => void abrirSoporte(adj.path)}
+                    onClick={() => void abrirSoporte(adj)}
                   >
                     {contenido}
                   </button>
