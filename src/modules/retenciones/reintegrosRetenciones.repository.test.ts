@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-const { rpc, filas, ordenes, retenciones } = vi.hoisted(() => ({ rpc: vi.fn(), filas: vi.fn(), ordenes: vi.fn(), retenciones: vi.fn() }));
-vi.mock('@/shared/lib/supabase', () => ({ supabase: { rpc } }));
+const { rpc, from, filas, ordenes, retenciones } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn(), filas: vi.fn(), ordenes: vi.fn(), retenciones: vi.fn() }));
+vi.mock('@/shared/lib/supabase', () => ({ supabase: { rpc, from } }));
 vi.mock('@/shared/lib/todasLasFilas', () => ({ todasLasFilas: filas }));
 vi.mock('@/modules/conciliacion/conciliacionEntradas', () => ({ cargarOrdenesEsperandoReintegro: ordenes }));
 vi.mock('@/modules/libroFiscal/retencionesFiscal.repository', () => ({ listRetenciones: retenciones }));
-import { confirmarIngresoRetencion, guardarReintegroRetencion, listarReintegrosRetenciones, registrarReintegroPendiente, sincronizarReintegrosRetenciones } from './reintegrosRetenciones.repository';
+import { confirmarIngresoRetencion, guardarReintegroRetencion, listarReintegrosRetenciones, registrarReintegroPendiente, sincronizarReintegrosRetenciones, ingresosParaVincular } from './reintegrosRetenciones.repository';
 import type { ReintegroRetencion } from './reintegrosRetenciones';
 
 const base: ReintegroRetencion = { id: 'local-1', empresaId: 'empresa-golden-touch', proveedor: 'Proveedor de prueba', facturas: ['F1'],
@@ -53,6 +53,15 @@ describe('persistencia y migración de reintegros fiscales', () => {
     filas.mockResolvedValue([{ ...fila, estado: 'recibido', movimiento_id: 'mov-1' }]);
     expect((await listarReintegrosRetenciones())[0]).toMatchObject({ id: 'bd-1', ordenId: 'orden-resuelta', estado: 'reintegrado', movimientoId: 'mov-1' });
   });
+  it('consulta la fecha real del movimiento (at), que es la columna de Tesorería', async () => {
+    const ingreso = { id: 'm-1', at: '2026-12-01T10:00:00Z', monto: 1234.56, moneda: 'Bs' };
+    const q = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue({ data: [ingreso], error: null }) };
+    from.mockReturnValue(q);
+    expect(await ingresosParaVincular(base)).toEqual([ingreso]);
+    expect(q.select).toHaveBeenCalledWith('id, at, monto, moneda, motivo, caja_id, cuenta');
+    expect(q.order).toHaveBeenCalledWith('at', { ascending: false });
+  });
+
   it('una confirmación fallida de Tesorería no se transforma en un guardado local', async () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'Cuenta inválida' } });
     await expect(confirmarIngresoRetencion('bd-1', { cajaId: 'caja', cuenta: 'juridica', referencia: 'REF1', comprobantePath: 'soporte.pdf', monto: 1234.56, moneda: 'Bs', fecha: '2026-12-01' })).rejects.toThrow('Cuenta inválida');

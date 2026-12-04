@@ -86,12 +86,12 @@ export async function confirmarIngresoRetencion(id: string, datos: { cajaId: str
   if (!data) throw new Error('No se confirmó el ingreso en Tesorería. Actualiza la lista antes de intentar nuevamente.');
 }
 
-export interface IngresoParaVincular { id: string; created_at: string; monto: number; moneda: string; motivo: string; caja_id: string; cuenta: string }
+export interface IngresoParaVincular { id: string; at: string; monto: number; moneda: string; motivo: string; caja_id: string; cuenta: string }
 export async function ingresosParaVincular(r: ReintegroRetencion): Promise<IngresoParaVincular[]> {
-  let q = supabase.from('movimientos_caja').select('id, created_at, monto, moneda, motivo, caja_id, cuenta').eq('tipo', 'ingreso')
+  let q = supabase.from('movimientos_caja').select('id, at, monto, moneda, motivo, caja_id, cuenta').eq('tipo', 'ingreso')
     .eq('moneda', r.moneda).eq('monto', r.moneda === 'USD' ? r.montoUsd : r.montoBs);
   if (r.ordenId) q = q.eq('ref_orden_id', r.ordenId);
-  const { data, error } = await q.order('created_at', { ascending: false }).limit(100);
+  const { data, error } = await q.order('at', { ascending: false }).limit(100);
   if (error) throw new Error('No se pudieron consultar los ingresos de Tesorería.');
   return data as IngresoParaVincular[];
 }

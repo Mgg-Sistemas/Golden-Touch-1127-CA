@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
+import { dateTime } from '@/shared/lib/format';
 import { supabase } from '@/shared/lib/supabase';
 import type { Caja } from '@/shared/lib/types';
 import { listCajasActivas } from '@/modules/salidas/cajas.repository';
@@ -89,7 +90,7 @@ export function CobrarReintegroRetencion({ item, onClose, onSaved }: { item: Rei
           </details>
           {!sinIngreso && <label>Ingreso existente<select className="select" value={ingreso} onChange={(e) => setIngreso(e.target.value)} required>
             <option value="">Seleccionar ingreso</option>
-            {ingresos.map((i) => <option key={i.id} value={i.id}>{i.created_at.slice(0, 10)} · {i.motivo} · {i.monto} {i.moneda}</option>)}
+            {ingresos.map((i) => <option key={i.id} value={i.id}>{dateTime(i.at)} · {i.motivo} · {i.monto} {i.moneda}</option>)}
           </select></label>}
           {!ingresos.length && <p>No se encontraron ingresos coincidentes. El histórico permanece conservado y pendiente de revisión.</p>}
           <label><input type="checkbox" checked={sinIngreso} onChange={(e) => setSinIngreso(e.target.checked)} /> Revisé los movimientos y confirmé que este dinero aún no ingresó.</label>
