@@ -136,11 +136,11 @@ function descripcionDe(o: Orden): string {
 function lineasDatosPago(metodo: string, d: Record<string, string> | undefined, rifProveedor?: string | null): string[] {
   const dd = d ?? {};
   const par = (etiqueta: string, valor?: string | null): string[] =>
-    valor?.trim() ? [`* ${etiqueta}: ${valor.trim()}`] : [];
+    valor?.trim() ? [`* *${etiqueta}: ${valor.trim()}*`] : [];
   // 04/11/2026: «RIF: J-50046044-9» o «CI: V-12345678», con su letra (ver documentoIdentidad).
   const doc = (valor?: string | null): string[] => {
     const x = documentoIdentidad(valor, rifProveedor);
-    return x ? [`* ${x.etiqueta}: ${x.valor}`] : [];
+    return x ? [`* *${x.etiqueta}: ${x.valor}*`] : [];
   };
 
   if (metodo === 'pago_movil') {
@@ -257,22 +257,20 @@ export function textoOrdenPagar(
     L.push(`📄 *Solicitud:* ${solCodigo}`);
   }
   L.push(`🔹 *ORDEN:* ${ordenCodigo}`);
-  L.push(`🏭 *Proveedor:* ${proveedor?.razon_social?.trim() || '—'}`);
-  L.push(...lineasPersonas(o, personas, !esCorta));
+  if (!esCorta) {
+    L.push(`🏭 *Proveedor:* ${proveedor?.razon_social?.trim() || '—'}`);
+    L.push(...lineasPersonas(o, personas, true));
+  }
   // Tipo de requerimiento, siempre (29/10/2026): quien paga ordena por urgencia.
   L.push(o.urgente ? '🚨 *Requerimiento:* URGENTE' : '🟢 *Requerimiento:* Normal');
   // 05/11/2026 (como MGG): quién entrega la orden una vez pagada (solo en versión larga).
   if (!esCorta && o.modalidad_entrega) L.push(`🚚 *Entrega:* ${MODALIDADES_ENTREGA.find((x) => x.key === o.modalidad_entrega)?.label ?? o.modalidad_entrega}`);
   if (o.retencion_momento === 'antes_de_pagar') L.push('🔻 *Retención:* ANTES de pagar (se paga el neto)');
   else if (o.retencion_momento === 'despues_de_pagar') L.push('🔺 *Retención:* DESPUÉS de pagar (se paga completo)');
-  // El detalle solo si existe: un «Detalle: —» no informa nada y aleja el
-  // método de pago, que es lo que se busca en este papel.
+  // El detalle solo si existe (en versión corta, si ya hay nota no se duplica).
   const descripcion = descripcionDe(o);
-  if (descripcion) L.push(`📝 *Detalle:* ${descripcion}`);
-  // La nota es, en los hechos, el campo que la gente llena: la tienen 64 de
-  // las 70 ordenes con metodo de pago cargado, contra 2 que tienen finalidad o
-  // motivo. Va entera y sin cortar: el chat la envuelve solo.
   const nota = o.notas?.trim();
+  if (descripcion && (!esCorta || !nota)) L.push(`📝 *Detalle:* ${descripcion}`);
   // 📌 y no 🗒: ese es símbolo de TEXTO y necesita el selector invisible U+FE0F, que WhatsApp pierde.
   if (nota) L.push(`📌 *Nota:* ${nota}`);
   const vigencia = lineaVigenciaCredito(o);
@@ -295,7 +293,7 @@ export function textoOrdenPagar(
     return '';
   };
 
-  L.push(`💵 *Total:* ${monto(totalOrden, moneda)}${conBs(totalOrden)}`);
+  L.push(`💵 *Total:* ${monto(totalOrden, moneda)}`);
   // Retenciones por tipo que indicó Compras (03/11/2026). ANTES de pagar: bajan el monto
   // (neto a pagar). DESPUÉS: se informan y se paga el total completo.
   // 13/11/2026: se indican en $ y Bs si hay tasa, e incluyen todos los impuestos retenidos.
@@ -337,6 +335,8 @@ export function textoOrdenPagar(
       L.push('🧾 *A crédito:* cuenta abierta, sin abonos todavía');
     }
   } else {
+    // Espacio en blanco entre Monto en Bs / Total y el bloque del método de pago.
+    L.push('');
     if (!metodos.length) {
       L.push('💳 *Método de pago:* (sin indicar)');
     } else {

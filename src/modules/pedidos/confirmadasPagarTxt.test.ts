@@ -33,10 +33,11 @@ describe('textoOrdenPagar', () => {
         '🟢 *Requerimiento:* Normal',
         '📝 *Detalle:* Dotación de calzado para motorizado (delivery). Para: Héctor Alagal.',
         '💵 *Total:* $79,00',
+        '',
         '💳 *Pago móvil:*',
-        '* Banco: Banco de Venezuela (0102)',
-        '* Pasaporte: P-1131881',
-        '* Tlf: 04249692172',
+        '* *Banco: Banco de Venezuela (0102)*',
+        '* *Pasaporte: P-1131881*',
+        '* *Tlf: 04249692172*',
         '',
         '🏢 GOLDEN TOUCH 1127 C.A.',
       ].join('\n'),
@@ -47,7 +48,7 @@ describe('textoOrdenPagar', () => {
     const urgente = { ...ordenBase, urgente: true } as unknown as Orden;
     const t = textoOrdenPagar(urgente, proveedor, undefined, 36.5);
     expect(t).toContain('🔹 *ORDEN:* OC-2026-0130\n🏭 *Proveedor:* MAXI SHOES\n🚨 *Requerimiento:* URGENTE\n');
-    expect(t).toContain('💵 *Total:* $79,00 · Bs 2.883,50\n💱 *Monto en Bs:* Bs 2.883,50 (tasa BCV 36,50)\n');
+    expect(t).toContain('💵 *Total:* $79,00\n💱 *Monto en Bs:* Bs 2.883,50 (tasa BCV 36,50)\n');
   });
 
   it('sin tasa o con la orden en Bs no sale el monto en Bs', () => {
@@ -89,7 +90,7 @@ describe('textoOrdenPagar', () => {
     const txt = textoOrdenPagar(partida, proveedor);
     expect(txt).toContain('💳 *Divisas en efectivo:* USD 100,00');
     expect(txt).toContain('💳 *Pago móvil:* $6,00 a pagar en Bs a tasa BCV');
-    expect(txt).toContain('* Banco: Banesco (0134)');
+    expect(txt).toContain('* *Banco: Banesco (0134)*');
   });
 
   it('convierte a BCV solo el tramo en Bs de la OC-2026-0312', () => {
@@ -318,7 +319,7 @@ describe('textoOrdenPagar · retenciones por tipo (03/11/2026)', () => {
   } as unknown as Orden;
   it('ANTES de pagar: muestra cada retención y el neto, y convierte el neto a Bs', () => {
     const txt = textoOrdenPagar({ ...conRet, retencion_momento: 'antes_de_pagar' } as Orden, proveedor, undefined, 40);
-    expect(txt).toContain('💵 *Total:* $1.194,80 · Bs 47.792,00\n🔻 *Retención IVA (75%):* −$120,00 · Bs 4.800,00\n🔻 *Retención ISLR (2%):* −$20,00 · Bs 800,00\n✅ *Neto a pagar:* $1.054,80 · Bs 42.192,00\n');
+    expect(txt).toContain('💵 *Total:* $1.194,80\n🔻 *Retención IVA (75%):* −$120,00 · Bs 4.800,00\n🔻 *Retención ISLR (2%):* −$20,00 · Bs 800,00\n✅ *Neto a pagar:* $1.054,80 · Bs 42.192,00\n');
     expect(txt).toContain('💱 *Monto en Bs:* Bs 42.192,00');
   });
   it('DESPUÉS de pagar: informa las retenciones y se paga completo', () => {
@@ -343,7 +344,7 @@ describe('textoOrdenPagar · retenciones por tipo (03/11/2026)', () => {
       retencion_islr_pct: 2,
     } as unknown as Orden;
     const txt = textoOrdenPagar(oc, { razon_social: 'PROVEIND, C.A.' } as Proveedor, undefined, 904.45);
-    expect(txt).toContain('💵 *Total:* $168,78 · Bs 152.653,07');
+    expect(txt).toContain('💵 *Total:* $168,78');
     expect(txt).toContain('🔻 *Retención ISLR (2%):* −$2,91 · Bs 2.631,95');
     expect(txt).toContain('✅ *Neto a pagar:* $165,87 · Bs 150.021,12');
     expect(txt).toContain('💱 *Monto en Bs:* Bs 150.021,12 (tasa BCV 904,45)');
@@ -387,22 +388,34 @@ describe('textoOrdenPagar · SP con OC y versiones larga / corta (07/12/2026)', 
     expect(largo).toContain('📅 *Aprobada el:*');
     expect(largo).toContain('🚚 *Entrega:* Delivery');
     expect(largo).toContain('📊 *COTIZACIONES RECIBIDAS (2):*');
-    expect(largo).toContain('💵 *Total:* $60,32 · Bs 56.480,63');
+    expect(largo).toContain('💵 *Total:* $60,32\n💱 *Monto en Bs:* Bs 56.480,63 (tasa BCV 936,35)');
     expect(largo).not.toContain('\uFE0F');
   });
 
-  it('versión corta incluye SP + OC, Proveedor, Solicita, Analista, Requerimiento, Nota, Total y Transferencia, omitiendo Autorizó, Entrega y Cotizaciones', () => {
+  it('versión corta sale limpia (SP, OC, Requerimiento, Nota, Total, Monto en Bs, espacio y datos de pago en negrita)', () => {
     const corto = textoOrdenPagar(ordenCompleta, prov, personas, 936.35, cotOpts, { version: 'corta' });
-    expect(corto).toContain('💸 *ORDEN PARA PAGAR*');
-    expect(corto).toContain('📄 *Solicitud:* SP-2026-0297\n🔹 *ORDEN:* OC-2026-0331');
-    expect(corto).toContain('🏭 *Proveedor:* MANGUERAS Y CORREAS PUERTO ORDAZ, C.A.');
-    expect(corto).toContain('👤 *Solicita:* KEIMER VALERO · MANTENIMIENTO Y LUBRICACION');
-    expect(corto).toContain('🛒 *Analista encargado:* KELVIN PEÑA');
-    expect(corto).toContain('🟢 *Requerimiento:* Normal');
-    expect(corto).toContain('📌 *Nota:* SOLICITADO PARA EL D9R');
-    expect(corto).toContain('💵 *Total:* $60,32 · Bs 56.480,63');
-    expect(corto).toContain('💱 *Monto en Bs:* Bs 56.480,63 (tasa BCV 936,35)');
-    expect(corto).toContain('💳 *Transferencia:*');
+    expect(corto).toBe([
+      '💸 *ORDEN PARA PAGAR*',
+      '',
+      '📄 *Solicitud:* SP-2026-0297',
+      '🔹 *ORDEN:* OC-2026-0331',
+      '🟢 *Requerimiento:* Normal',
+      '📌 *Nota:* SOLICITADO PARA EL D9R · 1 GOMA DE PANEL DE RADIADOR.',
+      '',
+      '💵 *Total:* $60,32',
+      '💱 *Monto en Bs:* Bs 56.480,63 (tasa BCV 936,35)',
+      '',
+      '💳 *Transferencia:*',
+      '* *Titular: MANGUERAS Y CORREAS PUERTO ORDAZ, C.A*',
+      '* *RIF: J-50097180-0*',
+      '* *Banco: Banesco (0134)*',
+      '* *Cuenta: 01340456914561057929*',
+      '',
+      '🏢 GOLDEN TOUCH 1127 C.A.',
+    ].join('\n'));
+    expect(corto).not.toContain('Proveedor:');
+    expect(corto).not.toContain('Solicita:');
+    expect(corto).not.toContain('Analista encargado:');
     expect(corto).not.toContain('Autorizó');
     expect(corto).not.toContain('Aprobada el');
     expect(corto).not.toContain('Entrega:');

@@ -1032,7 +1032,7 @@ export function agregarFichasComprasPdf(
       // 5. Bloque Total y Datos de Pago (estilo Transferencia de WhatsApp)
       const pagoBloques = rw?.datosPagoBloques ?? [];
       const pagoResumenFilas: Fila[] = [];
-      if (rw?.totalUsd) pagoResumenFilas.push(['Total', [rw.totalUsd, rw.totalBs].filter(Boolean).join(' · ')]);
+      if (rw?.totalUsd) pagoResumenFilas.push(['Total', rw.totalUsd]);
       if (rw?.totalBs && rw?.tasaBcvTxt) pagoResumenFilas.push(['Monto en Bs', `${rw.totalBs} (tasa BCV ${rw.tasaBcvTxt})`]);
       for (const b of pagoBloques) {
         pagoResumenFilas.push([b.titulo, b.lineas.length ? b.lineas.join('\n') : 'Sin datos adicionales']);
