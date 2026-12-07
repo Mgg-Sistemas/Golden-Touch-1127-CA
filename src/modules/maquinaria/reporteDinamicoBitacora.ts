@@ -1,10 +1,12 @@
 /* ============================================================
    Control de Maquinaria · Reporte Dinámico de Bitácora
    Dos reportes moldeables en formato ficha técnica (1 a 1 o todos):
-     1) MANTENIMIENTO Y SERVICIO
-     2) REPUESTOS E INSUMOS (estilo factura)
-   Cruza bitácora, órdenes de servicio, compras (OC/CS/SD) y tesorería
-   (comprobantes y datos de pago), preservando facturas para vista previa.
+     1) MANTENIMIENTO Y SERVICIO (correlativo SRV-001, SRV-002…)
+     2) REPUESTOS E INSUMOS estilo factura (correlativo COD-001, COD-002…)
+   Cruza bitácora, órdenes de servicio, compras (OC/CS/SD), tesorería
+   (comprobantes y datos de pago) e históricos cargados manualmente,
+   sincronizando automáticamente los correlativos siguientes cuando
+   se carga o modifica un registro.
    ============================================================ */
 
 import { norm } from '@/shared/lib/texto';
@@ -17,9 +19,10 @@ import { avisoDeEquipo } from './avisoEquipo';
 
 export type TipoReporteBitacora = 'mantenimiento_servicio' | 'repuestos_insumos';
 export type AlcanceReporteBitacora = 'equipo' | 'todos';
+export type PrefijoCorrelativoBitacora = 'SRV' | 'COD';
 
 export interface FacturaAdjunto {
-  bucket: 'compras-oc' | 'servicios-directos';
+  bucket: 'compras-oc' | 'servicios-directos' | 'maquinaria-bitacora-facturas' | 'maquinaria-os-fotos';
   path: string;
   nombre: string;
   tipo: 'factura' | 'comprobante';
@@ -42,14 +45,21 @@ export interface ItemRepuestoLinea {
   precioUnitario: number | null;
   subtotal: number | null;
   moneda: string;
-  origen: 'compra' | 'almacen' | 'bitacora';
+  origen: 'compra' | 'almacen' | 'bitacora' | 'historico';
 }
 
 export interface RegistroMantenimientoServicio {
   id: string;
+  /** Código correlativo sincronizado: SRV-001, SRV-002… */
+  codigo: string;
+  correlativoNum: number;
+  correlativoFijo: boolean;
   equipoId: string;
   fecha: string;
-  origen: 'bitacora' | 'orden_servicio' | 'solicitud_servicio' | 'servicio_directo';
+  ordenTemporal: string;
+  origen: 'bitacora' | 'orden_servicio' | 'solicitud_servicio' | 'servicio_directo' | 'historico';
+  esHistorico: boolean;
+  historicoId: string | null;
   codigoReferencia: string | null;
   tipoMantenimiento: string;
   servicioRealizado: string;
@@ -65,12 +75,21 @@ export interface RegistroMantenimientoServicio {
   horometro: number | null;
   kilometraje: number | null;
   alertaKm: number | null;
+  fechaProximoRegistro: string | null;
+  notas: string | null;
 }
 
 export interface RegistroRepuestosInsumos {
   id: string;
+  /** Código correlativo sincronizado: COD-001, COD-002… */
+  codigo: string;
+  correlativoNum: number;
+  correlativoFijo: boolean;
   equipoId: string;
   fecha: string;
+  ordenTemporal: string;
+  esHistorico: boolean;
+  historicoId: string | null;
   codigoReferencia: string | null;
   solicitadoPor: string | null;
   analistaSolicitud: string | null;
@@ -82,6 +101,7 @@ export interface RegistroRepuestosInsumos {
   numeroComprobantePago: string | null;
   facturas: FacturaAdjunto[];
   estadoCompra: string | null;
+  notas: string | null;
 }
 
 export interface ProximoMantenimientoInfo {
@@ -128,6 +148,51 @@ export const FILTRO_REPORTE_DINAMICO_INICIAL: FiltroReporteDinamicoBitacora = {
 };
 
 /* ───────────── Tipos crudos para el ensamblador puro ───────────── */
+
+export interface HistoricoBitacoraItemCrudo {
+  descripcion?: string | null;
+  cantidad?: number | null;
+  unidad?: string | null;
+  precioUnitario?: number | null;
+  subtotal?: number | null;
+  moneda?: string | null;
+}
+
+export interface HistoricoBitacoraCrudo {
+  id: string;
+  tipo_reporte: TipoReporteBitacora;
+  correlativo_num?: number | null;
+  correlativo_fijo?: boolean | null;
+  codigo?: string | null;
+  equipo_id: string;
+  fecha: string;
+  tipo_mantenimiento?: string | null;
+  servicio_realizado?: string | null;
+  taller_o_mecanico?: string | null;
+  proveedor?: string | null;
+  solicitado_por?: string | null;
+  analista_solicitud?: string | null;
+  costo?: number | string | null;
+  moneda?: string | null;
+  datos_pago?: string | null;
+  numero_comprobante?: string | null;
+  fecha_proximo_mantenimiento?: string | null;
+  items?: HistoricoBitacoraItemCrudo[] | null;
+  factura_bucket?: string | null;
+  factura_path?: string | null;
+  factura_nombre?: string | null;
+  notas?: string | null;
+  created_by?: string | null;
+  actor_name?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface AnclaCorrelativoCruda {
+  registro_key: string;
+  tipo_reporte: TipoReporteBitacora;
+  correlativo_num: number;
+}
 
 export interface OrdenItemCrudo {
   nombre?: string | null;
@@ -262,10 +327,147 @@ export interface ContextoEnsamblajeBitacora {
   serviciosDirectos: ServicioDirectoCrudo[];
   entregasAlmacen: EntregaAlmacenCruda[];
   movimientosCaja: MovimientoCajaCrudo[];
+  historicos?: HistoricoBitacoraCrudo[];
+  anclasCorrelativo?: AnclaCorrelativoCruda[];
   cajasPorId: Map<string, string>;
   proveedoresPorId: Map<string, string>;
   lecturasPorEquipo: Map<string, LecturaVigente>;
   resolverNombre: (guardado?: string | null, correo?: string | null) => string;
+}
+
+/* ───────────── Correlativos SRV-XXX / COD-XXX sincronizados ───────────── */
+
+export function prefijoDeReporte(tipo: TipoReporteBitacora): PrefijoCorrelativoBitacora {
+  return tipo === 'mantenimiento_servicio' ? 'SRV' : 'COD';
+}
+
+export function formatearCodigoCorrelativo(prefijo: PrefijoCorrelativoBitacora, numero: number): string {
+  const n = Math.max(1, Math.floor(Number.isFinite(numero) ? numero : 1));
+  return `${prefijo}-${String(n).padStart(3, '0')}`;
+}
+
+export function parsearNumeroCorrelativo(valor: string | number | null | undefined): number | null {
+  if (valor == null || valor === '') return null;
+  if (typeof valor === 'number') {
+    const n = Math.floor(valor);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  const m = String(valor).trim().match(/(?:SRV|COD)?\s*-?\s*(\d+)/i);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+interface ItemCorrelativo {
+  id: string;
+  fecha: string;
+  ordenTemporal: string;
+  correlativoNum: number;
+  correlativoFijo: boolean;
+  codigo: string;
+}
+
+/**
+ * Asigna códigos correlativos (SRV-001… / COD-001…) a todos los registros de un
+ * tipo de reporte y los sincroniza automáticamente con los siguientes:
+ *  - Por defecto ordena cronológicamente (fecha ASC) y numera 001, 002, 003…
+ *    Si se carga data vieja con fecha anterior, toma su posición cronológica y
+ *    los registros siguientes se sincronizan automáticamente (+1).
+ *  - Si un registro tiene un correlativo fijado/modificado manualmente (`anclas`
+ *    o `correlativoFijo`), ese registro toma ese número y todos los registros
+ *    siguientes continúan secuencialmente desde `N + 1` (sin duplicados ni huecos
+ *    involuntarios). Si se fijó un número anterior a su posición cronológica, se
+ *    reubica en ese puesto y desplaza a los siguientes en cascada.
+ */
+export function asignarCorrelativosSincronizados<T extends ItemCorrelativo>(
+  registros: T[],
+  prefijo: PrefijoCorrelativoBitacora,
+  anclasPorId: Map<string, number>,
+): T[] {
+  if (!registros.length) return [];
+
+  // 1. Orden base cronológico estable (más antiguo primero = 001)
+  const ordenados = [...registros].sort((a, b) => {
+    if (a.fecha !== b.fecha) return a.fecha < b.fecha ? -1 : 1;
+    if (a.ordenTemporal !== b.ordenTemporal) return a.ordenTemporal < b.ordenTemporal ? -1 : 1;
+    return a.id.localeCompare(b.id);
+  });
+
+  // 2. Si hay registros con ancla manual que apuntan a un puesto anterior a su índice actual,
+  //    los reubicamos en orden creciente de ancla para que desplacen limpiamente a los siguientes.
+  const conAncla = ordenados
+    .map((r) => ({ r, ancla: anclasPorId.get(r.id) ?? (r.correlativoFijo && r.correlativoNum > 0 ? r.correlativoNum : null) }))
+    .filter((x): x is { r: T; ancla: number } => x.ancla != null && x.ancla > 0)
+    .sort((a, b) => a.ancla - b.ancla);
+
+  for (const { r, ancla } of conAncla) {
+    const idxActual = ordenados.indexOf(r);
+    const destino = Math.min(ordenados.length - 1, Math.max(0, ancla - 1));
+    if (idxActual > destino) {
+      ordenados.splice(idxActual, 1);
+      ordenados.splice(destino, 0, r);
+    }
+  }
+
+  // 3. Recorrido lineal sincronizando cada registro y los siguientes
+  let siguiente = 1;
+  return ordenados.map((r) => {
+    const ancla = anclasPorId.get(r.id) ?? (r.correlativoFijo && r.correlativoNum > 0 ? r.correlativoNum : null);
+    const fijado = ancla != null && ancla > 0;
+    const asignado = fijado ? Math.max(siguiente, ancla) : siguiente;
+    siguiente = asignado + 1;
+    return {
+      ...r,
+      correlativoNum: asignado,
+      correlativoFijo: fijado,
+      codigo: formatearCodigoCorrelativo(prefijo, asignado),
+    };
+  });
+}
+
+/**
+ * Calcula qué correlativo tendría un registro nuevo con una fecha dada (y opcionalmente
+ * un número manual) y cuántos registros existentes se sincronizarían después de él.
+ */
+export function previsualizarCorrelativoNuevo(
+  existentes: Array<{ id: string; fecha: string; ordenTemporal: string; correlativoNum: number; correlativoFijo: boolean; codigo: string }>,
+  prefijo: PrefijoCorrelativoBitacora,
+  fechaNueva: string,
+  anclasPorId: Map<string, number>,
+  correlativoManual?: number | null,
+): { codigoAsignado: string; numeroAsignado: number; desplazados: number } {
+  const tempId = '__nuevo_preview__';
+  const anclas = new Map(anclasPorId);
+  const manual = parsearNumeroCorrelativo(correlativoManual);
+  if (manual != null) anclas.set(tempId, manual);
+
+  const antes = new Map(existentes.map((e) => [e.id, e.correlativoNum]));
+  const simulado = asignarCorrelativosSincronizados(
+    [
+      ...existentes,
+      {
+        id: tempId,
+        fecha: diaIso(fechaNueva) || '9999-12-31',
+        ordenTemporal: '9999-12-31T23:59:59.999Z',
+        correlativoNum: manual ?? 0,
+        correlativoFijo: manual != null,
+        codigo: '',
+      },
+    ],
+    prefijo,
+    anclas,
+  );
+  const nuevo = simulado.find((x) => x.id === tempId)!;
+  let desplazados = 0;
+  for (const x of simulado) {
+    if (x.id === tempId) continue;
+    if (antes.get(x.id) !== x.correlativoNum) desplazados += 1;
+  }
+  return {
+    codigoAsignado: nuevo.codigo,
+    numeroAsignado: nuevo.correlativoNum,
+    desplazados,
+  };
 }
 
 /* ───────────── Utilidades de formato y extracción ───────────── */
@@ -353,7 +555,6 @@ export function etiquetaTipoMantLimpia(tipo?: string | null, tipos?: string[] | 
 /**
  * Extrae el número de comprobante / referencia de pago desde los movimientos de
  * Tesorería (`movimientos_caja`) y/o los datos de la orden.
- * Prioriza: Ref. Bs XXXX · ID Binance XXXX · correlativo de gasto · nota de entrega.
  */
 export function extraerNumeroComprobanteTesoreria(
   movs: MovimientoCajaCrudo[],
@@ -369,7 +570,6 @@ export function extraerNumeroComprobanteTesoreria(
     if (m.gasto_correlativo) agregar(m.gasto_correlativo);
     if (m.nota_entrega) agregar(`NE ${m.nota_entrega}`);
     const motivo = m.motivo ?? '';
-    // Referencias estándar de Tesorería (referenciasPago.ts): «Ref. Bs 1234», «ID Binance NEVP», «Ref. Bs (cuenta) 1234»
     const matches = motivo.matchAll(/(?:Ref\.\s*Bs|ID\s*Binance|Ref\.?\s*(?:Pago|Transf\.?)?|Comprobante\s*#?)\s*(?:\([^)]+\)\s*)?[A-Za-z0-9-]{3,}/gi);
     for (const match of matches) {
       agregar(match[0].replace(/\s+/g, ' ').trim());
@@ -491,7 +691,23 @@ export function extraerFacturasDeServicioDirecto(sd: ServicioDirectoCrudo): Fact
   }];
 }
 
-/** Formatea una línea estilo factura: `- GOMA · 4 UND · $ 3,40 · TOTAL $ 13,60`. */
+function extraerFacturaDeHistorico(h: HistoricoBitacoraCrudo): FacturaAdjunto[] {
+  const p = (h.factura_path ?? '').trim();
+  if (!p) return [];
+  const rawBucket = (h.factura_bucket ?? '').trim();
+  const bucket: FacturaAdjunto['bucket'] =
+    rawBucket === 'compras-oc' || rawBucket === 'servicios-directos' || rawBucket === 'maquinaria-os-fotos'
+      ? rawBucket
+      : 'maquinaria-bitacora-facturas';
+  return [{
+    bucket,
+    path: p,
+    nombre: (h.factura_nombre ?? '').trim() || p.split('/').pop() || 'Factura histórica',
+    tipo: 'factura',
+  }];
+}
+
+/** Formatea una línea estilo factura: `- GOMA  4 UND  $ 3,40  TOTAL $ 13,60`. */
 export function formatearLineaFacturaRepuesto(item: ItemRepuestoLinea): string {
   const cant = Number(item.cantidad || 0).toLocaleString('es-VE', { maximumFractionDigits: 2 });
   const unid = (item.unidad || 'UND').toUpperCase();
@@ -502,7 +718,6 @@ export function formatearLineaFacturaRepuesto(item: ItemRepuestoLinea): string {
   return `${base}  ${pUnit}  TOTAL ${tot}`;
 }
 
-/** Determina si un ítem de orden corresponde a un repuesto/insumo comprable. */
 function esItemRepuesto(it: OrdenItemCrudo, ordenTipo?: string | null): boolean {
   if (ordenTipo === 'producto') return true;
   if (it.pieza_maquinaria === true) return true;
@@ -528,7 +743,6 @@ function precioUnitarioDeItem(it: OrdenItemCrudo, moneda: string): number | null
   return num(it.precio);
 }
 
-/** Extrae códigos OS-YYYY-NNNN / SS-YYYY-NNNN / CS-YYYY-NNNN embebidos en observaciones de bitácora. */
 function extraerCodigosTexto(texto?: string | null): { os?: string; ss?: string; cs?: string } {
   const t = texto ?? '';
   const os = t.match(/\bOS-\d{4}-\d+\b/i)?.[0]?.toUpperCase();
@@ -539,18 +753,16 @@ function extraerCodigosTexto(texto?: string | null): { os?: string; ss?: string;
 
 /**
  * Calcula la leyenda de PRÓXIMO MANTENIMIENTO del equipo.
- * Si el usuario indica una fecha manual en el modal, esa tiene prioridad.
- * Si no, estima una fecha usando el historial de bitácora + intervalos (horas/km)
- * o indica la meta de horas/km para que siempre salga clara y centrada al pie.
+ * Compatible con la firma de `avisoDeEquipo(equipo, lectura)` de toda la línea de productos (GT + MGG).
  */
 export function calcularProximoMantenimiento(
   equipo: MaquinariaEquipo,
   lectura: LecturaVigente | null,
-  mantenimientosEquipo: MantenimientoMaquinaria[],
+  mantenimientosEquipo: Array<{ fecha: string; fechaProximoRegistro?: string | null }>,
   fechaManual?: string | null,
 ): ProximoMantenimientoInfo {
   const manual = (fechaManual ?? '').trim();
-  const av = avisoDeEquipo(equipo, lectura, mantenimientosEquipo[0]);
+  const av = avisoDeEquipo(equipo, lectura);
 
   const partesDetalle: string[] = [];
   if (av.avisoH && lectura?.horometro != null) {
@@ -575,7 +787,20 @@ export function calcularProximoMantenimiento(
     };
   }
 
-  // Si hay >= 2 mantenimientos preventivos con fecha, estimamos la cadencia promedio en días
+  // Si algún registro (ej. histórico cargado) define explícitamente la fecha del próximo mantenimiento, usar la más reciente
+  const fechasProgramadas = mantenimientosEquipo
+    .map((m) => diaIso(m.fechaProximoRegistro))
+    .filter(Boolean)
+    .sort();
+  if (fechasProgramadas.length) {
+    const ultimaProg = fechasProgramadas[fechasProgramadas.length - 1];
+    return {
+      fechaEstimada: ultimaProg,
+      detalleLectura,
+      etiqueta: `PRÓXIMO MANTENIMIENTO: ${fmtFechaCorta(ultimaProg)}`,
+    };
+  }
+
   const fechas = [...new Set(mantenimientosEquipo.map((m) => diaIso(m.fecha)).filter(Boolean))].sort();
   if (fechas.length >= 2) {
     const ultima = fechas[fechas.length - 1];
@@ -593,7 +818,6 @@ export function calcularProximoMantenimiento(
     }
   }
 
-  // Si hay al menos 1 mantenimiento, proyectamos +30 días (preventivo estándar mensual) si no hay lectura
   if (fechas.length === 1) {
     const ultima = fechas[0];
     const est = new Date(`${ultima}T12:00:00Z`);
@@ -635,12 +859,51 @@ export function formatearTotalesPorMoneda(totales: Record<string, number>): stri
   return entradas.map(([mon, val]) => fmtMontoMoneda(val, mon)).join('  +  ');
 }
 
-/* ───────────── Ensamblador principal: une todas las fuentes ───────────── */
+/* ───────────── Buscador multi-término por todas las características ───────────── */
 
-export function ensamblarFichasReporteDinamico(
+function textoEquipoBuscable(eq: MaquinariaEquipo): string {
+  return [
+    eq.equipo,
+    eq.placa,
+    eq.serial,
+    eq.marca,
+    eq.modelo,
+    eq.anio != null ? String(eq.anio) : '',
+    eq.tipo,
+    eq.color,
+    eq.propietario,
+    eq.ubicacion,
+    eq.encargado_responsable,
+    eq.combustible,
+    eq.alias,
+    eq.status,
+  ].filter(Boolean).join(' ');
+}
+
+/** Verifica que TODOS los términos de la búsqueda coincidan en cualquier característica del equipo o registro. */
+export function coincideBusquedaCompleta(busqueda: string, partes: Array<string | number | null | undefined>): boolean {
+  const tokens = norm(busqueda).split(' ').filter(Boolean);
+  if (!tokens.length) return true;
+  const pajar = norm(partes.filter((p) => p != null && p !== '').map(String).join(' '));
+  return tokens.every((tk) => pajar.includes(tk));
+}
+
+/* ───────────── Recolección base + correlativos sincronizados ───────────── */
+
+export interface ColeccionRegistrosBitacora {
+  mantenimientos: RegistroMantenimientoServicio[];
+  repuestos: RegistroRepuestosInsumos[];
+  anclasMant: Map<string, number>;
+  anclasRep: Map<string, number>;
+}
+
+/**
+ * Ensambla TODOS los registros (en vivo + históricos) y calcula sus correlativos
+ * globales sincronizados (`SRV-001…` y `COD-001…`) antes de aplicar filtros de vista.
+ */
+export function recolectarRegistrosSincronizados(
   ctx: ContextoEnsamblajeBitacora,
-  filtro: FiltroReporteDinamicoBitacora,
-): FichaEquipoReporte[] {
+): ColeccionRegistrosBitacora {
   const equiposPorId = new Map(ctx.equipos.map((e) => [e.id, e]));
   const ordenCompraPorId = new Map(ctx.ordenesCompra.map((o) => [o.id, o]));
   const ordenCompraPorCodigo = new Map<string, OrdenCrudaBitacora>();
@@ -650,7 +913,6 @@ export function ensamblarFichasReporteDinamico(
   }
   const ordenServPorCodigo = new Map(ctx.ordenesServicio.map((os) => [os.codigo.toUpperCase(), os]));
 
-  // Agrupar movimientos_caja por ref_orden_id y por id directo (caja_mov_id)
   const movsPorOrdenId = new Map<string, MovimientoCajaCrudo[]>();
   const movPorId = new Map<string, MovimientoCajaCrudo>();
   for (const mc of ctx.movimientosCaja) {
@@ -679,41 +941,21 @@ export function ensamblarFichasReporteDinamico(
   const analistaDeOrden = (o: OrdenCrudaBitacora): string | null => {
     const email = o.oc_creada_por || o.oc_emitida_por || o.aprobada_por || null;
     if (!email) return null;
-    const res = ctx.resolverNombre(null, email);
-    return res || email;
+    return ctx.resolverNombre(null, email) || email;
   };
 
-  const solicitanteDeOrden = (o: OrdenCrudaBitacora): string | null => {
-    const res = ctx.resolverNombre(o.solicitante, o.solicitante_email);
-    return res || o.solicitante || null;
-  };
+  const solicitanteDeOrden = (o: OrdenCrudaBitacora): string | null =>
+    ctx.resolverNombre(o.solicitante, o.solicitante_email) || o.solicitante || null;
 
-  // Estructuras por equipo
-  const mantPorEquipo = new Map<string, RegistroMantenimientoServicio[]>();
-  const repPorEquipo = new Map<string, RegistroRepuestosInsumos[]>();
-  const mantCrudosPorEquipo = new Map<string, MantenimientoMaquinaria[]>();
-
-  const pushMant = (r: RegistroMantenimientoServicio) => {
-    const arr = mantPorEquipo.get(r.equipoId) ?? [];
-    arr.push(r);
-    mantPorEquipo.set(r.equipoId, arr);
-  };
-  const pushRep = (r: RegistroRepuestosInsumos) => {
-    const arr = repPorEquipo.get(r.equipoId) ?? [];
-    arr.push(r);
-    repPorEquipo.set(r.equipoId, arr);
-  };
+  const mantTodos: RegistroMantenimientoServicio[] = [];
+  const repTodos: RegistroRepuestosInsumos[] = [];
 
   const osUsadasEnBitacora = new Set<string>();
   const ocUsadasEnMant = new Set<string>();
 
-  // 1) Registros de Bitácora (`maquinaria_mantenimientos`), enriquecidos con OS + Compras + Tesorería
+  // 1) Registros de Bitácora (`maquinaria_mantenimientos`)
   for (const m of ctx.mantenimientos) {
     if (!equiposPorId.has(m.equipo_id)) continue;
-    const arrCrudo = mantCrudosPorEquipo.get(m.equipo_id) ?? [];
-    arrCrudo.push(m);
-    mantCrudosPorEquipo.set(m.equipo_id, arrCrudo);
-
     const cods = extraerCodigosTexto(m.observacion);
     const os = cods.os ? ordenServPorCodigo.get(cods.os) : undefined;
     if (os) osUsadasEnBitacora.add(os.id);
@@ -721,7 +963,6 @@ export function ensamblarFichasReporteDinamico(
     const oc = (os?.orden_compra_id ? ordenCompraPorId.get(os.orden_compra_id) : undefined)
       ?? (cods.ss ? ordenCompraPorCodigo.get(cods.ss) : undefined)
       ?? (cods.cs ? ordenCompraPorCodigo.get(cods.cs) : undefined);
-
     if (oc) ocUsadasEnMant.add(`${m.equipo_id}:${oc.id}`);
 
     const movs = oc ? movsDeOrden(oc) : [];
@@ -754,11 +995,18 @@ export function ensamblarFichasReporteDinamico(
       || ctx.resolverNombre(m.actor_name, m.created_by)
       || null;
 
-    pushMant({
+    const fecha = diaIso(m.fecha);
+    mantTodos.push({
       id: `mant-${m.id}`,
+      codigo: '',
+      correlativoNum: 0,
+      correlativoFijo: false,
       equipoId: m.equipo_id,
-      fecha: diaIso(m.fecha),
+      fecha,
+      ordenTemporal: m.created_at || `${fecha}T00:00:00Z`,
       origen: 'bitacora',
+      esHistorico: false,
+      historicoId: null,
       codigoReferencia: codigosRef,
       tipoMantenimiento: etiquetaTipoMantLimpia(m.tipo, m.tipos),
       servicioRealizado,
@@ -774,6 +1022,8 @@ export function ensamblarFichasReporteDinamico(
       horometro: num(m.horometro),
       kilometraje: num(m.kilometraje),
       alertaKm: num(m.alerta_km),
+      fechaProximoRegistro: null,
+      notas: m.observacion ?? null,
     });
   }
 
@@ -793,12 +1043,19 @@ export function ensamblarFichasReporteDinamico(
         })
       : null;
     const costoRaw = oc ? num(oc.total) : null;
+    const fecha = diaIso(os.cerrada_at ?? os.created_at);
 
-    pushMant({
+    mantTodos.push({
       id: `os-${os.id}`,
+      codigo: '',
+      correlativoNum: 0,
+      correlativoFijo: false,
       equipoId: os.equipo_id,
-      fecha: diaIso(os.cerrada_at ?? os.created_at),
+      fecha,
+      ordenTemporal: os.created_at || `${fecha}T00:00:00Z`,
       origen: 'orden_servicio',
+      esHistorico: false,
+      historicoId: null,
       codigoReferencia: [os.codigo, oc?.oc_codigo || oc?.codigo].filter(Boolean).join(' · '),
       tipoMantenimiento: limpiarEmojisTexto(etiquetaServicio(os.tipo, os.trabajos)).toUpperCase() || 'ORDEN DE SERVICIO',
       servicioRealizado: [os.trabajos?.join('\n'), os.descripcion, os.nota_cierre].filter(Boolean).join('\n') || 'Orden de servicio',
@@ -814,10 +1071,12 @@ export function ensamblarFichasReporteDinamico(
       horometro: num(os.horometro),
       kilometraje: num(os.kilometraje),
       alertaKm: null,
+      fechaProximoRegistro: null,
+      notas: os.nota_cierre ?? null,
     });
   }
 
-  // 3) Órdenes de Compras (`ordenes`) ligadas a equipos (servicios + repuestos/insumos)
+  // 3) Órdenes de Compras (`ordenes`) ligadas a equipos
   for (const oc of ctx.ordenesCompra) {
     const items = Array.isArray(oc.items) ? oc.items : [];
     const itemsPorEquipo = new Map<string, OrdenItemCrudo[]>();
@@ -841,9 +1100,9 @@ export function ensamblarFichasReporteDinamico(
     const analista = analistaDeOrden(oc);
     const estadoCompra = oc.estado ? (ESTADO_COMPRA_LABEL[oc.estado] ?? oc.estado) : null;
     const codigoRef = [oc.oc_codigo, oc.codigo].filter(Boolean).join(' · ') || oc.codigo;
+    const fechaOc = diaIso(oc.pagada_en ?? oc.created_at);
 
     for (const [eqId, eqItems] of itemsPorEquipo.entries()) {
-      // 3a) Para MANTENIMIENTO Y SERVICIO (si es servicio y no se incluyó ya por bitácora/OS)
       if (oc.tipo === 'servicio' && !ocUsadasEnMant.has(`${eqId}:${oc.id}`)) {
         const soloServicio = eqItems.filter((it) => !esItemRepuesto(it, oc.tipo) || it.es_servicio === true);
         const baseItems = soloServicio.length ? soloServicio : eqItems;
@@ -859,11 +1118,17 @@ export function ensamblarFichasReporteDinamico(
           return fin && norm(fin) !== norm(nombre) ? `${nombre} — ${fin}` : nombre;
         }).join('\n');
 
-        pushMant({
+        mantTodos.push({
           id: `oc-mant-${oc.id}-${eqId}`,
+          codigo: '',
+          correlativoNum: 0,
+          correlativoFijo: false,
           equipoId: eqId,
-          fecha: diaIso(oc.pagada_en ?? oc.created_at),
+          fecha: fechaOc,
+          ordenTemporal: oc.created_at || `${fechaOc}T00:00:00Z`,
           origen: 'solicitud_servicio',
+          esHistorico: false,
+          historicoId: null,
           codigoReferencia: codigoRef,
           tipoMantenimiento: tipoTxt || 'SERVICIO DE MANTENIMIENTO',
           servicioRealizado: desc || oc.finalidad || oc.motivo || 'Servicio de mantenimiento',
@@ -879,10 +1144,11 @@ export function ensamblarFichasReporteDinamico(
           horometro: null,
           kilometraje: null,
           alertaKm: null,
+          fechaProximoRegistro: null,
+          notas: oc.motivo ?? oc.finalidad ?? null,
         });
       }
 
-      // 3b) Para REPUESTOS E INSUMOS (todo ítem de producto, pieza_maquinaria, categoría REPUESTOS o con insumo)
       const itemsRep = eqItems.filter((it) => esItemRepuesto(it, oc.tipo));
       if (itemsRep.length) {
         const lineas: ItemRepuestoLinea[] = itemsRep.map((it) => {
@@ -904,10 +1170,16 @@ export function ensamblarFichasReporteDinamico(
           ? sumaLineas
           : (itemsPorEquipo.size === 1 && (num(oc.total) ?? 0) > 0 ? round2(num(oc.total)!) : null);
 
-        pushRep({
+        repTodos.push({
           id: `oc-rep-${oc.id}-${eqId}`,
+          codigo: '',
+          correlativoNum: 0,
+          correlativoFijo: false,
           equipoId: eqId,
-          fecha: diaIso(oc.pagada_en ?? oc.created_at),
+          fecha: fechaOc,
+          ordenTemporal: oc.created_at || `${fechaOc}T00:00:00Z`,
+          esHistorico: false,
+          historicoId: null,
           codigoReferencia: codigoRef,
           solicitadoPor,
           analistaSolicitud: analista,
@@ -919,6 +1191,7 @@ export function ensamblarFichasReporteDinamico(
           numeroComprobantePago: datosPago?.comprobanteNumero ?? null,
           facturas,
           estadoCompra,
+          notas: oc.motivo ?? oc.finalidad ?? null,
         });
       }
     }
@@ -955,15 +1228,20 @@ export function ensamblarFichasReporteDinamico(
       const costoSd = lineasSd.length
         ? round2(lineasSd.reduce((acc, it) => acc + (num(it.gasto) ?? 0), 0))
         : (num(sd.gasto) ?? null);
-
       const descSd = lineasSd.map((it) => limpiarEmojisTexto(it.descripcion || 'Servicio directo')).join('\n')
         || limpiarEmojisTexto(sd.descripcion || 'Servicio directo');
 
-      pushMant({
+      mantTodos.push({
         id: `sd-mant-${sd.id}-${eqId}`,
+        codigo: '',
+        correlativoNum: 0,
+        correlativoFijo: false,
         equipoId: eqId,
         fecha: fechaSd,
+        ordenTemporal: sd.created_at || `${fechaSd}T00:00:00Z`,
         origen: 'servicio_directo',
+        esHistorico: false,
+        historicoId: null,
         codigoReferencia: sd.codigo ?? 'Servicio directo',
         tipoMantenimiento: limpiarEmojisTexto(lineasSd[0]?.categoria || 'SERVICIO DIRECTO').toUpperCase(),
         servicioRealizado: descSd,
@@ -979,6 +1257,8 @@ export function ensamblarFichasReporteDinamico(
         horometro: null,
         kilometraje: null,
         alertaKm: null,
+        fechaProximoRegistro: null,
+        notas: sd.descripcion ?? null,
       });
 
       const repSd = lineasSd.filter((it) => !!(it.insumo_nombre || it.insumo_producto_id));
@@ -997,10 +1277,16 @@ export function ensamblarFichasReporteDinamico(
           };
         });
         const totalRep = round2(repLineas.reduce((acc, l) => acc + (l.subtotal ?? 0), 0));
-        pushRep({
+        repTodos.push({
           id: `sd-rep-${sd.id}-${eqId}`,
+          codigo: '',
+          correlativoNum: 0,
+          correlativoFijo: false,
           equipoId: eqId,
           fecha: fechaSd,
+          ordenTemporal: sd.created_at || `${fechaSd}T00:00:00Z`,
+          esHistorico: false,
+          historicoId: null,
           codigoReferencia: sd.codigo ?? 'Servicio directo',
           solicitadoPor: solicitadoPor ?? analista,
           analistaSolicitud: analista,
@@ -1012,20 +1298,28 @@ export function ensamblarFichasReporteDinamico(
           numeroComprobantePago: datosPago?.comprobanteNumero ?? null,
           facturas,
           estadoCompra,
+          notas: sd.descripcion ?? null,
         });
       }
     }
   }
 
-  // 5) Entregas de almacén (repuestos/insumos entregados desde inventario interno)
+  // 5) Entregas de almacén
   for (const ent of ctx.entregasAlmacen) {
     if (!equiposPorId.has(ent.equipo_id)) continue;
     const items = Array.isArray(ent.items) ? ent.items : [];
     if (!items.length) continue;
-    pushRep({
+    const fechaEnt = diaIso(ent.created_at);
+    repTodos.push({
       id: `ent-rep-${ent.id}`,
+      codigo: '',
+      correlativoNum: 0,
+      correlativoFijo: false,
       equipoId: ent.equipo_id,
-      fecha: diaIso(ent.created_at),
+      fecha: fechaEnt,
+      ordenTemporal: ent.created_at || `${fechaEnt}T00:00:00Z`,
+      esHistorico: false,
+      historicoId: null,
       codigoReferencia: [ent.codigo, ent.ref_codigo].filter(Boolean).join(' · '),
       solicitadoPor: ctx.resolverNombre(ent.entregado_por_nombre, ent.entregado_por) || null,
       analistaSolicitud: null,
@@ -1045,11 +1339,155 @@ export function ensamblarFichasReporteDinamico(
       numeroComprobantePago: null,
       facturas: [],
       estadoCompra: 'Entregado de almacén',
+      notas: null,
     });
   }
 
-  // Aplicar filtros y construir fichas finales
-  const q = norm(filtro.busqueda);
+  // 6) Registros históricos cargados manualmente (`maquinaria_bitacora_historicos`)
+  for (const h of ctx.historicos ?? []) {
+    if (!equiposPorId.has(h.equipo_id)) continue;
+    const fecha = diaIso(h.fecha);
+    const moneda = normalizarMoneda(h.moneda || 'USD');
+    const facturas = extraerFacturaDeHistorico(h);
+    const datosPago: DatosPagoResumen | null = (h.datos_pago || h.numero_comprobante)
+      ? {
+          metodoTexto: (h.datos_pago ?? '').trim() || 'Registro histórico',
+          comprobanteNumero: (h.numero_comprobante ?? '').trim() || null,
+          fechaPago: fecha || null,
+          cajaNombre: null,
+          cuenta: null,
+          montoPagado: num(h.costo),
+          monedaPagada: moneda,
+        }
+      : null;
+
+    const corrNum = parsearNumeroCorrelativo(h.correlativo_num ?? h.codigo) ?? 0;
+    const corrFijo = Boolean(h.correlativo_fijo && corrNum > 0);
+    const regId = `hist-${h.id}`;
+
+    if (h.tipo_reporte === 'mantenimiento_servicio') {
+      const costoRaw = num(h.costo);
+      mantTodos.push({
+        id: regId,
+        codigo: h.codigo || '',
+        correlativoNum: corrNum,
+        correlativoFijo: corrFijo,
+        equipoId: h.equipo_id,
+        fecha,
+        ordenTemporal: h.created_at || `${fecha}T00:00:00Z`,
+        origen: 'historico',
+        esHistorico: true,
+        historicoId: h.id,
+        codigoReferencia: 'HISTÓRICO',
+        tipoMantenimiento: limpiarEmojisTexto(h.tipo_mantenimiento || 'MANTENIMIENTO HISTÓRICO').toUpperCase(),
+        servicioRealizado: (h.servicio_realizado ?? '').trim() || 'Servicio histórico',
+        tallerOMecanico: (h.taller_o_mecanico ?? '').trim() || null,
+        solicitadoPor: (h.solicitado_por ?? '').trim() || null,
+        analistaSolicitud: (h.analista_solicitud ?? '').trim() || null,
+        costoServicio: costoRaw != null && costoRaw > 0 ? round2(costoRaw) : null,
+        moneda,
+        estadoCompra: 'Histórico',
+        numeroComprobantePago: (h.numero_comprobante ?? '').trim() || null,
+        datosPago,
+        facturas,
+        horometro: null,
+        kilometraje: null,
+        alertaKm: null,
+        fechaProximoRegistro: diaIso(h.fecha_proximo_mantenimiento) || null,
+        notas: (h.notas ?? '').trim() || null,
+      });
+    } else {
+      const itemsRaw = Array.isArray(h.items) ? h.items : [];
+      const lineas: ItemRepuestoLinea[] = itemsRaw
+        .filter((it) => (it.descripcion ?? '').trim())
+        .map((it) => {
+          const cant = num(it.cantidad) ?? 1;
+          const pUnit = num(it.precioUnitario);
+          const subRaw = num(it.subtotal);
+          const sub = subRaw != null ? round2(subRaw) : (pUnit != null ? round2(pUnit * cant) : null);
+          return {
+            descripcion: limpiarEmojisTexto(it.descripcion || 'Repuesto'),
+            cantidad: cant,
+            unidad: (it.unidad || 'UND').toUpperCase(),
+            precioUnitario: pUnit != null ? round2(pUnit) : null,
+            subtotal: sub,
+            moneda: normalizarMoneda(it.moneda || moneda),
+            origen: 'historico',
+          };
+        });
+      const sumaLineas = round2(lineas.reduce((acc, l) => acc + (l.subtotal ?? 0), 0));
+      const costoRaw = num(h.costo);
+      const total = sumaLineas > 0 ? sumaLineas : (costoRaw != null && costoRaw > 0 ? round2(costoRaw) : null);
+
+      repTodos.push({
+        id: regId,
+        codigo: h.codigo || '',
+        correlativoNum: corrNum,
+        correlativoFijo: corrFijo,
+        equipoId: h.equipo_id,
+        fecha,
+        ordenTemporal: h.created_at || `${fecha}T00:00:00Z`,
+        esHistorico: true,
+        historicoId: h.id,
+        codigoReferencia: 'HISTÓRICO',
+        solicitadoPor: (h.solicitado_por ?? '').trim() || null,
+        analistaSolicitud: (h.analista_solicitud ?? '').trim() || null,
+        proveedor: (h.proveedor ?? '').trim() || null,
+        items: lineas,
+        total,
+        moneda,
+        datosPago,
+        numeroComprobantePago: (h.numero_comprobante ?? '').trim() || null,
+        facturas,
+        estadoCompra: 'Histórico',
+        notas: (h.notas ?? '').trim() || null,
+      });
+    }
+  }
+
+  // 7) Anclas manuales guardadas en `maquinaria_bitacora_correlativos`
+  const anclasMant = new Map<string, number>();
+  const anclasRep = new Map<string, number>();
+  for (const a of ctx.anclasCorrelativo ?? []) {
+    if (a.correlativo_num <= 0) continue;
+    if (a.tipo_reporte === 'mantenimiento_servicio') anclasMant.set(a.registro_key, a.correlativo_num);
+    else anclasRep.set(a.registro_key, a.correlativo_num);
+  }
+
+  // 8) Sincronizar correlativos SRV-001… y COD-001… en cascada
+  const mantenimientos = asignarCorrelativosSincronizados(mantTodos, 'SRV', anclasMant);
+  const repuestos = asignarCorrelativosSincronizados(repTodos, 'COD', anclasRep);
+
+  return { mantenimientos, repuestos, anclasMant, anclasRep };
+}
+
+/* ───────────── Ensamblador principal filtrado para vista y PDF ───────────── */
+
+export function ensamblarFichasReporteDinamico(
+  ctx: ContextoEnsamblajeBitacora,
+  filtro: FiltroReporteDinamicoBitacora,
+): FichaEquipoReporte[] {
+  const { mantenimientos, repuestos } = recolectarRegistrosSincronizados(ctx);
+
+  const mantPorEquipo = new Map<string, RegistroMantenimientoServicio[]>();
+  const repPorEquipo = new Map<string, RegistroRepuestosInsumos[]>();
+  const fechasProximoPorEquipo = new Map<string, Array<{ fecha: string; fechaProximoRegistro?: string | null }>>();
+
+  for (const r of mantenimientos) {
+    const arr = mantPorEquipo.get(r.equipoId) ?? [];
+    arr.push(r);
+    mantPorEquipo.set(r.equipoId, arr);
+
+    const arrF = fechasProximoPorEquipo.get(r.equipoId) ?? [];
+    arrF.push({ fecha: r.fecha, fechaProximoRegistro: r.fechaProximoRegistro });
+    fechasProximoPorEquipo.set(r.equipoId, arrF);
+  }
+  for (const r of repuestos) {
+    const arr = repPorEquipo.get(r.equipoId) ?? [];
+    arr.push(r);
+    repPorEquipo.set(r.equipoId, arr);
+  }
+
   const fTipo = norm(filtro.tipoMantenimiento);
   const fProv = norm(filtro.proveedorOTaller);
   const enRango = (f: string) => (!filtro.desde || f >= filtro.desde) && (!filtro.hasta || f <= filtro.hasta);
@@ -1061,39 +1499,75 @@ export function ensamblarFichasReporteDinamico(
   const fichas: FichaEquipoReporte[] = [];
 
   for (const eq of equiposObjetivo) {
+    const eqTxt = textoEquipoBuscable(eq);
+
     const mants = (mantPorEquipo.get(eq.id) ?? [])
       .filter((r) => enRango(r.fecha))
       .filter((r) => !fTipo || norm(r.tipoMantenimiento).includes(fTipo))
       .filter((r) => !fProv || norm(r.tallerOMecanico ?? '').includes(fProv))
       .filter((r) => !filtro.soloConCosto || (r.costoServicio != null && r.costoServicio > 0))
       .filter((r) => !filtro.soloConFactura || r.facturas.length > 0)
-      .filter((r) => !q || norm([
-        eq.equipo, eq.placa, r.tipoMantenimiento, r.servicioRealizado, r.tallerOMecanico,
-        r.solicitadoPor, r.analistaSolicitud, r.codigoReferencia, r.numeroComprobantePago,
-      ].filter(Boolean).join(' ')).includes(q))
-      .sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0));
+      .filter((r) => coincideBusquedaCompleta(filtro.busqueda, [
+        eqTxt,
+        r.codigo,
+        String(r.correlativoNum).padStart(3, '0'),
+        r.codigoReferencia,
+        r.fecha,
+        fmtFechaCorta(r.fecha),
+        r.tipoMantenimiento,
+        r.servicioRealizado,
+        r.tallerOMecanico,
+        r.solicitadoPor,
+        r.analistaSolicitud,
+        r.costoServicio != null ? `${r.costoServicio} ${fmtMontoMoneda(r.costoServicio, r.moneda)}` : '',
+        r.moneda,
+        r.estadoCompra,
+        r.numeroComprobantePago,
+        r.datosPago?.metodoTexto,
+        r.datosPago?.cajaNombre,
+        r.datosPago?.cuenta,
+        r.notas,
+        r.esHistorico ? 'historico viejo' : '',
+        ...r.facturas.map((f) => f.nombre),
+      ]))
+      .sort((a, b) => b.correlativoNum - a.correlativoNum);
 
     const reps = (repPorEquipo.get(eq.id) ?? [])
       .filter((r) => enRango(r.fecha))
       .filter((r) => !fProv || norm(r.proveedor ?? '').includes(fProv))
       .filter((r) => !filtro.soloConCosto || (r.total != null && r.total > 0))
       .filter((r) => !filtro.soloConFactura || r.facturas.length > 0)
-      .filter((r) => !q || norm([
-        eq.equipo, eq.placa, r.proveedor, r.solicitadoPor, r.analistaSolicitud,
-        r.codigoReferencia, r.numeroComprobantePago, ...r.items.map((i) => i.descripcion),
-      ].filter(Boolean).join(' ')).includes(q))
-      .sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0));
+      .filter((r) => coincideBusquedaCompleta(filtro.busqueda, [
+        eqTxt,
+        r.codigo,
+        String(r.correlativoNum).padStart(3, '0'),
+        r.codigoReferencia,
+        r.fecha,
+        fmtFechaCorta(r.fecha),
+        r.proveedor,
+        r.solicitadoPor,
+        r.analistaSolicitud,
+        r.total != null ? `${r.total} ${fmtMontoMoneda(r.total, r.moneda)}` : '',
+        r.moneda,
+        r.estadoCompra,
+        r.numeroComprobantePago,
+        r.datosPago?.metodoTexto,
+        r.datosPago?.cajaNombre,
+        r.datosPago?.cuenta,
+        r.notas,
+        r.esHistorico ? 'historico viejo' : '',
+        ...r.facturas.map((f) => f.nombre),
+        ...r.items.flatMap((i) => [i.descripcion, i.cantidad, i.unidad, i.precioUnitario, i.subtotal]),
+      ]))
+      .sort((a, b) => b.correlativoNum - a.correlativoNum);
 
     const tieneRegistros = filtro.tipoReporte === 'mantenimiento_servicio' ? mants.length > 0 : reps.length > 0;
-    // En modo "todos", solo mostramos equipos que tienen registros tras los filtros.
-    // En modo "equipo" (1 a 1), siempre incluimos la ficha del equipo seleccionado.
     if (filtro.alcance === 'todos' && !tieneRegistros) continue;
 
-    const crudos = (mantCrudosPorEquipo.get(eq.id) ?? []).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
     const proximo = calcularProximoMantenimiento(
       eq,
       ctx.lecturasPorEquipo.get(eq.id) ?? null,
-      crudos,
+      fechasProximoPorEquipo.get(eq.id) ?? [],
       filtro.alcance === 'equipo' ? filtro.fechaProximoManual : null,
     );
 

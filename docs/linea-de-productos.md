@@ -13,10 +13,19 @@ archivos. Ambos compilan con su propio repositorio y sus dependencias instaladas
 
 | Activo canónico en `src/modules/maquinaria` | Contrato |
 | --- | --- |
-| `reporteDinamicoBitacora.ts` | Ensamblado, filtros, totales y cálculo de próximo mantenimiento (Mantenimiento y Servicio + Repuestos e Insumos) |
-| `reporteDinamicoBitacora.repository.ts` | Carga cruzada de bitácora, órdenes de servicio, compras, tesorería y URLs firmadas de facturas |
-| `reporteDinamicoBitacoraPdf.ts` | Generación PDF formato ficha técnica con placa metálica/matrícula, estilo factura y firma de identidad del producto vía `identidadEmpresa()` / `loadLogoPdfEmpresa()` |
-| `ReporteDinamicoBitacoraModal.tsx` | Modal interactivo del reporte dinámico (1 a 1 o todos, vista previa de facturas y exportación PDF) |
+| `reporteDinamicoBitacora.ts` | Ensamblado, correlativos sincronizados (`SRV-XXX` / `COD-XXX`), buscador multi-término por todas las características, totales y próximo mantenimiento |
+| `reporteDinamicoBitacora.repository.ts` | Carga cruzada de bitácora, OS, compras, tesorería, históricos (`maquinaria_bitacora_historicos`), anclas de correlativo y URLs firmadas de facturas |
+| `reporteDinamicoBitacoraPdf.ts` | Generación PDF formato ficha técnica con placa metálica/matrícula, códigos `SRV`/`COD`, estilo factura y firma de identidad del producto vía `identidadEmpresa()` / `loadLogoPdfEmpresa()` |
+| `ReporteDinamicoBitacoraModal.tsx` | Modal interactivo del reporte dinámico (1 a 1 o todos, carga/edición de históricos, ajuste de correlativos, vista previa de facturas y exportación PDF) |
+| `reporteDinamicoBitacora.test.ts` | Suite de pruebas unitarias de ensamblado, sincronización de correlativos, buscador completo y generación PDF |
+
+| Activo canónico en `src/modules/maquinaria` | Contrato |
+| --- | --- |
+| `reporteDinamicoBitacora.ts` | Ensamblado, correlativos sincronizados (`SRV-XXX` / `COD-XXX`), buscador multi-término por todas las características, totales y próximo mantenimiento |
+| `reporteDinamicoBitacora.repository.ts` | Carga cruzada de bitácora, OS, compras, tesorería, históricos (`maquinaria_bitacora_historicos`), anclas de correlativo y URLs firmadas de facturas |
+| `reporteDinamicoBitacoraPdf.ts` | Generación PDF formato ficha técnica con placa metálica/matrícula, códigos `SRV`/`COD`, estilo factura y firma de identidad del producto vía `identidadEmpresa()` / `loadLogoPdfEmpresa()` |
+| `ReporteDinamicoBitacoraModal.tsx` | Modal interactivo del reporte dinámico (1 a 1 o todos, carga/edición de históricos, ajuste de correlativos, vista previa de facturas y exportación PDF) |
+| `reporteDinamicoBitacora.test.ts` | Suite de pruebas unitarias de ensamblado, sincronización de correlativos, buscador completo y generación PDF |
 
 La unidad de trabajo sigue siendo la hoja de recepción en GT y el centro de
 recepción en MGG. Las consultas, las políticas de Supabase, las migraciones,

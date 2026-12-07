@@ -1,32 +1,51 @@
 /* ============================================================
    Control de Maquinaria · Modal de Reporte Dinámico de Bitácora
-   Patrón interactivo de Tesorería (ámbitos, filtros, vista previa
-   en vivo en formato ficha técnica con placa visual, visor de
-   facturas en vista previa y exportación PDF).
+   - Dos reportes moldeables en formato ficha técnica (1 a 1 o todos):
+       1) MANTENIMIENTO Y SERVICIO (correlativo SRV-001, SRV-002…)
+       2) REPUESTOS E INSUMOS estilo factura (correlativo COD-001, COD-002…)
+   - Buscador multi-término por código (SRV/COD) y todas las características
+   - Carga / edición / eliminación de data histórica con sincronización
+     automática de los correlativos siguientes
+   - Ajuste directo del correlativo en cualquier registro (en vivo o histórico)
+   - Visor de facturas en vista previa y exportación a PDF
    ============================================================ */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePermissions } from '@/modules/auth/PermissionsContext';
+import { useSession } from '@/modules/auth/authStore';
 import { Modal } from '@/shared/ui/Modal';
 import { SearchSelect } from '@/shared/ui/SearchSelect';
 import { toast } from '@/shared/ui/Toast';
 import type { MaquinariaEquipo } from './maquinariaEquipos.repository';
+import { TIPOS_MANTENIMIENTO } from './maquinariaMant.repository';
 import {
   FILTRO_REPORTE_DINAMICO_INICIAL,
   ensamblarFichasReporteDinamico,
   fmtFechaCorta,
   fmtMontoMoneda,
+  formatearCodigoCorrelativo,
   formatearLineaFacturaRepuesto,
   formatearTotalesPorMoneda,
+  parsearNumeroCorrelativo,
+  prefijoDeReporte,
+  previsualizarCorrelativoNuevo,
+  recolectarRegistrosSincronizados,
   sumarTotalesPorMoneda,
-  type AlcanceReporteBitacora,
   type ContextoEnsamblajeBitacora,
   type FacturaAdjunto,
   type FiltroReporteDinamicoBitacora,
+  type HistoricoBitacoraCrudo,
+  type RegistroMantenimientoServicio,
+  type RegistroRepuestosInsumos,
   type TipoReporteBitacora,
 } from './reporteDinamicoBitacora';
 import {
+  actualizarCorrelativoRegistro,
   cargarContextoReporteDinamicoBitacora,
+  eliminarHistoricoBitacora,
+  guardarHistoricoBitacora,
   obtenerUrlFacturaBitacora,
+  subirFacturaHistoricoBitacora,
 } from './reporteDinamicoBitacora.repository';
 import { generarReporteDinamicoBitacoraPdf } from './reporteDinamicoBitacoraPdf';
 
@@ -194,6 +213,692 @@ function VisorFacturaModal({ adj, onClose }: { adj: FacturaAdjunto; onClose: () 
   );
 }
 
+/* ───────────── Modal rápido para modificar un correlativo y sincronizar los siguientes ───────────── */
+
+interface EditarCorrelativoState {
+  registroKey: string;
+  historicoId: string | null;
+  tipoReporte: TipoReporteBitacora;
+  codigoActual: string;
+  correlativoActual: number;
+  correlativoFijo: boolean;
+  resumen: string;
+}
+
+function EditarCorrelativoModal({
+  target,
+  updatedBy,
+  onClose,
+  onSaved,
+}: {
+  target: EditarCorrelativoState;
+  updatedBy: string;
+  onClose: () => void;
+  onSaved: (ctxNuevo: ContextoEnsamblajeBitacora, msg: string) => void;
+}) {
+  const prefijo = prefijoDeReporte(target.tipoReporte);
+  const [valor, setValor] = useState(String(target.correlativoActual));
+  const [guardando, setGuardando] = useState(false);
+
+  const numParsed = parsearNumeroCorrelativo(valor);
+  const previewCodigo = numParsed != null ? formatearCodigoCorrelativo(prefijo, numParsed) : null;
+
+  async function guardar(numero: number | null) {
+    setGuardando(true);
+    try {
+      const nuevoCtx = await actualizarCorrelativoRegistro({
+        registroKey: target.registroKey,
+        historicoId: target.historicoId,
+        tipoReporte: target.tipoReporte,
+        correlativoNum: numero,
+        updatedBy,
+      });
+      const msg = numero != null
+        ? `Correlativo actualizado a ${formatearCodigoCorrelativo(prefijo, numero)} y registros siguientes sincronizados.`
+        : 'Correlativo restablecido a orden cronológico automático y registros siguientes sincronizados.';
+      onSaved(nuevoCtx, msg);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'No se pudo actualizar el correlativo', 'error');
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <Modal
+      title={`🔢 Modificar correlativo · ${target.codigoActual}`}
+      size="md"
+      onClose={onClose}
+      footer={
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.5rem', width: '100%', flexWrap: 'wrap' }}>
+          {target.correlativoFijo ? (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={guardando}
+              onClick={() => void guardar(null)}
+            >
+              ↺ Automático
+            </button>
+          ) : <span />}
+          <div style={{ display: 'flex', gap: '.4rem' }}>
+            <button type="button" className="btn btn-ghost" onClick={onClose} disabled={guardando}>Cancelar</button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={guardando || numParsed == null}
+              onClick={() => numParsed != null && void guardar(numParsed)}
+            >
+              {guardando ? 'Sincronizando…' : 'Guardar y sincronizar'}
+            </button>
+          </div>
+        </div>
+      }
+    >
+      <p style={{ fontSize: '.83rem', marginTop: 0 }}>
+        <strong>{target.resumen}</strong>
+      </p>
+      <div className="form-row">
+        <label>Nuevo número correlativo ({prefijo}-XXX)</label>
+        <input
+          className="input mono"
+          type="number"
+          min={1}
+          step={1}
+          value={valor}
+          onChange={(e) => setValor(e.target.value)}
+          placeholder="Ej. 1, 5, 10"
+        />
+      </div>
+      {previewCodigo && (
+        <div
+          style={{
+            marginTop: '.5rem',
+            padding: '.55rem .7rem',
+            borderRadius: 8,
+            background: 'var(--bg-1)',
+            border: '1px solid var(--border)',
+            fontSize: '.8rem',
+          }}
+        >
+          Nuevo código: <strong className="mono">{previewCodigo}</strong>. Todos los registros siguientes en la secuencia se sincronizarán automáticamente a partir de{' '}
+          <strong className="mono">{formatearCodigoCorrelativo(prefijo, numParsed! + 1)}</strong>.
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/* ───────────── Modal de carga / edición de data histórica ───────────── */
+
+interface ItemFormRow {
+  descripcion: string;
+  cantidad: string;
+  unidad: string;
+  precioUnitario: string;
+}
+
+const ITEM_VACIO: ItemFormRow = { descripcion: '', cantidad: '1', unidad: 'UND', precioUnitario: '' };
+
+function CargarHistoricoBitacoraModal({
+  tipoInicial,
+  equipoIdInicial,
+  equipos,
+  existentesMant,
+  existentesRep,
+  anclasMant,
+  anclasRep,
+  editando,
+  actor,
+  actorName,
+  onClose,
+  onSaved,
+}: {
+  tipoInicial: TipoReporteBitacora;
+  equipoIdInicial: string;
+  equipos: MaquinariaEquipo[];
+  existentesMant: RegistroMantenimientoServicio[];
+  existentesRep: RegistroRepuestosInsumos[];
+  anclasMant: Map<string, number>;
+  anclasRep: Map<string, number>;
+  editando: HistoricoBitacoraCrudo | null;
+  actor: string;
+  actorName: string | null;
+  onClose: () => void;
+  onSaved: (ctxNuevo: ContextoEnsamblajeBitacora, msg: string) => void;
+}) {
+  const [tipoReporte, setTipoReporte] = useState<TipoReporteBitacora>(editando?.tipo_reporte ?? tipoInicial);
+  const [equipoId, setEquipoId] = useState<string>(editando?.equipo_id ?? equipoIdInicial ?? equipos[0]?.id ?? '');
+  const [fecha, setFecha] = useState<string>(editando?.fecha?.slice(0, 10) ?? hoyVE());
+  const [usarCorrManual, setUsarCorrManual] = useState<boolean>(Boolean(editando?.correlativo_fijo && editando?.correlativo_num));
+  const [corrManual, setCorrManual] = useState<string>(editando?.correlativo_num ? String(editando.correlativo_num) : '');
+
+  // Campos de Mantenimiento y Servicio (SRV)
+  const [tipoMantenimiento, setTipoMantenimiento] = useState<string>(editando?.tipo_mantenimiento ?? '');
+  const [servicioRealizado, setServicioRealizado] = useState<string>(editando?.servicio_realizado ?? '');
+  const [tallerOMecanico, setTallerOMecanico] = useState<string>(editando?.taller_o_mecanico ?? '');
+  const [costo, setCosto] = useState<string>(editando?.costo != null ? String(editando.costo) : '');
+  const [fechaProximo, setFechaProximo] = useState<string>(editando?.fecha_proximo_mantenimiento?.slice(0, 10) ?? '');
+
+  // Campos de Repuestos e Insumos (COD)
+  const [proveedor, setProveedor] = useState<string>(editando?.proveedor ?? '');
+  const [items, setItems] = useState<ItemFormRow[]>(() => {
+    const crudos = Array.isArray(editando?.items) ? editando.items : [];
+    if (!crudos.length) return [{ ...ITEM_VACIO }];
+    return crudos.map((it) => ({
+      descripcion: it.descripcion ?? '',
+      cantidad: it.cantidad != null ? String(it.cantidad) : '1',
+      unidad: it.unidad || 'UND',
+      precioUnitario: it.precioUnitario != null ? String(it.precioUnitario) : '',
+    }));
+  });
+
+  // Campos comunes
+  const [moneda, setMoneda] = useState<string>(editando?.moneda ?? 'USD');
+  const [solicitadoPor, setSolicitadoPor] = useState<string>(editando?.solicitado_por ?? '');
+  const [analistaSolicitud, setAnalistaSolicitud] = useState<string>(editando?.analista_solicitud ?? '');
+  const [datosPago, setDatosPago] = useState<string>(editando?.datos_pago ?? '');
+  const [numeroComprobante, setNumeroComprobante] = useState<string>(editando?.numero_comprobante ?? '');
+  const [notas, setNotas] = useState<string>(editando?.notas ?? '');
+  const [archivoFactura, setArchivoFactura] = useState<File | null>(null);
+  const [facturaExistente, setFacturaExistente] = useState<{ bucket: string; path: string; nombre: string } | null>(() =>
+    editando?.factura_path
+      ? {
+          bucket: editando.factura_bucket || 'maquinaria-bitacora-facturas',
+          path: editando.factura_path,
+          nombre: editando.factura_nombre || 'Factura adjunta',
+        }
+      : null,
+  );
+  const [guardando, setGuardando] = useState(false);
+
+  const esMant = tipoReporte === 'mantenimiento_servicio';
+  const prefijo = prefijoDeReporte(tipoReporte);
+
+  const opcionesEquipos = useMemo(
+    () =>
+      [...equipos]
+        .sort((a, b) => a.equipo.localeCompare(b.equipo, 'es'))
+        .map((e) => ({
+          value: e.id,
+          label: `${e.equipo}${e.placa ? ` · ${e.placa}` : ''}${e.marca ? ` (${e.marca})` : ''}`,
+        })),
+    [equipos],
+  );
+
+  const previewCorr = useMemo(() => {
+    const base = esMant ? existentesMant : existentesRep;
+    const filtrados = editando ? base.filter((x) => x.historicoId !== editando.id) : base;
+    const anclas = esMant ? anclasMant : anclasRep;
+    const manualNum = usarCorrManual ? parsearNumeroCorrelativo(corrManual) : null;
+    return previsualizarCorrelativoNuevo(filtrados, prefijo, fecha, anclas, manualNum);
+  }, [esMant, existentesMant, existentesRep, editando, anclasMant, anclasRep, usarCorrManual, corrManual, prefijo, fecha]);
+
+  const totalItemsCalculado = useMemo(() => {
+    let acc = 0;
+    for (const it of items) {
+      const c = Number(it.cantidad);
+      const p = Number(it.precioUnitario);
+      if (Number.isFinite(c) && c > 0 && Number.isFinite(p) && p > 0) acc += c * p;
+    }
+    return Math.round(acc * 100) / 100;
+  }, [items]);
+
+  const actualizarItem = (idx: number, campo: keyof ItemFormRow, val: string) => {
+    setItems((prev) => prev.map((row, i) => (i === idx ? { ...row, [campo]: val } : row)));
+  };
+
+  async function guardar() {
+    if (!equipoId) {
+      toast('Selecciona un equipo o vehículo.', 'error');
+      return;
+    }
+    if (!fecha) {
+      toast('Indica la fecha del registro histórico.', 'error');
+      return;
+    }
+    if (esMant && !servicioRealizado.trim()) {
+      toast('Describe el servicio realizado.', 'error');
+      return;
+    }
+
+    const itemsLimpios = !esMant
+      ? items
+          .map((it) => {
+            const desc = it.descripcion.trim();
+            if (!desc) return null;
+            const cant = Number(it.cantidad) > 0 ? Number(it.cantidad) : 1;
+            const pUnit = it.precioUnitario.trim() !== '' && Number.isFinite(Number(it.precioUnitario))
+              ? Math.round(Number(it.precioUnitario) * 100) / 100
+              : null;
+            const sub = pUnit != null ? Math.round(cant * pUnit * 100) / 100 : null;
+            return {
+              descripcion: desc,
+              cantidad: cant,
+              unidad: (it.unidad || 'UND').trim().toUpperCase(),
+              precioUnitario: pUnit,
+              subtotal: sub,
+              moneda,
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => x !== null)
+      : [];
+
+    if (!esMant && !itemsLimpios.length) {
+      toast('Agrega al menos un repuesto o insumo.', 'error');
+      return;
+    }
+
+    const numManual = usarCorrManual ? parsearNumeroCorrelativo(corrManual) : null;
+    if (usarCorrManual && numManual == null) {
+      toast('Indica un número correlativo válido mayor a 0.', 'error');
+      return;
+    }
+
+    setGuardando(true);
+    try {
+      let facBucket = facturaExistente?.bucket ?? null;
+      let facPath = facturaExistente?.path ?? null;
+      let facNombre = facturaExistente?.nombre ?? null;
+
+      if (archivoFactura) {
+        const subida = await subirFacturaHistoricoBitacora(equipoId, archivoFactura);
+        facBucket = subida.bucket;
+        facPath = subida.path;
+        facNombre = subida.nombre;
+      }
+
+      const costoFinal = esMant
+        ? (costo.trim() !== '' && Number.isFinite(Number(costo)) ? Math.round(Number(costo) * 100) / 100 : null)
+        : (totalItemsCalculado > 0 ? totalItemsCalculado : (costo.trim() !== '' && Number.isFinite(Number(costo)) ? Math.round(Number(costo) * 100) / 100 : null));
+
+      const nuevoCtx = await guardarHistoricoBitacora({
+        id: editando?.id,
+        tipo_reporte: tipoReporte,
+        equipo_id: equipoId,
+        fecha,
+        correlativo_num: numManual,
+        correlativo_fijo: Boolean(usarCorrManual && numManual != null),
+        tipo_mantenimiento: esMant ? (tipoMantenimiento.trim() || 'MANTENIMIENTO HISTÓRICO') : null,
+        servicio_realizado: esMant ? servicioRealizado.trim() : null,
+        taller_o_mecanico: esMant ? (tallerOMecanico.trim() || null) : null,
+        proveedor: !esMant ? (proveedor.trim() || null) : null,
+        solicitado_por: solicitadoPor.trim() || null,
+        analista_solicitud: analistaSolicitud.trim() || null,
+        costo: costoFinal,
+        moneda,
+        datos_pago: datosPago.trim() || null,
+        numero_comprobante: numeroComprobante.trim() || null,
+        fecha_proximo_mantenimiento: esMant ? (fechaProximo || null) : null,
+        items: itemsLimpios,
+        factura_bucket: facBucket,
+        factura_path: facPath,
+        factura_nombre: facNombre,
+        notas: notas.trim() || null,
+        created_by: actor,
+        actor_name: actorName,
+      });
+
+      const msg = editando
+        ? `Histórico actualizado (${previewCorr.codigoAsignado}) y correlativos sincronizados.`
+        : `Histórico guardado como ${previewCorr.codigoAsignado}${previewCorr.desplazados > 0 ? ` (${previewCorr.desplazados} correlativo(s) siguientes sincronizados)` : ''}.`;
+      onSaved(nuevoCtx, msg);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'No se pudo guardar el registro histórico', 'error');
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <Modal
+      title={editando ? `✎ Editar histórico · ${editando.codigo || prefijo}` : '📥 Cargar data histórica (SRV / COD)'}
+      size="lg"
+      onClose={onClose}
+      footer={
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '.5rem', width: '100%' }}>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={guardando}>Cancelar</button>
+          <button type="button" className="btn btn-primary" onClick={() => void guardar()} disabled={guardando}>
+            {guardando ? 'Guardando y sincronizando…' : `💾 Guardar ${previewCorr.codigoAsignado}`}
+          </button>
+        </div>
+      }
+    >
+      <div style={{ display: 'grid', gap: '.7rem' }}>
+        {/* Selector de tipo de histórico (solo editable al crear) */}
+        {!editando && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.5rem' }}>
+            <button
+              type="button"
+              className={`btn ${esMant ? 'btn-primary' : 'btn-ghost'}`}
+              style={{ justifyContent: 'center', fontWeight: 700 }}
+              onClick={() => setTipoReporte('mantenimiento_servicio')}
+            >
+              🔧 Mantenimiento y Servicio (SRV)
+            </button>
+            <button
+              type="button"
+              className={`btn ${!esMant ? 'btn-primary' : 'btn-ghost'}`}
+              style={{ justifyContent: 'center', fontWeight: 700 }}
+              onClick={() => setTipoReporte('repuestos_insumos')}
+            >
+              🔩 Repuestos e Insumos (COD)
+            </button>
+          </div>
+        )}
+
+        {/* Banda en vivo de correlativo + sincronización */}
+        <div
+          style={{
+            padding: '.6rem .8rem',
+            borderRadius: 8,
+            background: 'color-mix(in srgb, var(--primary) 10%, var(--bg-1))',
+            border: '1px solid color-mix(in srgb, var(--primary) 35%, var(--border))',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '.75rem',
+            flexWrap: 'wrap',
+            fontSize: '.82rem',
+          }}
+        >
+          <div>
+            Código correlativo a asignar:{' '}
+            <strong className="mono" style={{ fontSize: '.96rem', color: 'var(--primary)' }}>
+              {previewCorr.codigoAsignado}
+            </strong>
+            {previewCorr.desplazados > 0 && (
+              <span className="muted" style={{ marginLeft: '.5rem' }}>
+                · Se sincronizarán automáticamente <strong>{previewCorr.desplazados}</strong> registro(s) siguientes.
+              </span>
+            )}
+          </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '.35rem', cursor: 'pointer', fontSize: '.78rem' }}>
+            <input
+              type="checkbox"
+              checked={usarCorrManual}
+              onChange={(e) => {
+                setUsarCorrManual(e.target.checked);
+                if (e.target.checked && !corrManual) setCorrManual(String(previewCorr.numeroAsignado));
+              }}
+            />
+            <span>Fijar número correlativo manual</span>
+          </label>
+        </div>
+
+        {/* Equipo + Fecha + Correlativo opcional */}
+        <div style={{ display: 'grid', gridTemplateColumns: usarCorrManual ? '2fr 1fr 1fr' : '2fr 1fr', gap: '.55rem' }}>
+          <div className="form-row" style={{ margin: 0 }}>
+            <label>Equipo / Vehículo *</label>
+            <SearchSelect
+              value={equipoId}
+              onChange={setEquipoId}
+              options={opcionesEquipos}
+              placeholder="Buscar equipo o placa…"
+            />
+          </div>
+          <div className="form-row" style={{ margin: 0 }}>
+            <label>Fecha *</label>
+            <input className="input" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+          </div>
+          {usarCorrManual && (
+            <div className="form-row" style={{ margin: 0 }}>
+              <label>Correlativo ({prefijo}-#)</label>
+              <input
+                className="input mono"
+                type="number"
+                min={1}
+                step={1}
+                value={corrManual}
+                onChange={(e) => setCorrManual(e.target.value)}
+                placeholder="Ej. 1"
+              />
+            </div>
+          )}
+        </div>
+
+        {esMant ? (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.55rem' }}>
+              <div className="form-row" style={{ margin: 0 }}>
+                <label>Tipo de mantenimiento</label>
+                <input
+                  className="input"
+                  list="tipos-mant-historico"
+                  value={tipoMantenimiento}
+                  onChange={(e) => setTipoMantenimiento(e.target.value)}
+                  placeholder="Ej. PREVENTIVO, CAMBIO DE ACEITE, REPARACIÓN…"
+                />
+                <datalist id="tipos-mant-historico">
+                  {TIPOS_MANTENIMIENTO.map((t) => (
+                    <option key={t.value} value={t.label.toUpperCase()} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="form-row" style={{ margin: 0 }}>
+                <label>Taller o mecánico</label>
+                <input
+                  className="input"
+                  value={tallerOMecanico}
+                  onChange={(e) => setTallerOMecanico(e.target.value)}
+                  placeholder="Nombre del taller o mecánico"
+                />
+              </div>
+            </div>
+
+            <div className="form-row" style={{ margin: 0 }}>
+              <label>Servicio realizado *</label>
+              <textarea
+                className="input"
+                rows={2}
+                value={servicioRealizado}
+                onChange={(e) => setServicioRealizado(e.target.value)}
+                placeholder="Detalle completo del servicio o trabajo ejecutado…"
+              />
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 1fr', gap: '.55rem' }}>
+              <div className="form-row" style={{ margin: 0 }}>
+                <label>Costo del servicio</label>
+                <input
+                  className="input mono"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={costo}
+                  onChange={(e) => setCosto(e.target.value)}
+                  placeholder="0.00"
+                />
+              </div>
+              <div className="form-row" style={{ margin: 0 }}>
+                <label>Moneda</label>
+                <select className="input" value={moneda} onChange={(e) => setMoneda(e.target.value)}>
+                  <option value="USD">USD ($)</option>
+                  <option value="Bs">Bs</option>
+                  <option value="EUR">EUR (€)</option>
+                  <option value="USDT">USDT</option>
+                </select>
+              </div>
+              <div className="form-row" style={{ margin: 0 }}>
+                <label>Próximo mantenimiento (opcional)</label>
+                <input className="input" type="date" value={fechaProximo} onChange={(e) => setFechaProximo(e.target.value)} />
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 120px', gap: '.55rem' }}>
+              <div className="form-row" style={{ margin: 0 }}>
+                <label>Proveedor</label>
+                <input
+                  className="input"
+                  value={proveedor}
+                  onChange={(e) => setProveedor(e.target.value)}
+                  placeholder="Nombre del proveedor o casa de repuestos"
+                />
+              </div>
+              <div className="form-row" style={{ margin: 0 }}>
+                <label>Moneda</label>
+                <select className="input" value={moneda} onChange={(e) => setMoneda(e.target.value)}>
+                  <option value="USD">USD ($)</option>
+                  <option value="Bs">Bs</option>
+                  <option value="EUR">EUR (€)</option>
+                  <option value="USDT">USDT</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Tabla dinámica de ítems estilo factura */}
+            <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '.55rem .65rem', background: 'var(--bg-1)', display: 'grid', gap: '.45rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong style={{ fontSize: '.82rem' }}>Descripción de los repuestos e insumos *</strong>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => setItems((prev) => [...prev, { ...ITEM_VACIO }])}
+                >
+                  + Agregar ítem
+                </button>
+              </div>
+              {items.map((it, idx) => {
+                const sub = Number(it.cantidad) > 0 && it.precioUnitario !== '' && Number.isFinite(Number(it.precioUnitario))
+                  ? Number(it.cantidad) * Number(it.precioUnitario)
+                  : null;
+                return (
+                  <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2.4fr .7fr .75fr 1fr .9fr auto', gap: '.35rem', alignItems: 'center' }}>
+                    <input
+                      className="input"
+                      value={it.descripcion}
+                      onChange={(e) => actualizarItem(idx, 'descripcion', e.target.value)}
+                      placeholder="Ej. GOMA, FILTRO DE ACEITE…"
+                    />
+                    <input
+                      className="input mono"
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={it.cantidad}
+                      onChange={(e) => actualizarItem(idx, 'cantidad', e.target.value)}
+                      placeholder="Cant."
+                    />
+                    <input
+                      className="input"
+                      value={it.unidad}
+                      onChange={(e) => actualizarItem(idx, 'unidad', e.target.value)}
+                      placeholder="UND"
+                    />
+                    <input
+                      className="input mono"
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={it.precioUnitario}
+                      onChange={(e) => actualizarItem(idx, 'precioUnitario', e.target.value)}
+                      placeholder="P. Unit."
+                    />
+                    <div className="mono" style={{ textAlign: 'right', fontSize: '.8rem', fontWeight: 700 }}>
+                      {sub != null ? fmtMontoMoneda(sub, moneda) : '—'}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      disabled={items.length <= 1}
+                      onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                      title="Quitar línea"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                );
+              })}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '.75rem', borderTop: '1px dashed var(--border)', paddingTop: '.35rem', fontSize: '.86rem' }}>
+                <span className="muted">Total calculado:</span>
+                <strong className="mono" style={{ color: 'var(--primary)' }}>
+                  {fmtMontoMoneda(totalItemsCalculado, moneda)}
+                </strong>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* Solicitante + Analista */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.55rem' }}>
+          <div className="form-row" style={{ margin: 0 }}>
+            <label>Solicitado por</label>
+            <input
+              className="input"
+              value={solicitadoPor}
+              onChange={(e) => setSolicitadoPor(e.target.value)}
+              placeholder="Quién pidió el servicio o repuesto"
+            />
+          </div>
+          <div className="form-row" style={{ margin: 0 }}>
+            <label>Analista de solicitud</label>
+            <input
+              className="input"
+              value={analistaSolicitud}
+              onChange={(e) => setAnalistaSolicitud(e.target.value)}
+              placeholder="Analista que procesó la solicitud"
+            />
+          </div>
+        </div>
+
+        {/* Comprobante + Datos de pago */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.55rem' }}>
+          <div className="form-row" style={{ margin: 0 }}>
+            <label>N° Comprobante de pago (Tesorería)</label>
+            <input
+              className="input mono"
+              value={numeroComprobante}
+              onChange={(e) => setNumeroComprobante(e.target.value)}
+              placeholder="Ej. Ref. Bs 123456 · ID Binance…"
+            />
+          </div>
+          <div className="form-row" style={{ margin: 0 }}>
+            <label>Datos del pago</label>
+            <input
+              className="input"
+              value={datosPago}
+              onChange={(e) => setDatosPago(e.target.value)}
+              placeholder="Ej. Transferencia Banesco / Efectivo USD / Zelle…"
+            />
+          </div>
+        </div>
+
+        {/* Factura adjunta + Notas */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.55rem' }}>
+          <div className="form-row" style={{ margin: 0 }}>
+            <label>Factura / soporte (PDF o imagen, máx. 10 MB)</label>
+            <input
+              className="input"
+              type="file"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
+              onChange={(e) => setArchivoFactura(e.target.files?.[0] ?? null)}
+            />
+            {!archivoFactura && facturaExistente && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '.76rem', marginTop: '.2rem' }}>
+                <span className="muted">Actual: {facturaExistente.nombre}</span>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFacturaExistente(null)}>Quitar</button>
+              </div>
+            )}
+          </div>
+          <div className="form-row" style={{ margin: 0 }}>
+            <label>Observaciones / notas</label>
+            <input
+              className="input"
+              value={notas}
+              onChange={(e) => setNotas(e.target.value)}
+              placeholder="Referencia histórica, N° factura física, etc."
+            />
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/* ───────────── Modal principal del Reporte Dinámico ───────────── */
+
 export interface ReporteDinamicoBitacoraModalProps {
   /** Si se abre desde un equipo específico (ej. BitacoraModal), arranca en modo 1 a 1 con ese equipo. */
   equipoInicial?: MaquinariaEquipo | null;
@@ -206,6 +911,12 @@ export function ReporteDinamicoBitacoraModal({
   tipoInicial = 'mantenimiento_servicio',
   onClose,
 }: ReporteDinamicoBitacoraModalProps) {
+  const { can, appUser } = usePermissions();
+  const { user } = useSession();
+  const canWrite = can('maquinaria', 'escritura');
+  const actor = user?.email ?? 'sistema';
+  const actorName = appUser?.nombre ?? null;
+
   const [filtro, setFiltro] = useState<FiltroReporteDinamicoBitacora>(() => ({
     ...FILTRO_REPORTE_DINAMICO_INICIAL,
     tipoReporte: tipoInicial,
@@ -217,11 +928,16 @@ export function ReporteDinamicoBitacoraModal({
   const [cargando, setCargando] = useState(true);
   const [exportando, setExportando] = useState(false);
   const [visorFactura, setVisorFactura] = useState<FacturaAdjunto | null>(null);
+  const [modalHistorico, setModalHistorico] = useState<{ abierto: boolean; editando: HistoricoBitacoraCrudo | null }>({
+    abierto: false,
+    editando: null,
+  });
+  const [editCorrelativo, setEditCorrelativo] = useState<EditarCorrelativoState | null>(null);
 
-  const cargar = useCallback(async (alcance: AlcanceReporteBitacora, equipoId: string) => {
+  const cargar = useCallback(async () => {
     setCargando(true);
     try {
-      const datos = await cargarContextoReporteDinamicoBitacora(alcance === 'equipo' && equipoId ? equipoId : null);
+      const datos = await cargarContextoReporteDinamicoBitacora();
       setCtx(datos);
     } catch (e) {
       toast(e instanceof Error ? e.message : 'No se pudo cargar la información del reporte', 'error');
@@ -231,12 +947,22 @@ export function ReporteDinamicoBitacoraModal({
   }, []);
 
   useEffect(() => {
-    void cargar(filtro.alcance, filtro.equipoId);
-  }, [cargar, filtro.alcance, filtro.equipoId]);
+    void cargar();
+  }, [cargar]);
 
   const setCampo = <K extends keyof FiltroReporteDinamicoBitacora>(k: K, v: FiltroReporteDinamicoBitacora[K]) => {
     setFiltro((prev) => ({ ...prev, [k]: v }));
   };
+
+  const coleccion = useMemo(
+    () => (ctx ? recolectarRegistrosSincronizados(ctx) : null),
+    [ctx],
+  );
+
+  const historicosPorId = useMemo(
+    () => new Map((ctx?.historicos ?? []).map((h) => [h.id, h])),
+    [ctx?.historicos],
+  );
 
   const fichas = useMemo(() => {
     if (!ctx) return [];
@@ -335,6 +1061,19 @@ export function ReporteDinamicoBitacoraModal({
     }
   }
 
+  async function borrarHistorico(historicoId: string, codigo: string, tipoReporte: TipoReporteBitacora) {
+    if (!window.confirm(`¿Eliminar el registro histórico ${codigo}? Los correlativos siguientes se sincronizarán automáticamente.`)) {
+      return;
+    }
+    try {
+      const nuevoCtx = await eliminarHistoricoBitacora(historicoId, tipoReporte);
+      setCtx(nuevoCtx);
+      toast(`Registro ${codigo} eliminado y correlativos sincronizados.`, 'success');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'No se pudo eliminar el registro histórico', 'error');
+    }
+  }
+
   const footer = (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.6rem', width: '100%', flexWrap: 'wrap' }}>
       <label style={{ display: 'flex', alignItems: 'center', gap: '.4rem', fontSize: '.8rem', cursor: 'pointer' }}>
@@ -362,28 +1101,64 @@ export function ReporteDinamicoBitacoraModal({
   return (
     <>
       <Modal title="📊 Reporte Dinámico · Bitácora de Maquinaria" size="xl" onClose={onClose} footer={footer}>
-        {/* 1. Ámbito (2 reportes principales, estilo Tesorería) */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '.5rem', marginBottom: '.75rem' }}>
+        {/* 1. Ámbito (2 reportes principales con código SRV / COD + botón de carga histórica) */}
+        <div style={{ display: 'flex', gap: '.5rem', marginBottom: '.75rem', flexWrap: 'wrap' }}>
           <button
             type="button"
             className={`btn ${esMant ? 'btn-primary' : 'btn-ghost'}`}
-            style={{ justifyContent: 'center', padding: '.65rem .9rem', fontWeight: 700 }}
+            style={{ flex: '1 1 230px', justifyContent: 'center', padding: '.65rem .9rem', fontWeight: 700 }}
             onClick={() => setFiltro((p) => ({ ...p, tipoReporte: 'mantenimiento_servicio', proveedorOTaller: '' }))}
           >
-            🔧 MANTENIMIENTO Y SERVICIO
+            🔧 MANTENIMIENTO Y SERVICIO (SRV)
           </button>
           <button
             type="button"
             className={`btn ${!esMant ? 'btn-primary' : 'btn-ghost'}`}
-            style={{ justifyContent: 'center', padding: '.65rem .9rem', fontWeight: 700 }}
+            style={{ flex: '1 1 230px', justifyContent: 'center', padding: '.65rem .9rem', fontWeight: 700 }}
             onClick={() => setFiltro((p) => ({ ...p, tipoReporte: 'repuestos_insumos', tipoMantenimiento: '', proveedorOTaller: '' }))}
           >
-            🔩 REPUESTOS E INSUMOS
+            🔩 REPUESTOS E INSUMOS (COD)
           </button>
+          {canWrite && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              style={{ fontWeight: 700, border: '1px dashed var(--primary)', color: 'var(--primary)' }}
+              disabled={cargando || !ctx}
+              onClick={() => setModalHistorico({ abierto: true, editando: null })}
+              title="Cargar registros históricos (SRV / COD) y sincronizar automáticamente los correlativos siguientes"
+            >
+              📥 Cargar histórico
+            </button>
+          )}
         </div>
 
-        {/* 2. Alcance (1 a 1 vs Todos) + Selector de equipo + Fechas */}
+        {/* 2. Buscador global + Alcance (1 a 1 vs Todos) + Filtros */}
         <div className="card" style={{ margin: '0 0 .75rem', padding: '.7rem .85rem', background: 'var(--bg-1)', display: 'grid', gap: '.6rem' }}>
+          {/* Buscador destacado por código y por todas sus características */}
+          <div className="form-row" style={{ margin: 0 }}>
+            <label>Buscador por código (SRV-001, COD-001) o cualquier característica</label>
+            <div style={{ display: 'flex', gap: '.35rem' }}>
+              <input
+                className="input"
+                type="search"
+                value={filtro.busqueda}
+                onChange={(e) => setCampo('busqueda', e.target.value)}
+                placeholder={
+                  esMant
+                    ? '🔍 Ej: SRV-001 · placa · marca · modelo · serial · tipo · servicio · taller · solicitante · analista · comprobante · fecha…'
+                    : '🔍 Ej: COD-001 · placa · marca · modelo · repuesto (GOMA) · proveedor · solicitante · comprobante · factura · fecha…'
+                }
+                style={{ flex: 1 }}
+              />
+              {filtro.busqueda && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCampo('busqueda', '')} title="Limpiar búsqueda">
+                  ✕
+                </button>
+              )}
+            </div>
+          </div>
+
           <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div style={{ display: 'flex', gap: '.3rem' }}>
               <button
@@ -407,7 +1182,7 @@ export function ReporteDinamicoBitacoraModal({
             </div>
 
             {filtro.alcance === 'equipo' && (
-              <div className="form-row" style={{ margin: 0, flex: '2 1 260px' }}>
+              <div className="form-row" style={{ margin: 0, flex: '2 1 250px' }}>
                 <label>Equipo / Vehículo</label>
                 <SearchSelect
                   value={filtro.equipoId}
@@ -418,11 +1193,11 @@ export function ReporteDinamicoBitacoraModal({
               </div>
             )}
 
-            <div className="form-row" style={{ margin: 0, flex: '1 1 135px' }}>
+            <div className="form-row" style={{ margin: 0, flex: '1 1 130px' }}>
               <label>Desde</label>
               <input className="input" type="date" value={filtro.desde} max={filtro.hasta || undefined} onChange={(e) => setCampo('desde', e.target.value)} />
             </div>
-            <div className="form-row" style={{ margin: 0, flex: '1 1 135px' }}>
+            <div className="form-row" style={{ margin: 0, flex: '1 1 130px' }}>
               <label>Hasta</label>
               <input className="input" type="date" value={filtro.hasta} min={filtro.desde || undefined} onChange={(e) => setCampo('hasta', e.target.value)} />
             </div>
@@ -437,19 +1212,8 @@ export function ReporteDinamicoBitacoraModal({
           </div>
 
           <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <div className="form-row" style={{ margin: 0, flex: '2 1 220px' }}>
-              <label>Buscar</label>
-              <input
-                className="input"
-                type="search"
-                value={filtro.busqueda}
-                onChange={(e) => setCampo('busqueda', e.target.value)}
-                placeholder={esMant ? '🔍 Servicio, taller, mecánico, solicitante, analista, comprobante…' : '🔍 Repuesto, proveedor, solicitante, comprobante…'}
-              />
-            </div>
-
             {esMant && (
-              <div className="form-row" style={{ margin: 0, flex: '1 1 170px' }}>
+              <div className="form-row" style={{ margin: 0, flex: '1 1 180px' }}>
                 <label>Tipo de mantenimiento</label>
                 <select className="input" value={filtro.tipoMantenimiento} onChange={(e) => setCampo('tipoMantenimiento', e.target.value)}>
                   <option value="">Todos los tipos</option>
@@ -458,7 +1222,7 @@ export function ReporteDinamicoBitacoraModal({
               </div>
             )}
 
-            <div className="form-row" style={{ margin: 0, flex: '1 1 170px' }}>
+            <div className="form-row" style={{ margin: 0, flex: '1 1 180px' }}>
               <label>{esMant ? 'Taller o mecánico' : 'Proveedor'}</label>
               <select className="input" value={filtro.proveedorOTaller} onChange={(e) => setCampo('proveedorOTaller', e.target.value)}>
                 <option value="">Todos</option>
@@ -467,7 +1231,7 @@ export function ReporteDinamicoBitacoraModal({
             </div>
 
             {esMant && filtro.alcance === 'equipo' && (
-              <div className="form-row" style={{ margin: 0, flex: '1 1 165px' }}>
+              <div className="form-row" style={{ margin: 0, flex: '1 1 170px' }}>
                 <label>Fecha próximo mant. (opcional)</label>
                 <input
                   className="input"
@@ -480,15 +1244,22 @@ export function ReporteDinamicoBitacoraModal({
             )}
           </div>
 
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', fontSize: '.8rem' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '.35rem', cursor: 'pointer' }}>
-              <input type="checkbox" checked={filtro.soloConCosto} onChange={(e) => setCampo('soloConCosto', e.target.checked)} />
-              <span>Solo con costo cargado por Compras</span>
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '.35rem', cursor: 'pointer' }}>
-              <input type="checkbox" checked={filtro.soloConFactura} onChange={(e) => setCampo('soloConFactura', e.target.checked)} />
-              <span>Solo con factura adjunta</span>
-            </label>
+          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', fontSize: '.8rem', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '.35rem', cursor: 'pointer' }}>
+                <input type="checkbox" checked={filtro.soloConCosto} onChange={(e) => setCampo('soloConCosto', e.target.checked)} />
+                <span>Solo con costo registrado</span>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '.35rem', cursor: 'pointer' }}>
+                <input type="checkbox" checked={filtro.soloConFactura} onChange={(e) => setCampo('soloConFactura', e.target.checked)} />
+                <span>Solo con factura adjunta</span>
+              </label>
+            </div>
+            {canWrite && (
+              <span className="muted" style={{ fontSize: '.74rem' }}>
+                💡 Haz clic en cualquier código <strong>SRV-XXX</strong> / <strong>COD-XXX</strong> para ajustarlo y sincronizar los siguientes.
+              </span>
+            )}
           </div>
         </div>
 
@@ -499,7 +1270,7 @@ export function ReporteDinamicoBitacoraModal({
             <div className="mono" style={{ fontSize: '1.15rem', fontWeight: 700 }}>{kpis.equipos}</div>
           </div>
           <div className="card" style={{ margin: 0, padding: '.5rem .75rem' }}>
-            <div className="muted" style={{ fontSize: '.68rem' }}>{esMant ? 'SERVICIOS / MANT.' : 'ÓRDENES REPUESTOS'}</div>
+            <div className="muted" style={{ fontSize: '.68rem' }}>{esMant ? 'SERVICIOS / MANT. (SRV)' : 'REPUESTOS E INSUMOS (COD)'}</div>
             <div className="mono" style={{ fontSize: '1.15rem', fontWeight: 700 }}>{kpis.registros}</div>
           </div>
           <div className="card" style={{ margin: 0, padding: '.5rem .75rem' }}>
@@ -515,11 +1286,11 @@ export function ReporteDinamicoBitacoraModal({
         </div>
 
         {/* 4. Vista previa en vivo formato Ficha Técnica */}
-        <div style={{ maxHeight: '52vh', overflowY: 'auto', display: 'grid', gap: '1rem', paddingRight: '.2rem' }}>
-          {cargando && <p className="muted" style={{ textAlign: 'center', padding: '2rem 0' }}>Cargando datos de Bitácora, Compras y Tesorería…</p>}
+        <div style={{ maxHeight: '50vh', overflowY: 'auto', display: 'grid', gap: '1rem', paddingRight: '.2rem' }}>
+          {cargando && <p className="muted" style={{ textAlign: 'center', padding: '2rem 0' }}>Cargando datos de Bitácora, Compras, Tesorería e Históricos…</p>}
           {!cargando && !fichas.length && (
             <p className="muted" style={{ textAlign: 'center', padding: '2rem 0' }}>
-              No hay registros de {esMant ? 'Mantenimiento y Servicio' : 'Repuestos e Insumos'} con los filtros actuales.
+              No hay registros de {esMant ? 'Mantenimiento y Servicio (SRV)' : 'Repuestos e Insumos (COD)'} con los filtros actuales.
             </p>
           )}
 
@@ -550,16 +1321,73 @@ export function ReporteDinamicoBitacoraModal({
                         }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
-                          <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '.4rem', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="mono"
+                              disabled={!canWrite}
+                              onClick={() => canWrite && setEditCorrelativo({
+                                registroKey: reg.id,
+                                historicoId: reg.historicoId,
+                                tipoReporte: 'mantenimiento_servicio',
+                                codigoActual: reg.codigo,
+                                correlativoActual: reg.correlativoNum,
+                                correlativoFijo: reg.correlativoFijo,
+                                resumen: `${ficha.equipo.equipo} · ${reg.tipoMantenimiento} (${fmtFechaCorta(reg.fecha)})`,
+                              })}
+                              title={canWrite ? 'Clic para modificar correlativo y sincronizar los siguientes' : reg.codigo}
+                              style={{
+                                background: '#1e293b',
+                                color: '#fff',
+                                border: reg.correlativoFijo ? '1.5px solid var(--primary)' : '1px solid #334155',
+                                borderRadius: 6,
+                                padding: '2px 8px',
+                                fontWeight: 800,
+                                fontSize: '.78rem',
+                                letterSpacing: '.04em',
+                                cursor: canWrite ? 'pointer' : 'default',
+                              }}
+                            >
+                              {reg.codigo}{reg.correlativoFijo ? ' 📌' : ''}
+                            </button>
                             <strong style={{ fontSize: '.92rem', letterSpacing: '.02em' }}>{reg.tipoMantenimiento}</strong>
-                            {reg.codigoReferencia && <span className="badge" style={{ marginLeft: '.45rem', fontSize: '.7rem' }}>{reg.codigoReferencia}</span>}
-                            {reg.estadoCompra && <span className="badge info" style={{ marginLeft: '.3rem', fontSize: '.7rem' }}>{reg.estadoCompra}</span>}
+                            {reg.codigoReferencia && (
+                              <span className={`badge ${reg.esHistorico ? 'warn' : ''}`} style={{ fontSize: '.7rem' }}>
+                                {reg.codigoReferencia}
+                              </span>
+                            )}
+                            {reg.estadoCompra && !reg.esHistorico && (
+                              <span className="badge info" style={{ fontSize: '.7rem' }}>{reg.estadoCompra}</span>
+                            )}
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
                             <span className="muted mono" style={{ fontSize: '.8rem' }}>{fmtFechaCorta(reg.fecha)}</span>
                             <strong className="mono" style={{ color: reg.costoServicio != null ? 'var(--primary)' : 'var(--text-muted)', fontSize: '.95rem' }}>
                               {reg.costoServicio != null ? fmtMontoMoneda(reg.costoServicio, reg.moneda) : 'Sin costo'}
                             </strong>
+                            {canWrite && reg.esHistorico && reg.historicoId && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-ghost"
+                                  title="Editar registro histórico"
+                                  onClick={() => {
+                                    const h = historicosPorId.get(reg.historicoId!);
+                                    if (h) setModalHistorico({ abierto: true, editando: h });
+                                  }}
+                                >
+                                  ✎
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-ghost"
+                                  title="Eliminar registro histórico"
+                                  onClick={() => void borrarHistorico(reg.historicoId!, reg.codigo, 'mantenimiento_servicio')}
+                                >
+                                  🗑
+                                </button>
+                              </>
+                            )}
                           </div>
                         </div>
 
@@ -599,7 +1427,6 @@ export function ReporteDinamicoBitacoraModal({
                     ))
                   )}
 
-                  {/* Totales del equipo */}
                   {ficha.mantenimientos.length > 0 && (
                     <div
                       style={{
@@ -620,7 +1447,6 @@ export function ReporteDinamicoBitacoraModal({
                     </div>
                   )}
 
-                  {/* PRÓXIMO MANTENIMIENTO centrado, en negrita y letra un poco más grande */}
                   <div
                     style={{
                       textAlign: 'center',
@@ -661,13 +1487,70 @@ export function ReporteDinamicoBitacoraModal({
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '.45rem', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="mono"
+                              disabled={!canWrite}
+                              onClick={() => canWrite && setEditCorrelativo({
+                                registroKey: reg.id,
+                                historicoId: reg.historicoId,
+                                tipoReporte: 'repuestos_insumos',
+                                codigoActual: reg.codigo,
+                                correlativoActual: reg.correlativoNum,
+                                correlativoFijo: reg.correlativoFijo,
+                                resumen: `${ficha.equipo.equipo} · ${reg.proveedor || 'Repuestos e insumos'} (${fmtFechaCorta(reg.fecha)})`,
+                              })}
+                              title={canWrite ? 'Clic para modificar correlativo y sincronizar los siguientes' : reg.codigo}
+                              style={{
+                                background: '#1e3a5f',
+                                color: '#fff',
+                                border: reg.correlativoFijo ? '1.5px solid var(--primary)' : '1px solid #334155',
+                                borderRadius: 6,
+                                padding: '2px 8px',
+                                fontWeight: 800,
+                                fontSize: '.78rem',
+                                letterSpacing: '.04em',
+                                cursor: canWrite ? 'pointer' : 'default',
+                              }}
+                            >
+                              {reg.codigo}{reg.correlativoFijo ? ' 📌' : ''}
+                            </button>
                             <strong className="mono">{fmtFechaCorta(reg.fecha)}</strong>
-                            {reg.codigoReferencia && <span className="badge">{reg.codigoReferencia}</span>}
-                            {reg.estadoCompra && <span className="badge info">{reg.estadoCompra}</span>}
+                            {reg.codigoReferencia && (
+                              <span className={`badge ${reg.esHistorico ? 'warn' : ''}`}>{reg.codigoReferencia}</span>
+                            )}
+                            {reg.estadoCompra && !reg.esHistorico && (
+                              <span className="badge info">{reg.estadoCompra}</span>
+                            )}
                           </div>
-                          <strong className="mono" style={{ color: 'var(--primary)', fontSize: '.98rem' }}>
-                            {reg.total != null ? fmtMontoMoneda(reg.total, reg.moneda) : '—'}
-                          </strong>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '.45rem' }}>
+                            <strong className="mono" style={{ color: 'var(--primary)', fontSize: '.98rem' }}>
+                              {reg.total != null ? fmtMontoMoneda(reg.total, reg.moneda) : '—'}
+                            </strong>
+                            {canWrite && reg.esHistorico && reg.historicoId && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-ghost"
+                                  title="Editar registro histórico"
+                                  onClick={() => {
+                                    const h = historicosPorId.get(reg.historicoId!);
+                                    if (h) setModalHistorico({ abierto: true, editando: h });
+                                  }}
+                                >
+                                  ✎
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-ghost"
+                                  title="Eliminar registro histórico"
+                                  onClick={() => void borrarHistorico(reg.historicoId!, reg.codigo, 'repuestos_insumos')}
+                                >
+                                  🗑
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </div>
 
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '.3rem .75rem', fontSize: '.79rem' }}>
@@ -683,7 +1566,6 @@ export function ReporteDinamicoBitacoraModal({
                           )}
                         </div>
 
-                        {/* Tabla estilo factura de repuestos e insumos */}
                         <div className="table-wrap" style={{ margin: 0 }}>
                           <table className="table" style={{ fontSize: '.8rem', margin: 0 }}>
                             <thead>
@@ -760,6 +1642,40 @@ export function ReporteDinamicoBitacoraModal({
       </Modal>
 
       {visorFactura && <VisorFacturaModal adj={visorFactura} onClose={() => setVisorFactura(null)} />}
+
+      {modalHistorico.abierto && ctx && coleccion && (
+        <CargarHistoricoBitacoraModal
+          tipoInicial={filtro.tipoReporte}
+          equipoIdInicial={filtro.alcance === 'equipo' ? filtro.equipoId : (equipoInicial?.id ?? '')}
+          equipos={ctx.equipos}
+          existentesMant={coleccion.mantenimientos}
+          existentesRep={coleccion.repuestos}
+          anclasMant={coleccion.anclasMant}
+          anclasRep={coleccion.anclasRep}
+          editando={modalHistorico.editando}
+          actor={actor}
+          actorName={actorName}
+          onClose={() => setModalHistorico({ abierto: false, editando: null })}
+          onSaved={(nuevoCtx, msg) => {
+            setCtx(nuevoCtx);
+            setModalHistorico({ abierto: false, editando: null });
+            toast(msg, 'success');
+          }}
+        />
+      )}
+
+      {editCorrelativo && (
+        <EditarCorrelativoModal
+          target={editCorrelativo}
+          updatedBy={actor}
+          onClose={() => setEditCorrelativo(null)}
+          onSaved={(nuevoCtx, msg) => {
+            setCtx(nuevoCtx);
+            setEditCorrelativo(null);
+            toast(msg, 'success');
+          }}
+        />
+      )}
     </>
   );
 }

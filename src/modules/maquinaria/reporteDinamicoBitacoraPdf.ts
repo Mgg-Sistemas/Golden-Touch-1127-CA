@@ -268,9 +268,10 @@ function dibujarFichaMantenimiento(
     : (reg.datosPago?.fechaPago ? `Pagado el ${fmtFechaCorta(reg.datosPago.fechaPago)}` : '—');
 
   const cabecera = [
+    reg.codigo,
     reg.tipoMantenimiento.toUpperCase(),
     `Fecha: ${fmtFechaCorta(reg.fecha)}`,
-    reg.codigoReferencia ? `Ref: ${reg.codigoReferencia}` : '',
+    reg.codigoReferencia && reg.codigoReferencia !== 'HISTÓRICO' ? `Ref: ${reg.codigoReferencia}` : (reg.esHistorico ? 'HISTÓRICO' : ''),
   ].filter(Boolean).join('   |   ');
 
   const filas: unknown[][] = [
@@ -363,8 +364,9 @@ function dibujarFichaRepuestos(
   }
 
   const cabecera = [
+    reg.codigo,
     `FECHA: ${fmtFechaCorta(reg.fecha)}`,
-    reg.codigoReferencia ? `REF: ${reg.codigoReferencia}` : '',
+    reg.codigoReferencia && reg.codigoReferencia !== 'HISTÓRICO' ? `REF: ${reg.codigoReferencia}` : (reg.esHistorico ? 'HISTÓRICO' : ''),
     reg.proveedor ? `PROVEEDOR: ${reg.proveedor.toUpperCase()}` : '',
   ].filter(Boolean).join('   |   ');
 
@@ -557,7 +559,7 @@ export async function generarReporteDinamicoBitacoraPdf(opts: OpcionesPdfReporte
           y = dibujarFichaMantenimiento(doc, autoTable, reg, y);
           montosGlobales.push({ monto: reg.costoServicio, moneda: reg.moneda });
           for (const fac of reg.facturas) {
-            facturasParaAnexo.push({ equipo: ficha.equipo.equipo, ref: reg.codigoReferencia || fmtFechaCorta(reg.fecha), adj: fac });
+            facturasParaAnexo.push({ equipo: ficha.equipo.equipo, ref: [reg.codigo, reg.codigoReferencia].filter(Boolean).join(' · ') || fmtFechaCorta(reg.fecha), adj: fac });
           }
         }
         y = dibujarBarraTotales(
@@ -587,7 +589,7 @@ export async function generarReporteDinamicoBitacoraPdf(opts: OpcionesPdfReporte
           y = dibujarFichaRepuestos(doc, autoTable, reg, y);
           montosGlobales.push({ monto: reg.total, moneda: reg.moneda });
           for (const fac of reg.facturas) {
-            facturasParaAnexo.push({ equipo: ficha.equipo.equipo, ref: reg.codigoReferencia || fmtFechaCorta(reg.fecha), adj: fac });
+            facturasParaAnexo.push({ equipo: ficha.equipo.equipo, ref: [reg.codigo, reg.codigoReferencia].filter(Boolean).join(' · ') || fmtFechaCorta(reg.fecha), adj: fac });
           }
         }
         y = dibujarBarraTotales(
