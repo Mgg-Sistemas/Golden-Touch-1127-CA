@@ -26,13 +26,14 @@ const orden = (estado: EstadoOrden, patch: Record<string, unknown> = {}): Orden 
 } as unknown as Orden);
 
 describe('textoReporteComprasWhatsapp', () => {
-  it('arma los cuatro renglones con emoji, viñeta, subtotal y total', () => {
+  it('arma solo los renglones de crédito y por pagar, excluyendo pendiente método de pago y por aprobar', () => {
     const texto = textoReporteComprasWhatsapp(
       [
         orden('oc_creada', { oc_codigo: 'OC-2026-0001', total: 100 }),
         orden('cuenta_abierta', { oc_codigo: 'OC-2026-0002', total: 1000, abonado_total: 250 }),
         orden('confirmada_metodo', { oc_codigo: 'OC-2026-0003', total: 3600, total_moneda: 'Bs' }),
         orden('oc_aprobada', { oc_codigo: 'OC-2026-0004', total: 500 }),
+        orden('oc_aprobada', { oc_codigo: 'OC-2026-0005', total: 3600, total_moneda: 'Bs' }),
         // Estados ajenos al reporte no deben entrar.
         orden('pagada', { oc_codigo: 'OC-2026-9999', total: 9999 }),
       ],
@@ -41,19 +42,20 @@ describe('textoReporteComprasWhatsapp', () => {
 
     expect(texto.startsWith('📋 *COMPRAS POR ESTADO*')).toBe(true);
     expect(texto).toContain('_GOLDEN TOUCH 1127 C.A. · 19/10/2026_');
-    expect(texto).toContain('🕓 *PENDIENTE POR APROBAR (1)*');
+    expect(texto).not.toContain('PENDIENTE POR APROBAR');
     expect(texto).toContain('💳 *CUENTAS A CRÉDITO (1)*');
-    expect(texto).toContain('🏦 *POR INDICAR MÉTODO DE PAGO (1)*');
-    expect(texto).toContain('💵 *POR PAGAR (1)*');
+    expect(texto).not.toContain('POR INDICAR MÉTODO DE PAGO');
+    expect(texto).toContain('💵 *POR PAGAR (2)*');
 
-    expect(texto).toContain('• *OC-2026-0001* — SOLICITUD DE SACOS MINEROS — $100,00');
+    expect(texto).not.toContain('OC-2026-0001');
+    expect(texto).not.toContain('OC-2026-0003');
     // Crédito: el monto es el saldo que falta por abonar y se avisa.
     expect(texto).toContain('• *OC-2026-0002* — SOLICITUD DE SACOS MINEROS — $750,00 _(saldo)_');
     // Bs se escribe en su moneda, sin inventar equivalencia.
-    expect(texto).toContain('• *OC-2026-0003* — SOLICITUD DE SACOS MINEROS — Bs 3.600,00');
+    expect(texto).toContain('• *OC-2026-0005* — SOLICITUD DE SACOS MINEROS — Bs 3.600,00');
     expect(texto).not.toContain('9999');
 
-    expect(texto).toContain('*TOTAL:* 4 orden(es) · $1.350,00 · Bs 3.600,00');
+    expect(texto).toContain('*TOTAL:* 3 orden(es) · $1.250,00 · Bs 3.600,00');
   });
 
   it('un motivo con saltos de línea no parte la viñeta', () => {

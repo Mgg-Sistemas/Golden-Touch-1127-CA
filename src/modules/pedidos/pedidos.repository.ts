@@ -1987,9 +1987,9 @@ export async function reconciliarPagosOcHuerfanos(): Promise<number> {
   return reparadas;
 }
 
-/** Estados del reporte «Compras por estado» (el ciclo pendiente de una OC). */
+/** Estados del reporte «Compras por estado» (solo cuentas a crédito y pendientes por pagar). */
 export const ESTADOS_REPORTE_COMPRAS: readonly EstadoOrden[] = [
-  'oc_creada', 'cuenta_abierta', 'confirmada_metodo', 'oc_aprobada',
+  'cuenta_abierta', 'oc_aprobada',
 ];
 
 /**

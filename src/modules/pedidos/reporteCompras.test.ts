@@ -23,16 +23,16 @@ const orden = (patch: Record<string, unknown>): Orden => ({
 } as unknown as Orden);
 
 describe('reporte de compras por estado', () => {
-  it('siempre trae los cuatro renglones, en el orden pedido', () => {
+  it('siempre trae solo los dos renglones permitidos (crédito y por pagar)', () => {
     const grupos = agruparReporteCompras([]);
     expect(grupos.map((g) => g.estado)).toEqual([
-      'oc_creada', 'cuenta_abierta', 'confirmada_metodo', 'oc_aprobada',
+      'cuenta_abierta', 'oc_aprobada',
     ]);
     expect(grupos.map((g) => g.titulo)).toEqual(GRUPOS_REPORTE_COMPRAS.map((g) => g.titulo));
     expect(grupos.every((g) => g.filas.length === 0)).toBe(true);
   });
 
-  it('reparte cada OC en su renglón y descarta estados ajenos', () => {
+  it('reparte cada OC en su renglón y descarta pendiente método de pago y estados ajenos', () => {
     const grupos = agruparReporteCompras([
       orden({ codigo: 'A', oc_codigo: 'OC-3', estado: 'oc_creada' }),
       orden({ codigo: 'B', oc_codigo: 'OC-1', estado: 'oc_aprobada' }),
@@ -41,11 +41,9 @@ describe('reporte de compras por estado', () => {
       orden({ codigo: 'E', oc_codigo: 'OC-5', estado: 'pagada' }),
       orden({ codigo: 'F', oc_codigo: 'OC-6', estado: 'cancelada' }),
     ]);
-    expect(grupos.find((g) => g.estado === 'oc_creada')?.filas.map((f) => f.codigo)).toEqual(['OC-3']);
     expect(grupos.find((g) => g.estado === 'cuenta_abierta')?.filas.map((f) => f.codigo)).toEqual(['OC-2']);
-    expect(grupos.find((g) => g.estado === 'confirmada_metodo')?.filas.map((f) => f.codigo)).toEqual(['OC-4']);
     expect(grupos.find((g) => g.estado === 'oc_aprobada')?.filas.map((f) => f.codigo)).toEqual(['OC-1']);
-    expect(grupos.reduce((a, g) => a + g.filas.length, 0)).toBe(4);
+    expect(grupos.reduce((a, g) => a + g.filas.length, 0)).toBe(2);
   });
 
   it('ordena por código de forma natural y usa el código de la OC', () => {
@@ -90,7 +88,7 @@ describe('reporte de compras por estado', () => {
   it('respeta la moneda de la orden y convierte a la tasa BCV', () => {
     const enBs = agruparReporteCompras([
       orden({ codigo: 'B', estado: 'oc_aprobada', total: 3600, total_moneda: 'Bs' }),
-    ])[3].filas[0];
+    ])[1].filas[0];
     expect(enBs.moneda).toBe('Bs');
     expect(aDolaresYBolivares(enBs.monto, enBs.moneda, 36)).toEqual({ usd: 100, bs: 3600 });
     expect(aDolaresYBolivares(100, 'USD', 36)).toEqual({ usd: 100, bs: 3600 });

@@ -867,7 +867,7 @@ export function PedidosPage() {
             <button
               className="btn btn-ghost"
               onClick={() => setReporteComprasOpen(true)}
-              title="Reporte por estado: Pendiente por aprobar, Cuentas a crédito, Por indicar método de pago y Por pagar · PDF/Imprimir, Excel y WhatsApp"
+              title="Reporte por estado: Cuentas a crédito y Por pagar · PDF/Imprimir, Excel y WhatsApp"
             >
               📋 Compras por estado
             </button>

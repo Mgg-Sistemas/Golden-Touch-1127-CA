@@ -18,9 +18,7 @@ export interface OpcionesTextoReporteCompras {
 
 /** Emoji de cada renglón (uno distinto por estado, de un vistazo). */
 const EMOJI: Record<EstadoReporteCompras, string> = {
-  oc_creada: '🕓',
   cuenta_abierta: '💳',
-  confirmada_metodo: '🏦',
   oc_aprobada: '💵',
 };
 

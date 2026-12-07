@@ -32,7 +32,7 @@ async function leer(bytes: ArrayBuffer) {
 }
 
 describe('construirReporteComprasExcel', () => {
-  it('arma la hoja con título, encabezado y los cuatro bloques pedidos', async () => {
+  it('arma la hoja con título, encabezado y solo los bloques de crédito y por pagar', async () => {
     const bytes = await construirReporteComprasExcel({
       ordenes: [
         orden('oc_creada', { oc_codigo: 'OC-1', total: 100 }),
@@ -54,13 +54,15 @@ describe('construirReporteComprasExcel', () => {
     expect(ws.getCell('F4').value).toBeNull();
 
     const codigos = ws.getColumn(2).values.map((v) => String(v ?? ''));
-    for (const c of ['OC-1', 'OC-2', 'OC-3', 'OC-4']) expect(codigos).toContain(c);
+    expect(codigos).toContain('OC-2');
+    expect(codigos).toContain('OC-4');
+    expect(codigos).not.toContain('OC-1');
+    expect(codigos).not.toContain('OC-3');
 
     const textos = ws.getColumn(1).values.map((v) => String(v ?? ''));
-    expect(textos).toContain('PENDIENTE POR APROBAR (1)');
     expect(textos).toContain('CUENTAS A CRÉDITO (1)');
-    expect(textos).toContain('POR INDICAR MÉTODO DE PAGO (1)');
     expect(textos).toContain('POR PAGAR (1)');
+    expect(textos).not.toContain('POR INDICAR MÉTODO DE PAGO (1)');
   });
 
   it('en la celda de la OC a crédito va el saldo, no el total', async () => {
@@ -77,7 +79,7 @@ describe('construirReporteComprasExcel', () => {
   it('el total general suma $ y Bs convirtiendo a la tasa BCV', async () => {
     const ws = await leer(await construirReporteComprasExcel({
       ordenes: [
-        orden('oc_creada', { oc_codigo: 'OC-1', total: 100 }),
+        orden('cuenta_abierta', { oc_codigo: 'OC-1', total: 100, abonado_total: 0 }),
         orden('oc_aprobada', { oc_codigo: 'OC-4', total: 3600, total_moneda: 'Bs' }),
       ],
       tasa: 36,

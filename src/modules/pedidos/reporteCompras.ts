@@ -13,7 +13,7 @@ import type { EstadoOrden, Orden } from '@/shared/lib/types';
 
 export type EstadoReporteCompras = Extract<
   EstadoOrden,
-  'oc_creada' | 'cuenta_abierta' | 'confirmada_metodo' | 'oc_aprobada'
+  'cuenta_abierta' | 'oc_aprobada'
 >;
 
 export interface GrupoReporteCompras {
@@ -23,22 +23,12 @@ export interface GrupoReporteCompras {
   nota: string;
 }
 
-/** Orden en que salen los cuatro renglones del reporte. */
+/** Orden en que salen los renglones del reporte (solo crédito y por pagar). */
 export const GRUPOS_REPORTE_COMPRAS: readonly GrupoReporteCompras[] = [
-  {
-    estado: 'oc_creada',
-    titulo: 'PENDIENTE POR APROBAR',
-    nota: 'OC creada: espera la aprobación del Gerente General.',
-  },
   {
     estado: 'cuenta_abierta',
     titulo: 'CUENTAS A CRÉDITO',
-    nota: 'Compra a crédito: se salda por abonos. El monto es el saldo pendiente.',
-  },
-  {
-    estado: 'confirmada_metodo',
-    titulo: 'POR INDICAR MÉTODO DE PAGO',
-    nota: 'Aprobada por el Gerente General: Compras debe indicar cómo se paga.',
+    nota: 'Compra o servicio a crédito: se salda por abonos. El monto es el saldo pendiente.',
   },
   {
     estado: 'oc_aprobada',

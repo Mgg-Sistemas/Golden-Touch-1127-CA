@@ -599,7 +599,9 @@ export function armarPendientesPorPagar(e: EntradaPendientes, ordenIds?: readonl
 
 /** Lee las OC por pagar y a crédito con saldo pendiente (lo que ve Compras) y arma el reporte. */
 export async function cargarPendientesPorPagar(ordenIds?: readonly string[], soloOrdenes = false): Promise<DatosPendientesPorPagar> {
-  const [rows, creditosRaw] = await Promise.all([listOrdenesPorPagar(), soloOrdenes || ordenIds?.length ? [] : listOrdenesEnCredito()]);
+  const [rowsRaw, creditosRaw] = await Promise.all([listOrdenesPorPagar(), soloOrdenes || ordenIds?.length ? [] : listOrdenesEnCredito()]);
+  // Excluye órdenes en "Pendiente método de pago" (confirmada_metodo): solo entran listas por pagar y crédito.
+  const rows = rowsRaw.filter((r) => !r.esperandoMetodo);
   const creditos = creditosRaw.filter((r) => (Number(r.orden.total) || 0) - (Number(r.orden.abonado_total) || 0) > 0.01);
   return cargarConLecturas(rows, creditos, ordenIds, soloOrdenes);
 }
