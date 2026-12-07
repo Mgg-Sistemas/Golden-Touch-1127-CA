@@ -260,6 +260,14 @@ export function textoOrdenPagar(
   if (!esCorta) {
     L.push(`🏭 *Proveedor:* ${proveedor?.razon_social?.trim() || '—'}`);
     L.push(...lineasPersonas(o, personas, true));
+  } else {
+    const unidad = o.unidad_solicitante?.trim();
+    const solRaw = o.solicitante?.trim() || o.solicitante_email?.trim();
+    const solNombre = solRaw ? nombrePersonaCompras(solRaw, personas) : '';
+    const solicita = [solNombre, unidad].filter(Boolean).join(' · ');
+    if (solicita) L.push(`👤 *Solicitado por:* ${solicita}`);
+    const autorizo = nombreDe(o.oc_aprobada_por || o.aprobada_por, personas);
+    if (autorizo) L.push(`✅ *Autorizado por:* ${autorizo}`);
   }
   // Tipo de requerimiento, siempre (29/10/2026): quien paga ordena por urgencia.
   L.push(o.urgente ? '🚨 *Requerimiento:* URGENTE' : '🟢 *Requerimiento:* Normal');

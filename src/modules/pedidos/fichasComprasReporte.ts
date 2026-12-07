@@ -669,12 +669,23 @@ export function agregarFichasComprasPdf(
   const FONDO_PAGO: Color = [248, 250, 252];
   const ROJO_URG: Color = [220, 53, 69];
 
+  const esFichaServicio = (f: FichaCompraReporte) => f.tipo.toLowerCase().includes('servicio');
+  const fichasOc = fichas.filter((f) => !esFichaServicio(f));
+  const fichasOs = fichas.filter((f) => esFichaServicio(f));
+  const fichasOrdenadas = [...fichasOc, ...fichasOs];
+  const hayAmbosTipos = fichasOc.length > 0 && fichasOs.length > 0;
+  let tipoAnterior: 'oc' | 'os' | null = null;
+
   let yCursor = initialY;
-  for (const [, ficha] of fichas.entries()) {
+  for (const [, ficha] of fichasOrdenadas.entries()) {
+    const tipoActual: 'oc' | 'os' = esFichaServicio(ficha) ? 'os' : 'oc';
+    const cambioSeccion = hayAmbosTipos && tipoActual !== tipoAnterior;
+    tipoAnterior = tipoActual;
+
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
     const uw = pageW - margen * 2;
-    const continuarEnMismaPag = yCursor != null && yCursor + 170 < pageH - 30;
+    const continuarEnMismaPag = !cambioSeccion && yCursor != null && yCursor + 170 < pageH - 30;
     if (!continuarEnMismaPag) {
       doc.addPage();
     } else {
@@ -700,7 +711,7 @@ export function agregarFichasComprasPdf(
       const enContinuacionMismaPag = esPrimera && continuarEnMismaPag;
       const tituloEnc = ficha.ocDetalle?.esCuentaAbierta
         ? `COMPRA A CRÉDITO · ${ficha.codigo}`
-        : `ORDEN PARA PAGAR · ${ficha.codigo}`;
+        : (tipoActual === 'os' ? `ORDEN DE SERVICIO · ${ficha.codigo}` : `ORDEN DE COMPRA · ${ficha.codigo}`);
       if (enContinuacionMismaPag) {
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(12.5);

@@ -392,13 +392,15 @@ describe('textoOrdenPagar · SP con OC y versiones larga / corta (07/12/2026)', 
     expect(largo).not.toContain('\uFE0F');
   });
 
-  it('versión corta sale limpia (SP, OC, Requerimiento, Nota, Total, Monto en Bs, espacio y datos de pago en negrita)', () => {
+  it('versión corta sale limpia (SP, OC, Solicitado por, Autorizado por, Requerimiento, Nota, Total, Monto en Bs, espacio y datos de pago en negrita)', () => {
     const corto = textoOrdenPagar(ordenCompleta, prov, personas, 936.35, cotOpts, { version: 'corta' });
     expect(corto).toBe([
       '💸 *ORDEN PARA PAGAR*',
       '',
       '📄 *Solicitud:* SP-2026-0297',
       '🔹 *ORDEN:* OC-2026-0331',
+      '👤 *Solicitado por:* KEIMER VALERO · MANTENIMIENTO Y LUBRICACION',
+      '✅ *Autorizado por:* WENDY LOZADA',
       '🟢 *Requerimiento:* Normal',
       '📌 *Nota:* SOLICITADO PARA EL D9R · 1 GOMA DE PANEL DE RADIADOR.',
       '',
@@ -414,9 +416,7 @@ describe('textoOrdenPagar · SP con OC y versiones larga / corta (07/12/2026)', 
       '🏢 GOLDEN TOUCH 1127 C.A.',
     ].join('\n'));
     expect(corto).not.toContain('Proveedor:');
-    expect(corto).not.toContain('Solicita:');
     expect(corto).not.toContain('Analista encargado:');
-    expect(corto).not.toContain('Autorizó');
     expect(corto).not.toContain('Aprobada el');
     expect(corto).not.toContain('Entrega:');
     expect(corto).not.toContain('COTIZACIONES RECIBIDAS');
