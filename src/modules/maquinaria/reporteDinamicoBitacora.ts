@@ -875,7 +875,7 @@ function textoEquipoBuscable(eq: MaquinariaEquipo): string {
     eq.ubicacion,
     eq.encargado_responsable,
     eq.combustible,
-    eq.alias,
+    (eq as MaquinariaEquipo & { alias?: string | null }).alias,
     eq.status,
   ].filter(Boolean).join(' ');
 }
