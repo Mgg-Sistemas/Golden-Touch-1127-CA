@@ -29,6 +29,7 @@ import {
   detalleCotizacionEur, factorEuroUsd, simboloCotizacion, usdACotizacion,
   type MonedaCotizacion, type TasasCotizacion,
 } from './cotizacionMoneda';
+import { calcularMontoBs, formatearBs, resumenTasaGuardada } from './tasaCotizacion';
 
 /** Impuestos absolutos ($) de una oferta (IVA + IGTF) que se SUMAN al total al pasar
  *  a la OC. Se muestran en la comparación para que el total refleje lo que se pagará. */
@@ -481,11 +482,31 @@ export function OfertasComparativa({
                         {s.mejorPrecio && <span className="badge info">Mejor precio</span>}
                         {s.masPuntual && <span className="badge info">Más puntual</span>}
                         {s.mejorCalidad && <span className="badge info">Mejor calidad</span>}
-                        {s.oferta.moneda_cotizacion === 'EUR' && (
-                          <span className="badge info" title={detalleCotizacionEur(Number(s.oferta.precio_total) || 0, tasasOferta(s.oferta)) ?? 'Cotizada en euro a tasa BCV'}>
-                            {simboloCotizacion('EUR')} a BCV
-                          </span>
-                        )}
+                        {(() => {
+                          const resumenTasa = resumenTasaGuardada({
+                            metadata: s.oferta.ficha?.tasa_cotizacion ?? null,
+                            monedaLegado: s.oferta.moneda_cotizacion,
+                            tasaUsdBcv: s.oferta.tasa_usd_bcv,
+                            tasaEurBcv: s.oferta.tasa_eur_bcv,
+                          });
+                          if (!resumenTasa) return null;
+                          if (resumenTasa.tipo === 'eur_bcv') {
+                            return (
+                              <span className="badge info" title={detalleCotizacionEur(Number(s.oferta.precio_total) || 0, tasasOferta(s.oferta)) ?? 'Cotizada en euro a tasa BCV'}>
+                                {resumenTasa.emoji} {simboloCotizacion('EUR')} BCV{resumenTasa.tasaAplicada > 0 ? ` · ${formatearBs(resumenTasa.tasaAplicada)}` : ''}
+                              </span>
+                            );
+                          }
+                          return (
+                            <span
+                              className="badge"
+                              style={{ background: 'rgba(245, 158, 11, 0.16)', color: '#f59e0b', border: '1px solid rgba(245, 158, 11, 0.35)' }}
+                              title={`Cotizada a tasa ${resumenTasa.titulo}${resumenTasa.tasaAplicada > 0 ? ` (${formatearBs(resumenTasa.tasaAplicada)})` : ''}`}
+                            >
+                              {resumenTasa.emoji} {resumenTasa.badgeCorto}{resumenTasa.tasaAplicada > 0 ? ` · ${formatearBs(resumenTasa.tasaAplicada)}` : ''}
+                            </span>
+                          );
+                        })()}
                       </div>
                       {resumenFicha(s.oferta.ficha) && (
                         <div className="muted" style={{ marginTop: '.25rem', fontSize: '.72rem', lineHeight: 1.35 }}>
@@ -513,6 +534,23 @@ export function OfertasComparativa({
                         const div = baseDiv != null ? Math.round((baseDiv + imp) * 100) / 100 : null;
                         const dif = div != null ? bcv - div : 0;
                         const pct = bcv > 0 && div != null ? (dif / bcv) * 100 : 0;
+                        const resumenTasa = resumenTasaGuardada({
+                          metadata: s.oferta.ficha?.tasa_cotizacion ?? null,
+                          monedaLegado: s.oferta.moneda_cotizacion,
+                          tasaUsdBcv: s.oferta.tasa_usd_bcv,
+                          tasaEurBcv: s.oferta.tasa_eur_bcv,
+                        });
+                        const tasaBsEfectiva = resumenTasa?.tasaAplicada && resumenTasa.tasaAplicada > 0
+                          ? resumenTasa.tasaAplicada
+                          : tasas.usd;
+                        const totalBsMostrar = !verEur && tasaBsEfectiva > 0 && bcv > 0
+                          ? calcularMontoBs(
+                              resumenTasa?.tipo === 'eur_bcv' && factorEuroUsd(tasas) > 0
+                                ? bcv / factorEuroUsd(tasas)
+                                : bcv,
+                              tasaBsEfectiva,
+                            )
+                          : 0;
                         return (
                           <>
                             {verEur ? (
@@ -527,7 +565,16 @@ export function OfertasComparativa({
                                   </div>
                                 )}
                               </>
-                            ) : money(bcv)}
+                            ) : (
+                              <>
+                                {money(bcv)}
+                                {totalBsMostrar > 0 && (
+                                  <div className="muted" style={{ fontSize: '.68rem', fontWeight: 500, color: '#f59e0b' }} title="Conversión a Bolívares según la tasa elegida">
+                                    ≈ {formatearBs(totalBsMostrar)}
+                                  </div>
+                                )}
+                              </>
+                            )}
                             {imp > 0 && <div className="muted" style={{ fontSize: '.66rem', fontWeight: 600 }} title="Total con IVA/IGTF incluidos">base {money(baseBcv)} · imp. +{money(imp)}</div>}
                             {tieneAlt && <div className="muted" style={{ fontSize: '.68rem', fontWeight: 600, color: 'var(--warning, #d97706)' }}>estimado · alternativas</div>}
                             {div != null && (

@@ -1890,6 +1890,14 @@ export interface FichaOferta {
     seguros?: CostoLogistico | null;
   } | null;
   credito?: CreditoDetalle | null;
+  /** Tasa con la que se trabajó la cotización (Dólar BCV, Euro BCV, USDT/Paralelo o Tasa acordada). */
+  tasa_cotizacion?: {
+    tipo: 'usd_bcv' | 'eur_bcv' | 'usdt' | 'acordada';
+    tasa_aplicada: number;
+    tasa_usd_bcv?: number | null;
+    tasa_eur_bcv?: number | null;
+    tasa_usdt?: number | null;
+  } | null;
 }
 
 /** Archivo adjunto a una oferta (PDF o imagen) en el bucket `ofertas-pdf`. */
