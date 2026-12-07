@@ -83,18 +83,95 @@ export function ConsumoChartModal({ title, subtitle, cargar, onClose, realtimeTa
       const { default: html2canvas } = await import('html2canvas');
       const el = capturaRef.current;
       const fondo = window.getComputedStyle(el).backgroundColor || '#0f172a';
-      const canvas = await html2canvas(el, {
-        backgroundColor: fondo === 'rgba(0, 0, 0, 0)' || fondo === 'transparent' ? '#0f172a' : fondo,
-        scale: 2,
-        useCORS: true,
-        logging: false,
-      });
-      const dataUrl = canvas.toDataURL('image/png');
-      const link = document.createElement('a');
-      const fechaSlug = `${desdeStr}_a_${hastaStr}`;
-      link.download = `consumo-combustible-${preset}-${fechaSlug}.png`;
-      link.href = dataUrl;
-      link.click();
+      const bgFinal = fondo === 'rgba(0, 0, 0, 0)' || fondo === 'transparent' ? '#0f172a' : fondo;
+      const anchoCaptura = Math.max(el.scrollWidth, el.clientWidth, 1040);
+
+      const listas = Array.from(el.querySelectorAll<HTMLElement>('[data-hbar-list="1"]'));
+      const prevStyles = listas.map((l) => ({
+        el: l,
+        maxHeight: l.style.maxHeight,
+        overflowY: l.style.overflowY,
+        overflow: l.style.overflow,
+      }));
+      try {
+        // Expandimos la lista real durante el frame de captura para que html2canvas
+        // mida el bounding box completo (sin recortar las últimas barras por maxHeight: 360).
+        listas.forEach((l) => {
+          l.style.maxHeight = 'none';
+          l.style.overflowY = 'visible';
+          l.style.overflow = 'visible';
+        });
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+        const altoReal = Math.ceil(el.scrollHeight + 24);
+        const canvas = await html2canvas(el, {
+          backgroundColor: bgFinal,
+          scale: 2,
+          useCORS: true,
+          logging: false,
+          scrollX: 0,
+          scrollY: 0,
+          width: anchoCaptura,
+          height: altoReal,
+          windowWidth: anchoCaptura + 80,
+          windowHeight: altoReal + 120,
+          onclone: (clonedDoc: Document) => {
+            const clon = clonedDoc.querySelector('[data-consumo-captura="1"]') as HTMLElement | null;
+            if (!clon) return;
+            clon.style.width = `${anchoCaptura}px`;
+            clon.style.maxWidth = 'none';
+            clon.style.height = 'auto';
+            clon.style.maxHeight = 'none';
+            clon.style.overflow = 'visible';
+            clon.style.padding = '16px';
+            clon.style.background = bgFinal;
+
+            let padre = clon.parentElement;
+            while (padre && padre !== clonedDoc.body) {
+              padre.style.maxHeight = 'none';
+              padre.style.height = 'auto';
+              padre.style.overflow = 'visible';
+              padre = padre.parentElement;
+            }
+
+            clon.querySelectorAll('[data-hbar-list="1"]').forEach((node) => {
+              const lista = node as HTMLElement;
+              lista.style.maxHeight = 'none';
+              lista.style.height = 'auto';
+              lista.style.overflow = 'visible';
+              lista.style.overflowY = 'visible';
+              lista.style.paddingRight = '0';
+              lista.style.paddingBottom = '8px';
+            });
+
+            clon.querySelectorAll('[data-hbar-row="1"]').forEach((node) => {
+              const fila = node as HTMLElement;
+              const cols = fila.style.gridTemplateColumns.split(' ');
+              const ultimaCol = cols[cols.length - 1] || '8ch';
+              fila.style.gridTemplateColumns = `minmax(210px, 260px) 1fr ${ultimaCol}`;
+            });
+
+            clon.querySelectorAll('[data-hbar-label="1"]').forEach((node) => {
+              const lbl = node as HTMLElement;
+              lbl.style.whiteSpace = 'nowrap';
+              lbl.style.overflow = 'visible';
+              lbl.style.textOverflow = 'clip';
+            });
+          },
+        });
+        const dataUrl = canvas.toDataURL('image/png');
+        const link = document.createElement('a');
+        const fechaSlug = `${desdeStr}_a_${hastaStr}`;
+        link.download = `consumo-combustible-${preset}-${fechaSlug}.png`;
+        link.href = dataUrl;
+        link.click();
+      } finally {
+        prevStyles.forEach(({ el: l, maxHeight, overflowY, overflow }) => {
+          l.style.maxHeight = maxHeight;
+          l.style.overflowY = overflowY;
+          l.style.overflow = overflow;
+        });
+      }
     } catch (err) {
       console.error('Error al generar imagen de la gráfica:', err);
     } finally {
@@ -280,6 +357,7 @@ export function ConsumoChartModal({ title, subtitle, cargar, onClose, realtimeTa
       {/* Zona de captura para exportación a imagen PNG */}
       <div
         ref={capturaRef}
+        data-consumo-captura="1"
         style={{
           background: 'var(--surface-0, #0f172a)',
           borderRadius: 8,

@@ -136,18 +136,19 @@ export function HBarChart({ data, color, yFormatter = String, emptyMessage, onBa
   const anchoValor = `${Math.max(2, ...data.map((d) => yFormatter(d.value).length)) + 0.5}ch`;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '.45rem', maxHeight: 360, overflowY: 'auto', paddingRight: '.25rem' }}>
+    <div data-hbar-list="1" style={{ display: 'flex', flexDirection: 'column', gap: '.45rem', maxHeight: 360, overflowY: 'auto', paddingRight: '.25rem' }}>
       {data.map((d, i) => {
         const pct = Math.max(0, Math.min(100, (d.value / max) * 100));
         const fondo = color ?? colorEscala(pct);
         return (
           <div
             key={i}
+            data-hbar-row="1"
             title={onBarClick ? `Ver detalle de ${d.label}` : (d.tooltip ?? `${d.label}: ${yFormatter(d.value)}`)}
             onClick={onBarClick ? () => onBarClick(d, i) : undefined}
             style={{ display: 'grid', gridTemplateColumns: `minmax(90px, 150px) 1fr ${anchoValor}`, gap: '.55rem', alignItems: 'center', cursor: onBarClick ? 'pointer' : undefined }}
           >
-            <span style={{ fontSize: '.78rem', color: '#e2e8f0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <span data-hbar-label="1" style={{ fontSize: '.78rem', color: '#e2e8f0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {d.label}
             </span>
             <div style={{ height: BAR_H, borderRadius: 999, background: 'rgba(226,232,240,0.07)', border: '1px solid rgba(226,232,240,0.14)', overflow: 'hidden' }}>
