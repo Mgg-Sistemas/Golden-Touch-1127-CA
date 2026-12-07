@@ -469,7 +469,17 @@ export function RecepcionesPage() {
       {resumenOpen && (
         <ResumenRecepcionModal resumen={resumen} fechaOrigen={fechaOrigen} canWrite={canWrite} onSaved={reload} onClose={() => setResumenOpen(false)} />
       )}
-      {generalOpen && <RecepcionGeneral filas={resumenGeneral} numero={numeroRecepcionParaResumen(concils, tots)} onClose={() => setGeneralOpen(false)} />}
+      {generalOpen && (
+        <RecepcionGeneral
+          filas={resumenGeneral}
+          numero={numeroRecepcionParaResumen(concils, tots)}
+          canWrite={canWrite}
+          actor={actor}
+          actorName={actorName}
+          onReabierta={() => void reload()}
+          onClose={() => setGeneralOpen(false)}
+        />
+      )}
       {mensajeWhatsapp && <RecepcionWhatsapp texto={mensajeWhatsapp} onClose={() => setMensajeWhatsapp(null)} />}
 
       {concilOpen && <ConciliacionModal numeroActual={numeroActual} onSaved={reload} canWrite={canWrite} actor={actor} actorName={actorName} pesoTotal={pesoTotal} pesoHumedoRecep={pesoTotal} desgloseProc={desgloseProcHumedo} onClose={() => setConcilOpen(false)} />}
@@ -1880,6 +1890,7 @@ function CierresModal({ numeroActual, canWrite, actor, actorName, onCerrado, onC
   const [ver, setVer] = useState<CierreRecepcion | null>(null);
   const [aBorrar, setABorrar] = useState<CierreRecepcion | null>(null);
   const [aReabrir, setAReabrir] = useState<CierreRecepcion | null>(null);
+  const [motivoReabrir, setMotivoReabrir] = useState('');
   const [reabriendo, setReabriendo] = useState(false);
 
   const cargar = useCallback(async () => {
@@ -1920,14 +1931,19 @@ function CierresModal({ numeroActual, canWrite, actor, actorName, onCerrado, onC
     finally { setABorrar(null); }
   }
   async function reabrir(c: CierreRecepcion) {
+    const mot = motivoReabrir.trim();
+    if (mot.length < 3) {
+      toast('Debes indicar el motivo para volver a abrir la recepción.', 'warning');
+      return;
+    }
     setReabriendo(true);
     try {
-      const { pesosRestaurados } = await reabrirCierre(c, { actor, actorName });
-      await cargar(); setVer(null); setAReabrir(null); setMode('list');
+      const { pesosRestaurados } = await reabrirCierre(c, { actor, actorName, motivo: mot });
+      await cargar(); setVer(null); setAReabrir(null); setMotivoReabrir(''); setMode('list');
       // Los datos volvieron a la hoja de trabajo: la refrescamos en el padre.
       onCerrado?.();
       if (pesosRestaurados) {
-        toast(`Recepción N° ${c.numero} reabierta. Se revirtió su ingreso al inventario y volvió a la hoja de trabajo para modificar.`, 'success');
+        toast(`Recepción N° ${c.numero} reabierta (Motivo: ${mot}). Volvió a la hoja de trabajo para modificar.`, 'success');
       } else {
         // Foto vieja (cerrada antes de la foto de pesos): los bigbags/pesadas no estaban en la
         // foto y NO se pudieron restaurar. Se avisa para que se recarguen a mano.
@@ -1993,7 +2009,12 @@ function CierresModal({ numeroActual, canWrite, actor, actorName, onCerrado, onC
                       <td className="mono" style={{ fontWeight: 700 }}>N° {c.numero}</td>
                       <td>{fmtFecha(c.fecha)}</td>
                       <td className="mono">{ing}</td>
-                      {canWrite && <td><button className="btn btn-sm btn-ghost" title="Eliminar" onClick={(e) => { e.stopPropagation(); setABorrar(c); }}>🗑</button></td>}
+                      {canWrite && (
+                        <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                          <button className="btn btn-sm btn-ghost" title="Reabrir recepción (con motivo)" onClick={() => { setMotivoReabrir(''); setAReabrir(c); }}>🔓 Reabrir</button>
+                          <button className="btn btn-sm btn-ghost" title="Eliminar" onClick={() => setABorrar(c)}>🗑</button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -2154,10 +2175,45 @@ function CierresModal({ numeroActual, canWrite, actor, actorName, onCerrado, onC
           confirmText="Eliminar" danger onConfirm={() => void borrar(aBorrar)} onCancel={() => setABorrar(null)} />
       )}
       {aReabrir && (
-        <ConfirmDialog title={`Reabrir Recepción N° ${aReabrir.numero}`}
-          message={`Se devolverán todos los datos de esta recepción a la hoja de trabajo para modificarla, y se REVERTIRÁ su ingreso al inventario (neto seco de casiterita + resguardos). La hoja de trabajo debe estar vacía. Al terminar, vuelves a cerrarla.${cierreTienePesosEnFoto(aReabrir) ? '' : ' ⚠️ ATENCIÓN: esta recepción se cerró con una versión anterior y su foto NO incluye los BIG BAGS/PESADAS: al reabrir NO se restaurarán y tendrás que recargarlos a mano.'} ¿Reabrir la Recepción N° ${aReabrir.numero}?`}
-          confirmText="Reabrir" requireText="REABRIR" requireLabel="Escribe REABRIR para confirmar"
-          onConfirm={() => void reabrir(aReabrir)} onCancel={() => setAReabrir(null)} />
+        <Modal
+          title={`🔓 Reabrir Recepción N° ${aReabrir.numero}`}
+          size="md"
+          onClose={() => { if (!reabriendo) { setAReabrir(null); setMotivoReabrir(''); } }}
+          footer={
+            <>
+              <button className="btn btn-ghost" disabled={reabriendo} onClick={() => { setAReabrir(null); setMotivoReabrir(''); }}>Cancelar</button>
+              <button
+                className="btn"
+                style={{ background: 'var(--warning)', color: '#111', border: 'none', fontWeight: 700 }}
+                disabled={reabriendo || motivoReabrir.trim().length < 3}
+                onClick={() => void reabrir(aReabrir)}
+              >
+                {reabriendo ? 'Reabriendo…' : `🔓 Reabrir N° ${aReabrir.numero}`}
+              </button>
+            </>
+          }
+        >
+          <p style={{ fontSize: '.86rem', marginTop: 0 }}>
+            Se devolverán todos los datos de la <strong>Recepción N° {aReabrir.numero}</strong> a la hoja de trabajo para modificarla y se revertirá su ingreso al inventario (neto seco + resguardos). La hoja de trabajo actual debe estar vacía.
+          </p>
+          {!cierreTienePesosEnFoto(aReabrir) && (
+            <div className="card" style={{ borderColor: 'var(--warning)', marginBottom: '.65rem', fontSize: '.8rem' }}>
+              ⚠️ Esta recepción se cerró con una versión anterior y su foto no incluye los BIG BAGS/PESADAS; tendrás que recargarlos a mano.
+            </div>
+          )}
+          <div className="form-row">
+            <label>Motivo de reapertura <span style={{ color: 'var(--danger)' }}>*</span></label>
+            <textarea
+              className="input"
+              rows={3}
+              autoFocus
+              value={motivoReabrir}
+              onChange={(e) => setMotivoReabrir(e.target.value)}
+              placeholder="Ej. Faltó cargar un pesaje / corrección de análisis / se cerró por error…"
+            />
+            <small className="muted">El motivo queda registrado en la auditoría y en el movimiento de reversión.</small>
+          </div>
+        </Modal>
       )}
     </Modal>
   );

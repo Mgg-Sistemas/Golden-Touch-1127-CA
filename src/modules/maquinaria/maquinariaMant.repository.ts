@@ -8,6 +8,13 @@
    ============================================================ */
 import { supabase } from '@/shared/lib/supabase';
 import { reiniciarMantenimientoDeEquipo } from './maquinariaEquipos.repository';
+import {
+  adjuntarManoObraATexto,
+  adjuntarRepuestosAObservacion,
+  extraerManoObraDeTexto,
+  extraerRepuestosDeObservacion,
+  type RepuestoBitacoraItem,
+} from './bitacoraRepuestos';
 
 /** Tipos de mantenimiento / servicio (trazabilidad): catálogo con etiqueta legible.
  *  Cubre todo lo que se le puede cambiar/hacer a un vehículo o maquinaria. */
@@ -76,6 +83,11 @@ export interface MantenimientoMaquinaria {
   moneda?: string | null;
   solicitado_por?: string | null;
   autorizado_por?: string | null;
+  /** 07/12/2026: varios repuestos con cantidades variables en una misma factura. */
+  repuestos_items?: RepuestoBitacoraItem[] | null;
+  /** 07/12/2026: costo y detalle de mano de obra del mantenimiento/instalación. */
+  costo_mano_obra?: number | null;
+  mano_obra_descripcion?: string | null;
 }
 
 /** Registro con los campos derivados (horas trabajadas + consumo Lts/h). */
@@ -111,7 +123,16 @@ function hidratarFilaMant(r: MantenimientoMaquinaria): MantenimientoMaquinaria {
       obs = (obs.slice(0, idx) + obs.slice(fin + 1)).trim() || null;
     }
   }
-  return { ...r, observacion: obs, fotos };
+  const rep = extraerRepuestosDeObservacion(obs, r.repuestos_items);
+  const mo = extraerManoObraDeTexto(rep.observacionLimpia, r.costo_mano_obra, r.mano_obra_descripcion);
+  return {
+    ...r,
+    observacion: mo.textoLimpio,
+    fotos,
+    repuestos_items: rep.items.length ? rep.items : null,
+    costo_mano_obra: mo.manoObra?.costo ?? null,
+    mano_obra_descripcion: mo.manoObra?.descripcion ?? null,
+  };
 }
 
 /**
@@ -151,6 +172,17 @@ export async function listMantenimientosDeActor(actor: string, limite = 25): Pro
 
 function sanitize(input: MantenimientoInput): Record<string, unknown> {
   const v = (s?: string | null) => (s == null ? null : String(s).trim() || null);
+  const obsBase = v(input.observacion);
+  let observacion = input.repuestos_items !== undefined
+    ? adjuntarRepuestosAObservacion(obsBase, input.repuestos_items ?? [])
+    : obsBase;
+  if (input.costo_mano_obra !== undefined || input.mano_obra_descripcion !== undefined) {
+    observacion = adjuntarManoObraATexto(observacion, {
+      costo: num(input.costo_mano_obra),
+      moneda: v(input.moneda) || 'USD',
+      descripcion: v(input.mano_obra_descripcion),
+    });
+  }
   return {
     equipo_id: input.equipo_id,
     fecha: input.fecha || new Date().toISOString().slice(0, 10),
@@ -163,7 +195,7 @@ function sanitize(input: MantenimientoInput): Record<string, unknown> {
     refrigerante_lts: num(input.refrigerante_lts),
     gasoil_lts: num(input.gasoil_lts),
     trabajo: v(input.trabajo), consumibles: v(input.consumibles),
-    mecanico: v(input.mecanico), ubicacion: v(input.ubicacion), observacion: v(input.observacion),
+    mecanico: v(input.mecanico), ubicacion: v(input.ubicacion), observacion,
     ...(input.ref_pago !== undefined ? { ref_pago: v(input.ref_pago) } : {}),
     ...(input.numero_factura !== undefined ? { numero_factura: v(input.numero_factura) } : {}),
     ...(input.monto !== undefined ? { monto: num(input.monto) } : {}),

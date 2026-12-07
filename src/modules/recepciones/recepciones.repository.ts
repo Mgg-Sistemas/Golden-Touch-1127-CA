@@ -1308,7 +1308,14 @@ export function cierreTienePesosEnFoto(cierre: CierreRecepcion): boolean {
  * Devuelve `pesosRestaurados=false` cuando la foto es de una versión vieja SIN pesos: en ese
  * caso los bigbags/pesadas NO vuelven (la UI avisa que hay que recargarlos a mano).
  */
-export async function reabrirCierre(cierre: CierreRecepcion, input: { actor: string; actorName?: string | null }): Promise<{ pesosRestaurados: boolean }> {
+export async function reabrirCierre(
+  cierre: CierreRecepcion,
+  input: { actor: string; actorName?: string | null; motivo: string },
+): Promise<{ pesosRestaurados: boolean }> {
+  const motivo = (input.motivo ?? '').trim();
+  if (motivo.length < 3) {
+    throw new Error('Debes indicar el motivo por el cual se vuelve a abrir la recepción.');
+  }
   // ── Guard: la hoja de trabajo debe estar vacía ──
   const tablas = [TABLE, TABLE_ANA, TABLE_HPROV, TABLE_HFIN, TABLE_CONCIL, TABLE_TOT, TABLE_PESADAS, TABLE_BB];
   const counts = await Promise.all(tablas.map(contarFilas));
@@ -1362,8 +1369,9 @@ async function limpiarHojaDeTrabajo(snapshot: unknown): Promise<void> {
 /** Cuerpo de la reapertura, con el cierre ya reservado (ver `reabrirCierre`). */
 async function reabrirCierreInterno(
   cierre: CierreRecepcion,
-  input: { actor: string; actorName?: string | null },
+  input: { actor: string; actorName?: string | null; motivo: string },
 ): Promise<{ pesosRestaurados: boolean }> {
+  const motivoTxt = (input.motivo ?? '').trim();
   const snap = cierre.snapshot as {
     recepciones?: RecepcionLab[]; analisis?: AnalisisRow[]; humedad_prov?: HumedadProvRow[];
     humedad_final?: HumedadFinalRow[]; conciliaciones?: Conciliacion[]; totales?: TotalesDoc[];
@@ -1392,7 +1400,7 @@ async function reabrirCierreInterno(
         producto_id: cas.id, tipo: 'salida', delta: -revertir, almacen: ic.almacen.trim(),
         actor: input.actor, actor_name: input.actorName ?? null,
         ref_tipo: 'recepcion_reabrir', ref_id: String(cierre.numero),
-        detalle: `Reversión por reapertura de la Recepción N° ${cierre.numero}`,
+        detalle: `Reversión por reapertura de la Recepción N° ${cierre.numero}${motivoTxt ? ` · Motivo: ${motivoTxt}` : ''}`,
       });
     }
   }
@@ -1412,7 +1420,7 @@ async function reabrirCierreInterno(
         producto_id: cas.id, tipo: 'salida', delta: -revertir, almacen: r.almacen.trim(),
         actor: input.actor, actor_name: input.actorName ?? null,
         ref_tipo: 'recepcion_reabrir', ref_id: String(cierre.numero),
-        detalle: `Reversión RESGUARDO (${r.centro}) por reapertura de la Recepción N° ${cierre.numero}`,
+        detalle: `Reversión RESGUARDO (${r.centro}) por reapertura de la Recepción N° ${cierre.numero}${motivoTxt ? ` · Motivo: ${motivoTxt}` : ''}`,
       });
     }
   }
@@ -1447,6 +1455,18 @@ async function reabrirCierreInterno(
 
   // El cierre ya se borró al entrar (fue la reserva): ahora vive de nuevo en la hoja
   // de trabajo, así que a partir de aquí no hay nada que revertir.
+
+  // Registrar motivo en auditoría (best-effort)
+  try {
+    await supabase.from('audit_log').insert({
+      actor: input.actor,
+      actor_name: input.actorName ?? null,
+      accion: 'reabrir_recepcion',
+      entidad: 'recepciones_cierres',
+      entidad_id: cierre.id,
+      detalle: `Reapertura Recepción N° ${cierre.numero} · Motivo: ${motivoTxt}`,
+    } as never);
+  } catch { /* best-effort */ }
 
   // Aviso para la UI: si la foto es vieja (sin la clave de pesos), los bigbags NO volvieron.
   return { pesosRestaurados: cierreTienePesosEnFoto(cierre) };
