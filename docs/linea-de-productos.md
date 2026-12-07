@@ -11,6 +11,13 @@ archivos. Ambos compilan con su propio repositorio y sus dependencias instaladas
 | `FechaResumenRecepcion.tsx` | Edición de fecha del resumen con los permisos y el repositorio del producto |
 | `MostrarRecepcionesCero.tsx` | Filtro de filas de 0 kg y casilla para mostrarlas |
 
+| Activo canónico en `src/modules/maquinaria` | Contrato |
+| --- | --- |
+| `reporteDinamicoBitacora.ts` | Ensamblado, filtros, totales y cálculo de próximo mantenimiento (Mantenimiento y Servicio + Repuestos e Insumos) |
+| `reporteDinamicoBitacora.repository.ts` | Carga cruzada de bitácora, órdenes de servicio, compras, tesorería y URLs firmadas de facturas |
+| `reporteDinamicoBitacoraPdf.ts` | Generación PDF formato ficha técnica con placa metálica/matrícula, estilo factura y firma de identidad del producto vía `identidadEmpresa()` / `loadLogoPdfEmpresa()` |
+| `ReporteDinamicoBitacoraModal.tsx` | Modal interactivo del reporte dinámico (1 a 1 o todos, vista previa de facturas y exportación PDF) |
+
 La unidad de trabajo sigue siendo la hoja de recepción en GT y el centro de
 recepción en MGG. Las consultas, las políticas de Supabase, las migraciones,
 el logo y la generación de PDF se mantienen en sus adaptadores de producto.
