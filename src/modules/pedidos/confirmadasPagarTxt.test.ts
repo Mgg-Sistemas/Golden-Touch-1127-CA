@@ -349,3 +349,64 @@ describe('textoOrdenPagar · retenciones por tipo (03/11/2026)', () => {
     expect(txt).toContain('💱 *Monto en Bs:* Bs 150.021,12 (tasa BCV 904,45)');
   });
 });
+
+describe('textoOrdenPagar · SP con OC y versiones larga / corta (07/12/2026)', () => {
+  const personas = new Map([
+    ['wendy@gt.com', 'WENDY LOZADA'],
+    ['kelvin@gt.com', 'KELVIN PEÑA'],
+  ]);
+  const ordenCompleta = {
+    codigo: 'SP-2026-0297',
+    oc_codigo: 'OC-2026-0331',
+    solicitante: 'KEIMER VALERO',
+    unidad_solicitante: 'MANTENIMIENTO Y LUBRICACION',
+    oc_aprobada_por: 'wendy@gt.com',
+    oc_aprobada_en: '2026-12-07T13:12:00Z',
+    oc_creada_por: 'kelvin@gt.com',
+    urgente: false,
+    modalidad_entrega: 'delivery',
+    notas: 'SOLICITADO PARA EL D9R · 1 GOMA DE PANEL DE RADIADOR.',
+    total: 60.32,
+    total_moneda: 'USD',
+    proveedor_id: 'p2',
+    metodo_pago: [
+      { metodo: 'transferencia', moneda: 'USD', monto: 60.32, datos: { nombre: 'MANGUERAS Y CORREAS PUERTO ORDAZ, C.A', ci: 'J500971800', banco: '0134', cuenta: '01340456914561057929' } },
+    ],
+  } as unknown as Orden;
+  const prov = { id: 'p2', razon_social: 'MANGUERAS Y CORREAS PUERTO ORDAZ, C.A.', rif: 'J-50097180-0' } as Proveedor;
+  const ofertas = [
+    { id: 'of1', proveedor_id: 'p1', precio_total: 74.24, registrada_en: '2026-12-07T10:00:00Z', estado: 'descartada' },
+    { id: 'of2', proveedor_id: 'p2', precio_total: 60.32, registrada_en: '2026-12-07T10:05:00Z', estado: 'aceptada', decidida_por_email: 'kelvin@gt.com' },
+  ] as never[];
+  const cotOpts = { ofertas, nombreProveedor: (id: string) => (id === 'p1' ? 'MANGUERAS SAN FELIX' : prov.razon_social) };
+
+  it('versión larga incluye SP + OC, Autorizó, Aprobada el, Entrega y Cotizaciones recibidas', () => {
+    const largo = textoOrdenPagar(ordenCompleta, prov, personas, 936.35, cotOpts, { version: 'larga' });
+    expect(largo).toContain('📄 *Solicitud:* SP-2026-0297\n🔹 *ORDEN:* OC-2026-0331');
+    expect(largo).toContain('✅ *Autorizó:* WENDY LOZADA');
+    expect(largo).toContain('📅 *Aprobada el:*');
+    expect(largo).toContain('🚚 *Entrega:* Delivery');
+    expect(largo).toContain('📊 *COTIZACIONES RECIBIDAS (2):*');
+    expect(largo).toContain('💵 *Total:* $60,32 · Bs 56.480,63');
+    expect(largo).not.toContain('\uFE0F');
+  });
+
+  it('versión corta incluye SP + OC, Proveedor, Solicita, Analista, Requerimiento, Nota, Total y Transferencia, omitiendo Autorizó, Entrega y Cotizaciones', () => {
+    const corto = textoOrdenPagar(ordenCompleta, prov, personas, 936.35, cotOpts, { version: 'corta' });
+    expect(corto).toContain('💸 *ORDEN PARA PAGAR*');
+    expect(corto).toContain('📄 *Solicitud:* SP-2026-0297\n🔹 *ORDEN:* OC-2026-0331');
+    expect(corto).toContain('🏭 *Proveedor:* MANGUERAS Y CORREAS PUERTO ORDAZ, C.A.');
+    expect(corto).toContain('👤 *Solicita:* KEIMER VALERO · MANTENIMIENTO Y LUBRICACION');
+    expect(corto).toContain('🛒 *Analista encargado:* KELVIN PEÑA');
+    expect(corto).toContain('🟢 *Requerimiento:* Normal');
+    expect(corto).toContain('📌 *Nota:* SOLICITADO PARA EL D9R');
+    expect(corto).toContain('💵 *Total:* $60,32 · Bs 56.480,63');
+    expect(corto).toContain('💱 *Monto en Bs:* Bs 56.480,63 (tasa BCV 936,35)');
+    expect(corto).toContain('💳 *Transferencia:*');
+    expect(corto).not.toContain('Autorizó');
+    expect(corto).not.toContain('Aprobada el');
+    expect(corto).not.toContain('Entrega:');
+    expect(corto).not.toContain('COTIZACIONES RECIBIDAS');
+    expect(corto).not.toContain('\uFE0F');
+  });
+});

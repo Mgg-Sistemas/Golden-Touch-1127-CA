@@ -223,31 +223,46 @@ export function lineaVigenciaCredito(orden: Orden): string | null {
   return null;
 }
 
+export type VersionWhatsappPagar = 'larga' | 'corta';
+
 /**
  * El cuerpo de una orden, en el marcado de WhatsApp.
  * Se exporta para poder fijarlo con tests: el formato es un acuerdo con quien
  * lo lee del otro lado del chat, así que un cambio accidental se tiene que
  * notar aquí y no en el teléfono de alguien.
+ *
+ * `version`:
+ * - `'larga'` (defecto): completa, con Autorizó, fecha de aprobación, Entrega y Cotizaciones recibidas.
+ * - `'corta'`: concisa para pago rápido (SP/OC, proveedor, solicita, analista, requerimiento, nota, totales y datos de pago).
  */
 export function textoOrdenPagar(
   o: Orden, proveedor: Proveedor | null, personas?: Map<string, string>, tasaUsd?: number | null,
   /** 04/11/2026: las cotizaciones de la solicitud, como en el aviso de aprobación. */
   cotizaciones?: { ofertas: OfertaProveedor[]; nombreProveedor: (proveedorId: string) => string | null | undefined },
+  opts?: { version?: VersionWhatsappPagar; solicitudCodigo?: string | null },
 ): string {
   const L: string[] = [];
+  const version: VersionWhatsappPagar = opts?.version ?? 'larga';
+  const esCorta = version === 'corta';
   const moneda = o.pago_en_divisa ? 'USD' : (o.total_moneda || 'USD');
   const esCredito = esCuentaCredito(o);
+  const ordenCodigo = (o.oc_codigo || o.codigo || '—').trim();
+  const solCodigo = (opts?.solicitudCodigo ?? o.codigo ?? '').trim();
 
   // Título y pie como el aviso de Combustible: el chat es un grupo de trabajo y el
   // mensaje tiene que decir de entrada qué es y de dónde viene.
   L.push(esCredito ? '🧾 *COMPRA A CRÉDITO*' : '💸 *ORDEN PARA PAGAR*', '');
-  L.push(`🔹 *ORDEN:* ${o.oc_codigo || o.codigo || '—'}`);
+  // Indicar SP/SS con su respectiva OC/CS cuando ambos códigos están presentes y difieren.
+  if (solCodigo && o.oc_codigo && solCodigo !== ordenCodigo) {
+    L.push(`📄 *Solicitud:* ${solCodigo}`);
+  }
+  L.push(`🔹 *ORDEN:* ${ordenCodigo}`);
   L.push(`🏭 *Proveedor:* ${proveedor?.razon_social?.trim() || '—'}`);
-  L.push(...lineasPersonas(o, personas, true));
+  L.push(...lineasPersonas(o, personas, !esCorta));
   // Tipo de requerimiento, siempre (29/10/2026): quien paga ordena por urgencia.
   L.push(o.urgente ? '🚨 *Requerimiento:* URGENTE' : '🟢 *Requerimiento:* Normal');
-  // 05/11/2026 (como MGG): quién entrega la orden una vez pagada.
-  if (o.modalidad_entrega) L.push(`🚚 *Entrega:* ${MODALIDADES_ENTREGA.find((x) => x.key === o.modalidad_entrega)?.label ?? o.modalidad_entrega}`);
+  // 05/11/2026 (como MGG): quién entrega la orden una vez pagada (solo en versión larga).
+  if (!esCorta && o.modalidad_entrega) L.push(`🚚 *Entrega:* ${MODALIDADES_ENTREGA.find((x) => x.key === o.modalidad_entrega)?.label ?? o.modalidad_entrega}`);
   if (o.retencion_momento === 'antes_de_pagar') L.push('🔻 *Retención:* ANTES de pagar (se paga el neto)');
   else if (o.retencion_momento === 'despues_de_pagar') L.push('🔺 *Retención:* DESPUÉS de pagar (se paga completo)');
   // El detalle solo si existe: un «Detalle: —» no informa nada y aleja el
@@ -262,11 +277,12 @@ export function textoOrdenPagar(
   if (nota) L.push(`📌 *Nota:* ${nota}`);
   const vigencia = lineaVigenciaCredito(o);
   if (vigencia) L.push(vigencia);
-  // Las cotizaciones y cuál escogió el analista (04/11/2026), igual que al aprobar.
-  const lineasCotPagar = cotizaciones
+  // Las cotizaciones y cuál escogió el analista (04/11/2026), solo en versión larga.
+  const lineasCotPagar = !esCorta && cotizaciones
     ? lineasCotizacionesAprobacion(o, cotizaciones.ofertas, { ...cotizaciones, personas, tasaUsd })
     : [];
   if (lineasCotPagar.length) L.push('', ...lineasCotPagar, '');
+  else if (esCorta) L.push('');
   // El total es el de la orden, no la suma de los renglones: puede llevar IVA,
   // IGTF o un descuento por encima de las líneas.
   const totalOrden = Number(o.pago_en_divisa && o.total_divisa != null ? o.total_divisa : o.total) || 0;

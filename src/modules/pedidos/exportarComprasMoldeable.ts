@@ -1713,7 +1713,7 @@ export async function descargarComprasPdf(
     ? await (await import('./fichasComprasReporte')).cargarFichasCompras(
       filas.map((fila) => fila.id),
       meta.incluirCreditos !== false ? resumen.cuentasCredito ?? [] : [],
-      { solicitud: idOrdenCotizaciones, fuentesOfertas: (orden) => [idOrdenCotizaciones(orden)], abonosServiciosPorId: true, ofertaElegida: ofertaElegidaDe },
+      { solicitud: idOrdenCotizaciones, fuentesOfertas: (orden) => [idOrdenCotizaciones(orden)], abonosServiciosPorId: true, ofertaElegida: ofertaElegidaDe, tasaBcv: meta.tasaBcv },
     )
     : [];
   const doc = await construirComprasPdf(filas, resumen, columnasClaves, meta, fichas);

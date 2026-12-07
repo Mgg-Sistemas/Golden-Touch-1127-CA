@@ -153,4 +153,15 @@ describe('exportarComprasMoldeable (smoke)', () => {
     expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(2);
   });
 
+  it('muestra Bs en fichas DETALLADO + COTIZACIONES solo para pago móvil o transferencia', async () => {
+    const { mostrarBsEnFichaCompras } = await import('./fichasComprasReporte');
+    expect(mostrarBsEnFichaCompras([{ metodo: 'transferencia', moneda: 'Bs', monto: 60 }])).toBe(true);
+    expect(mostrarBsEnFichaCompras([{ metodo: 'pago_movil', moneda: 'Bs', monto: 60 }])).toBe(true);
+    expect(mostrarBsEnFichaCompras([{ metodo: 'zelle', moneda: 'USD', monto: 60 }])).toBe(false);
+    expect(mostrarBsEnFichaCompras([{ metodo: 'binance_usdt', moneda: 'USDT', monto: 60 }])).toBe(false);
+    expect(mostrarBsEnFichaCompras([{ metodo: 'divisas_efectivo', moneda: 'USD', monto: 60 }])).toBe(false);
+    expect(mostrarBsEnFichaCompras([])).toBe(false);
+    expect(mostrarBsEnFichaCompras(undefined)).toBe(false);
+  });
+
 });

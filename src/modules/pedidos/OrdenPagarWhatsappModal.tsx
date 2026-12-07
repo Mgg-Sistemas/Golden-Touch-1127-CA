@@ -26,7 +26,7 @@ import {
   textoWhatsappRevision,
   textoWhatsappSolicitud,
 } from '@/modules/solicitudesAlmacen/revisionAlmacen';
-import { textoOrdenAprobacion, textoOrdenPagar } from './confirmadasPagarTxt';
+import { textoOrdenAprobacion, textoOrdenPagar, type VersionWhatsappPagar } from './confirmadasPagarTxt';
 import { getTasaHoy } from '@/modules/tesoreria/tasas.repository';
 import { listOfertasCotizaciones } from './ofertas.repository';
 import { idOrdenCotizaciones } from './ofertasPadreHija';
@@ -66,6 +66,19 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
   // Si es modo solicitud, verificar si Almacén ya la revisó para dar la opción de ver la revisión
   const [revision, setRevision] = useState<RevisionAlmacenRow | null>(null);
   const [subTipo, setSubTipo] = useState<'revision' | 'solicitud'>('revision');
+  // En modo «pagar»: el usuario elige entre versión larga (completa) o versión corta (pago rápido).
+  const [versionPagar, setVersionPagar] = useState<VersionWhatsappPagar>('larga');
+  // Si es una OC hija de un reparto multiproveedor, resolver el código SP/SS de la orden padre.
+  const [solicitudPadreCodigo, setSolicitudPadreCodigo] = useState<string | null>(null);
+  useEffect(() => {
+    const padreId = (orden as Orden & { orden_padre_id?: string | null }).orden_padre_id;
+    if (!padreId || orden.codigo) { setSolicitudPadreCodigo(null); return; }
+    let cancel = false;
+    Promise.resolve(supabase.from('ordenes').select('codigo').eq('id', padreId).maybeSingle())
+      .then(({ data }) => { if (!cancel) setSolicitudPadreCodigo((data as { codigo?: string } | null)?.codigo ?? null); })
+      .catch(() => { if (!cancel) setSolicitudPadreCodigo(null); });
+    return () => { cancel = true; };
+  }, [orden]);
 
   useEffect(() => {
     if (modo === 'solicitud' || (!orden.oc_codigo && ['pendiente', 'aprobada'].includes(orden.estado))) {
@@ -130,8 +143,8 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
     return textoOrdenPagar(orden, proveedor, personas, tasaUsd, {
       ofertas,
       nombreProveedor: (id) => proveedorMap?.get(id)?.razon_social ?? (id === proveedor?.id ? proveedor?.razon_social : null),
-    });
-  }, [modo, revision, subTipo, orden, proveedor, personas, tasaUsd, ofertas, proveedorMap]);
+    }, { version: versionPagar, solicitudCodigo: solicitudPadreCodigo || orden.codigo });
+  }, [modo, revision, subTipo, versionPagar, solicitudPadreCodigo, orden, proveedor, personas, tasaUsd, ofertas, proveedorMap]);
 
   return (
     <Modal
@@ -148,6 +161,25 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
           ? 'Lo que el Gerente General necesita para aprobar: proveedor, quién solicita, analista a cargo, productos, todas las cotizaciones (en $ y Bs) con la elegida, y el total. Envíalo por WhatsApp o cópialo.'
           : 'Quién solicitó, quién autorizó, el analista a cargo, quién cobra, cuánto y por dónde se le paga, además de todas las cotizaciones recibidas (con la de esta OC marcada). Envíalo por WhatsApp o cópialo para pegarlo donde haga falta.'}
       </p>
+
+      {modo === 'pagar' && (
+        <div style={{ display: 'flex', gap: '.4rem', marginBottom: '.85rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${versionPagar === 'larga' ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => setVersionPagar('larga')}
+          >
+            📄 Versión larga (completa)
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${versionPagar === 'corta' ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => setVersionPagar('corta')}
+          >
+            ⚡ Versión corta
+          </button>
+        </div>
+      )}
 
       {modo === 'solicitud' && revision && (
         <div style={{ display: 'flex', gap: '.4rem', marginBottom: '.85rem' }}>
