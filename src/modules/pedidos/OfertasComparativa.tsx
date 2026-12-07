@@ -30,6 +30,7 @@ import {
   type MonedaCotizacion, type TasasCotizacion,
 } from './cotizacionMoneda';
 import { calcularMontoBs, formatearBs, resumenTasaGuardada } from './tasaCotizacion';
+import { normalizarMotivoEleccionOferta, validarMotivoEleccionOferta } from './motivoEleccionOferta';
 
 /** Impuestos absolutos ($) de una oferta (IVA + IGTF) que se SUMAN al total al pasar
  *  a la OC. Se muestran en la comparación para que el total refleje lo que se pagará. */
@@ -210,6 +211,11 @@ export function OfertasComparativa({
   /** Sube los adjuntos de la justificación (si hay) y sigue el flujo: selector de marca
    *  si el proveedor cotizó alternativas, o aceptación directa. */
   async function confirmarAceptacion(s: ScoredOferta, modalidad: ModalidadPagoAnalista) {
+    const errMotivo = validarMotivoEleccionOferta(obs);
+    if (errMotivo) {
+      toast(errMotivo, 'error');
+      return;
+    }
     setSubiendo(true);
     let adjuntos: AdjuntoOferta[] = [];
     try {
@@ -222,7 +228,7 @@ export function OfertasComparativa({
       return;
     }
     setSubiendo(false);
-    const observacion = obs.trim();
+    const observacion = normalizarMotivoEleccionOferta(obs);
     // Si algún producto tiene VARIAS marcas/modelos (alternativas), hay que elegir UNA
     // antes de crear la OC: se abre el selector de marca en vez de aceptar directo.
     if (hayVariantes(s.oferta.items ?? [])) {
@@ -972,17 +978,42 @@ export function OfertasComparativa({
           <p className="muted" style={{ marginTop: '-.1rem', fontSize: '.8rem' }}>
             La orden quedará <strong>Pendiente por aprobación del Gerente General</strong> con este monto y modalidad.
           </p>
-          <div className="form-row" style={{ borderTop: '1px solid var(--border)', paddingTop: '.7rem' }}>
-            <label style={{ fontWeight: 700 }}>Observación de la elección <span className="muted" style={{ fontWeight: 400 }}>(por qué eliges este proveedor)</span></label>
-            <textarea
-              className="input"
-              rows={3}
-              placeholder="Ej.: mejor precio y entrega inmediata; el más barato no tenía stock; calidad superior comprobada…"
-              value={obs}
-              onChange={(e) => setObs(e.target.value)}
-              style={{ resize: 'vertical' }}
-            />
-          </div>
+          {(() => {
+            const errMotivo = validarMotivoEleccionOferta(obs);
+            return (
+              <div
+                className="card"
+                style={{
+                  padding: '.65rem .8rem',
+                  marginBottom: '.65rem',
+                  borderLeft: `3px solid ${errMotivo ? 'var(--danger, #ef4444)' : 'var(--brand, #ff8a00)'}`,
+                }}
+              >
+                <div className="form-row" style={{ margin: 0 }}>
+                  <label style={{ fontWeight: 700 }}>
+                    📝 Motivo de elección *{' '}
+                    <span style={{ color: errMotivo ? 'var(--danger, #ef4444)' : 'var(--muted)', fontWeight: 500 }}>
+                      (obligatorio · por qué eliges esta cotización)
+                    </span>
+                  </label>
+                  <textarea
+                    className="input"
+                    rows={3}
+                    required
+                    placeholder="Ej.: mejor precio y entrega inmediata; el más barato no tenía stock; calidad superior comprobada…"
+                    value={obs}
+                    onChange={(e) => setObs(e.target.value)}
+                    style={{ resize: 'vertical' }}
+                  />
+                  {errMotivo && (
+                    <small style={{ color: 'var(--danger, #ef4444)', marginTop: '.2rem', display: 'block' }}>
+                      {errMotivo}
+                    </small>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
           <div className="form-row">
             <label style={{ fontWeight: 700 }}>Adjuntos de respaldo <span className="muted" style={{ fontWeight: 400 }}>(PDF o imágenes · opcional)</span></label>
             <input
@@ -1003,7 +1034,12 @@ export function OfertasComparativa({
           </div>
           <div style={{ display: 'flex', gap: '.5rem', justifyContent: 'flex-end', marginTop: '.8rem' }}>
             <button className="btn btn-ghost" disabled={subiendo} onClick={() => { setConfirmando(null); setObs(''); setObsFiles([]); }}>Cancelar</button>
-            <button className="btn btn-primary" disabled={subiendo || (pideSede && !sedeAceptar)} onClick={() => confirmarAceptacion(confirmando, modalidadSeleccionada)}>
+            <button
+              className="btn btn-primary"
+              disabled={subiendo || (pideSede && !sedeAceptar) || Boolean(validarMotivoEleccionOferta(obs))}
+              title={validarMotivoEleccionOferta(obs) ?? undefined}
+              onClick={() => confirmarAceptacion(confirmando, modalidadSeleccionada)}
+            >
               {subiendo ? 'Subiendo…' : hayVariantes(confirmando.oferta.items ?? []) ? 'Elegir marca…' : 'Elegir oferta'}
             </button>
           </div>
