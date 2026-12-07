@@ -63,6 +63,7 @@ import { ResumenInventarioModal } from './ResumenInventarioModal';
 import { ProductosInactivosModal } from './ProductosInactivosModal';
 import { CostosYMedidasModal, contarSinCosto } from './CostosYMedidasModal';
 import { RecepcionesHistorialModal } from './RecepcionesHistorial';
+import { ReporteDinamicoCasiteritaModal } from './ReporteDinamicoCasiteritaModal';
 import { analizarExcel, descargarPlantillaExcel, type AnalisisImport } from './inventarioBulk';
 import { InventarioFilterbar, type FilterValues } from './InventarioFilterbar';
 import { coincideBusquedaProducto, rutaDetalleProducto } from './busquedaProductos';
@@ -131,6 +132,7 @@ type ModalState =
   | { kind: 'recepciones' }
   | { kind: 'costos' }
   | { kind: 'transferencias' }
+  | { kind: 'reporte-casiterita' }
   | { kind: 'material-mgg' }
   | { kind: 'nuevo-deposito' }
   | { kind: 'import'; analisis: AnalisisImport };
@@ -680,6 +682,15 @@ export function InventarioPage({ deposito: propDeposito }: { deposito?: Deposito
           >
             🌐 Casiterita a MGG{casiteritaEnError ? ` · ${casiteritaEnError}` : ''}
           </button>}
+          {!esMina && !esReutilizables && (
+            <button
+              className="btn btn-ghost"
+              onClick={() => setModal({ kind: 'reporte-casiterita' })}
+              title="Reporte dinámico de casiterita (inventario, exportaciones, recepciones y traslados por rango de fechas, en PDF, Excel, CSV, TXT y WhatsApp)"
+            >
+              📄 Reporte · Casiterita
+            </button>
+          )}
           {/* 10/11/2026: puente de material Los Pinos GT → Los Pinos MGG. */}
           {!esMina && !esReutilizables && (
             <button className="btn btn-ghost" onClick={() => setModal({ kind: 'material-mgg' })}
@@ -916,6 +927,9 @@ export function InventarioPage({ deposito: propDeposito }: { deposito?: Deposito
           }}
           onClose={() => setModal({ kind: 'none' })}
         />
+      )}
+      {modal.kind === 'reporte-casiterita' && (
+        <ReporteDinamicoCasiteritaModal onClose={() => setModal({ kind: 'none' })} />
       )}
       {modal.kind === 'material-mgg' && (
         <EnviarMaterialMggModal actor={productoActor} actorName={actorName ?? null} puedeOperar={canWriteModulo}
