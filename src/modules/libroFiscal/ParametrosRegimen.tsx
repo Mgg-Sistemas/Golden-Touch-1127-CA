@@ -105,6 +105,7 @@ export function ParametrosRegimen({ puedeEditar, empresas = [], empresaIdInicial
   const [impuestosEdit, setImpuestosEdit] = useState<ImpuestosEmpresaMap>({
     ISLR: true, MUNICIPAL: false, IVA: false, IGTF: false, ESTADAL: false,
   });
+  const [fechaDesdeImp, setFechaDesdeImp] = useState(hoy);
   const [motivoImp, setMotivoImp] = useState('');
   const [guardandoImp, setGuardandoImp] = useState(false);
 
@@ -113,9 +114,10 @@ export function ParametrosRegimen({ puedeEditar, empresas = [], empresaIdInicial
     if (historial) {
       setTargetRegimen(esEspecialActual ? 'especial' : 'ordinario');
       setFechaDesde(hoy);
+      setFechaDesdeImp(vIva?.desde ?? vEsp?.desde ?? hoy);
       setImpuestosEdit(impuestosVigentesDeCondiciones(historial, esEspecialActual, hoy));
     }
-  }, [historial, esEspecialActual, hoy]);
+  }, [historial, esEspecialActual, hoy, vIva?.desde, vEsp?.desde]);
 
   async function handleAplicarRegimen() {
     if (!fechaDesde) {
@@ -153,15 +155,19 @@ export function ParametrosRegimen({ puedeEditar, empresas = [], empresaIdInicial
   }
 
   async function handleGuardarImpuestosEmpresa() {
+    if (!fechaDesdeImp) {
+      toast('Indica la fecha de vigencia para los impuestos activos.', 'warning');
+      return;
+    }
     setGuardandoImp(true);
     try {
       await guardarImpuestosEmpresa({
         empresaId: porEmpresa ? empresaId : null,
         impuestos: impuestosEdit,
-        desde: hoy,
+        desde: fechaDesdeImp,
         motivo: motivoImp.trim() || `Configuración de impuestos activos para ${empresaNombre}`,
       });
-      toast(`Impuestos actualizados para ${empresaNombre}.`, 'success');
+      toast(`Impuestos actualizados para ${empresaNombre} (vigentes desde ${fechaCorta(fechaDesdeImp)}).`, 'success');
       setMotivoImp('');
       await cargar();
       onRegimenCambiado?.();
@@ -457,7 +463,17 @@ export function ParametrosRegimen({ puedeEditar, empresas = [], empresaIdInicial
             </div>
 
             {puedeEditar && (
-              <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                <div className="form-row" style={{ flex: '0 1 140px', margin: 0 }}>
+                  <label style={{ fontSize: '.76rem' }}>Vigencia desde</label>
+                  <input
+                    className="input"
+                    type="date"
+                    value={fechaDesdeImp}
+                    onChange={(e) => setFechaDesdeImp(e.target.value)}
+                    disabled={guardandoImp}
+                  />
+                </div>
                 <input
                   className="input"
                   style={{ flex: '1 1 240px' }}

@@ -267,7 +267,7 @@ export function RetencionesPage() {
   useEffect(() => { setPag(1); }, [vista, fDesde, fHasta, fTipo, fTesoreria, fOrigenRealizada, fTexto, orden]);
 
   const reload = useCallback(async () => {
-    void refrescarEmpresas?.();
+    await refrescarEmpresas?.();
     const cfg = await getConfigRetencion().catch(() => CONFIG_RETENCION_DEFECTO);
     setConfigFiscal(cfg);
     const [p, h, libro, fc, fb, sf, reintegrosBase] = await Promise.all([
@@ -908,7 +908,10 @@ export function RetencionesPage() {
             multiempresa ? (
               <EditorFichasFiscalesEmpresa
                 puedeEditar={canWrite}
-                onEmpresaCambiada={() => { void reload(); }}
+                onEmpresaCambiada={() => {
+                  cargarPractica();
+                  void reload();
+                }}
               />
             ) : null
           }

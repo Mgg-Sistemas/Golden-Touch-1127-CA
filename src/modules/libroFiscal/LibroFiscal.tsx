@@ -2982,6 +2982,8 @@ export function ConfiguracionFiscalModal({ puedeEditar, onClose, editorFiscalEmp
       await guardarConfigRetencion({ ...cfg, rif: rifEmpresa.rif || cfg.rif }, locales, { conservarRegimen: r1, conservarParametros: r3 });
       if (seccion === 'compras') {
         try {
+          // El flujo de compras (Kanban de OC) aplica exclusivamente a Golden Touch;
+          // el ISAE de las demás empresas se gobierna por empresa en Régimen / Gestión de empresas.
           const { guardarOActualizarCondicion } = await import('./agenteCondiciones.repository');
           await guardarOActualizarCondicion(
             {
@@ -2990,10 +2992,10 @@ export function ConfiguracionFiscalModal({ puedeEditar, onClose, editorFiscalEmp
               valor: cfg.retieneMunicipal === true,
               desde: hoyVenezuela(),
               motivo: cfg.retieneMunicipal === true
-                ? 'Activado ISAE Municipal en Flujo de compras'
-                : 'Desactivado ISAE Municipal en Flujo de compras',
+                ? 'Activado ISAE Municipal en Flujo de compras (GT)'
+                : 'Desactivado ISAE Municipal en Flujo de compras (GT)',
             },
-            empresaRegimenId ?? 'empresa-golden-touch',
+            'empresa-golden-touch',
           );
         } catch { /* sincronización best-effort */ }
       }
@@ -3027,6 +3029,10 @@ export function ConfiguracionFiscalModal({ puedeEditar, onClose, editorFiscalEmp
       case 'firma': return 'Logo, firma y sello para comprobantes';
       case 'buzon_telefono': return cfg.buzonActivo !== false ? 'Buzón activo · Recepción móvil' : 'Buzón desactivado';
       case 'regimen': {
+        if (empresasRegimen.length > 1) {
+          const nombreAct = empresasRegimen.find((e) => e.id === empresaRegimenId)?.nombre;
+          return nombreAct ? `Configurado por empresa · Activa: ${nombreAct}` : `Configurado por empresa (${empresasRegimen.length})`;
+        }
         const esEsp = cfg.esContribuyenteEspecial || cfg.esAgenteRetencionIva;
         return esEsp ? '⭐ Especial (Agente IVA · IGTF)' : '🏢 Ordinario (No retiene IVA · ISAE/ISLR)';
       }
@@ -3228,7 +3234,7 @@ export function ConfiguracionFiscalModal({ puedeEditar, onClose, editorFiscalEmp
             <fieldset disabled={soloLectura} style={{ border: 0, padding: 0, margin: 0 }}>
               <div className="card" style={{ background: 'var(--bg-2)', marginBottom: '1rem', border: '1px solid var(--border)' }}>
                 <strong style={{ display: 'block', marginBottom: '.35rem', fontSize: '.92rem' }}>
-                  🏛️ Retención de Impuesto Municipal (ISAE) en compras
+                  🏛️ Retención de Impuesto Municipal (ISAE) en compras (Golden Touch)
                 </strong>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '.6rem', cursor: 'pointer', fontWeight: 600 }}>
                   <input
@@ -3236,10 +3242,10 @@ export function ConfiguracionFiscalModal({ puedeEditar, onClose, editorFiscalEmp
                     checked={cfg.retieneMunicipal === true}
                     onChange={(e) => set('retieneMunicipal', e.target.checked)}
                   />
-                  <span>La empresa practica retenciones de Impuesto Municipal (ISAE) a proveedores</span>
+                  <span>Golden Touch practica retenciones de Impuesto Municipal (ISAE) a proveedores de compras</span>
                 </label>
                 <p className="muted" style={{ margin: '.35rem 0 0', fontSize: '.8rem', lineHeight: 1.4 }}>
-                  Por defecto desactivado. Activar únicamente si la Alcaldía ha designado formalmente a la empresa como Agente de Retención de Actividades Económicas (ISAE). Si está desactivado, el sistema no considerará el ISAE como pendiente en las facturas de compras.
+                  Aplica únicamente a Golden Touch (flujo de compras). Para activar o desactivar el ISAE de otras empresas (MGG, MTO, etc.), usa <strong>Ajustes avanzados › Régimen fiscal</strong> o <strong>Gestión de empresas</strong>.
                 </p>
               </div>
 
