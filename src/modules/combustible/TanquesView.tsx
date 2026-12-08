@@ -1,5 +1,5 @@
 import { Quien } from '@/shared/ui/Quien';
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -218,9 +218,9 @@ export function TanquesView() {
   const [borrandoTanque, setBorrandoTanque] = useState(false);
   // La lista actual solo muestra el mes en curso; lo anterior va al Histórico.
   const [historico, setHistorico] = useState(false);
-  // Se incrementa ante cada recarga/realtime para que el modal Histórico (que tiene
-  // su propio estado de movimientos) vuelva a consultar y refleje las ediciones.
-  const [reloadKey, setReloadKey] = useState(0);
+  // Se incrementa únicamente ante cambios reales de movimientos (edición/borrado o
+  // evento Realtime en `combustible_tanque_movimientos`), nunca por polling periódico.
+  const [historicoReloadKey, setHistoricoReloadKey] = useState(0);
   const mesActual = useMemo(() => mesActualVE(), []);
 
   const reloadTanques = useCallback(async () => {
@@ -251,13 +251,21 @@ export function TanquesView() {
 
   useEffect(() => { void reloadMovs(selId); }, [selId, reloadMovs]);
 
+  const hayModalAbierto = historico || modal !== 'none' || !!detalle || !!aBorrar || !!tanqueABorrar;
+
   // GT-INT-16 · Faltaban `combustible_cubicaciones` (el modal de cubicación cargaba
   // el historial solo al montarse) y las transferencias con MGG.
+  // Cuando hay un modal abierto se pausa el polling periódico (30 s) para no interrumpir la revisión.
   useRealtime(['combustible_tanques', 'combustible_tanque_movimientos', 'combustible_contador_cambios', 'combustible_catalogos', 'combustible_conciliaciones', 'combustible_cubicaciones', 'transferencias_combustible_inter', 'maquinaria_lecturas', 'maquinaria_equipos'], () => {
     void reloadTanques();
     void reloadMovs(selId);
-    setReloadKey((k) => k + 1);
-  }, { pollMs: 30000 });
+  }, { pollMs: hayModalAbierto ? 0 : 30000 });
+
+  // Solo si estando abierto Histórico ocurre un cambio real en movimientos de tanque,
+  // refresca silenciosamente sin polling ni tablas ajenas.
+  useRealtime(['combustible_tanque_movimientos'], () => {
+    setHistoricoReloadKey((k) => k + 1);
+  }, { enabled: historico });
 
 
   const sel = useMemo(() => tanques.find((t) => t.id === selId) ?? null, [tanques, selId]);
@@ -279,7 +287,7 @@ export function TanquesView() {
   // contador NO se reinician: siguen encadenados sobre TODOS los movimientos.
   const movsMesActual = useMemo(() => movs.filter((m) => mesDe(m.fecha) === mesActual), [movs, mesActual]);
 
-  async function recargarTodo() { await reloadTanques(); await reloadMovs(selId); setReloadKey((k) => k + 1); }
+  async function recargarTodo() { await reloadTanques(); await reloadMovs(selId); setHistoricoReloadKey((k) => k + 1); }
 
   return (
     <div className="comb-root">
@@ -650,7 +658,7 @@ export function TanquesView() {
           reporte={reporte}
           userEmail={user?.email ?? ''}
           mesActual={mesActual}
-          reloadKey={reloadKey}
+          reloadKey={historicoReloadKey}
           onVerDetalle={setDetalle}
           onClose={() => setHistorico(false)}
         />
@@ -1708,14 +1716,23 @@ function HistoricoMovimientosModal({ tanques, reporte, userEmail, mesActual, rel
   const [movs, setMovs] = useState<MovimientoTanque[]>([]);
   const [loading, setLoading] = useState(false);
   const [mes, setMes] = useState('');
+  const tanqueCargadoRef = useRef('');
   const tank = useMemo(() => tanques.find((t) => t.id === tankId) ?? null, [tanques, tankId]);
 
   useEffect(() => {
-    if (!tankId) { setMovs([]); setMes(''); return; }
+    if (!tankId) {
+      tanqueCargadoRef.current = '';
+      setMovs([]);
+      setMes('');
+      setLoading(false);
+      return;
+    }
     let cancel = false;
-    setLoading(true);
+    const esCargaInicialTanque = tanqueCargadoRef.current !== tankId;
+    if (esCargaInicialTanque) setLoading(true);
     listMovimientosTanque(tankId).then((ms) => {
       if (cancel) return;
+      tanqueCargadoRef.current = tankId;
       // Solo meses ANTERIORES al mes en curso (el actual vive en la lista actual).
       const previos = ms.filter((m) => mesDe(m.fecha) < mesActual);
       setMovs(previos);
@@ -1724,9 +1741,10 @@ function HistoricoMovimientosModal({ tanques, reporte, userEmail, mesActual, rel
       // si no, mostrar el más reciente.
       setMes((prev) => (prev && meses.includes(prev) ? prev : (meses[meses.length - 1] ?? '')));
     }).catch((e) => { if (!cancel) toast(mensajeError(e, 'No se pudo cargar el histórico'), 'error'); })
-      .finally(() => { if (!cancel) setLoading(false); });
+      .finally(() => { if (!cancel && esCargaInicialTanque) setLoading(false); });
     return () => { cancel = true; };
-    // reloadKey: al editar/eliminar un movimiento (o por realtime) se vuelve a consultar.
+    // reloadKey: ante edición/borrado o cambio real de movimientos recarga en segundo
+    // plano SIN desmontar RegistroMovimientos ni reiniciar filtros/búsqueda/columnas.
   }, [tankId, mesActual, reloadKey]);
 
   const meses = useMemo(() => Array.from(new Set(movs.map((m) => mesDe(m.fecha)).filter(Boolean))).sort().reverse(), [movs]);
@@ -1856,7 +1874,10 @@ function MovimientoModal({ tanques, tanqueSel, catalogos, actor, actorName, onCl
   const { can } = usePermissions();
   const isAdmin = can('combustible', 'full'); // Full control de Combustible guarda mermas fuera de margen (17/10/2026).
 
+  const prevTanqueIdRef = useRef(tanqueId);
   useEffect(() => {
+    if (prevTanqueIdRef.current === tanqueId) return;
+    prevTanqueIdRef.current = tanqueId;
     const t = tanques.find((x) => x.id === tanqueId);
     setPctMermaInput(String(t?.merma_implicita_pct ?? DEFAULT_MERMA_IMPLICITA_PCT));
   }, [tanqueId, tanques]);

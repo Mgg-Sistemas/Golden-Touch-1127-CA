@@ -185,21 +185,26 @@ export function ConsumoChartModal({ title, subtitle, cargar, onClose, realtimeTa
   const cargarRef = useRef(cargar);
   useEffect(() => { cargarRef.current = cargar; });
 
-  const recargar = useCallback(async () => {
-    setLoading(true); setError(null);
+  const cargadoRef = useRef(false);
+  const recargar = useCallback(async (silencioso = false) => {
+    if (!silencioso || !cargadoRef.current) setLoading(true);
+    setError(null);
     try {
       const { desde, hasta } = rangoDePreset(preset, desdeStr, hastaStr);
       const data = await cargarRef.current(desde, hasta);
       setRows(data);
+      cargadoRef.current = true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo cargar el consumo');
-      setRows([]);
+      if (!silencioso || !cargadoRef.current) {
+        setError(e instanceof Error ? e.message : 'No se pudo cargar el consumo');
+        setRows([]);
+      }
     } finally { setLoading(false); }
   }, [preset, desdeStr, hastaStr]);
   useEffect(() => { void recargar(); }, [recargar]);
   // En vivo: si cambian las tablas indicadas (p. ej. movimientos de combustible),
-  // se recarga el consumo para que eliminar/editar se refleje sin cerrar el modal.
-  useRealtime(realtimeTables ?? [], () => { void recargar(); }, { enabled: !!realtimeTables?.length });
+  // se recarga el consumo en silencio para reflejar ediciones sin borrar la vista.
+  useRealtime(realtimeTables ?? [], () => { void recargar(true); }, { enabled: !!realtimeTables?.length });
 
   // Buscador y ordenamiento según la métrica activa
   const sorted = useMemo(() => {

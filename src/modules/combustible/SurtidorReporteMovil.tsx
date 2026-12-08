@@ -7,7 +7,7 @@
    el teléfono, tocando una foto se abre grande, y con «↓ PDF» se arma el
    mismo reporte en papel (vista previa, se descarga si se pide).
    ============================================================ */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRealtime } from '@/shared/lib/useRealtime';
 import { Modal } from '@/shared/ui/Modal';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -42,8 +42,9 @@ export function SurtidorReporteMovil({ tanques, tanqueInicial, onClose }: {
   const [cargando, setCargando] = useState(true);
   const [generando, setGenerando] = useState(false);
 
-  const cargar = useCallback(async () => {
-    setCargando(true);
+  const cargadoUnaVezRef = useRef(false);
+  const cargar = useCallback(async (silencioso = false) => {
+    if (!silencioso || !cargadoUnaVezRef.current) setCargando(true);
     try {
       const ids = tanqueId ? [tanqueId] : tanques.map((t) => t.id);
       const listas = await Promise.all(ids.map((id) => listMovimientosTanque(id)));
@@ -53,15 +54,16 @@ export function SurtidorReporteMovil({ tanques, tanqueInicial, onClose }: {
       const adj = await adjuntosCombustible.listarDe(MODULO_ADJUNTO_TANQUE, todos.map((m) => m.id));
       setFotos(adj);
       setUrls(await adjuntosCombustible.urls(adj.map((a) => a.path)));
+      cargadoUnaVezRef.current = true;
     } catch (e) { toast(mensajeError(e, 'No se pudo armar el reporte'), 'error'); }
     finally { setCargando(false); }
   }, [tanqueId, tanques, desde, hasta]);
   useEffect(() => { void cargar(); }, [cargar]);
-  // El reporte queda abierto mientras se surte: sin esto se congelaba y había que
-  // cerrar y volver a abrir (o refrescar) para ver el movimiento recién cargado.
+  // En vivo (sin polling periódico): si llega un cambio real mientras se surte,
+  // actualiza el reporte en silencio sin reemplazar la vista con el estado de carga.
   useRealtime(['combustible_tanque_movimientos', 'combustible_tanques', 'combustible_adjuntos'], () => {
-    void cargar();
-  }, { pollMs: 30000 });
+    void cargar(true);
+  });
 
   const grupos = useMemo(() => ORDEN_TIPOS
     .map((tipo) => {

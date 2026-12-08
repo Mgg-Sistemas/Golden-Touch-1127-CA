@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRealtime } from '@/shared/lib/useRealtime';
 import { Modal } from '@/shared/ui/Modal';
 import { money, num } from '@/shared/lib/format';
@@ -157,10 +157,13 @@ export function ReporteExistenciasModal({ tanques, reporte, onClose }: Props) {
     return map;
   }, [tanques]);
 
-  // Cargar movimientos para los tanques
+  const movsMapRef = useRef(movsMap);
+  movsMapRef.current = movsMap;
+
+  // Cargar movimientos para los tanques que aún no estén en caché
   useEffect(() => {
     const todosIds = reporte.map((r) => r.tanque.id);
-    const faltantes = todosIds.filter((id) => !movsMap[id]);
+    const faltantes = todosIds.filter((id) => !movsMapRef.current[id]);
     if (!faltantes.length) return;
 
     let cancel = false;
@@ -193,14 +196,35 @@ export function ReporteExistenciasModal({ tanques, reporte, onClose }: Props) {
     return () => {
       cancel = true;
     };
-  }, [reporte, movsMap]);
+  }, [reporte]);
 
-  // La caché de movimientos se llenaba una sola vez: con el reporte abierto, los
-  // surtidos nuevos no aparecían hasta refrescar. Al llegar un cambio se invalida
-  // y el efecto de arriba vuelve a consultar todos los tanques.
-  useRealtime(['combustible_tanque_movimientos', 'combustible_tanques', 'combustible_adjuntos'], () => {
-    setMovsMap({});
-  }, { pollMs: 30000 });
+  const refrescarMovsEnSitio = useCallback(async () => {
+    const todosIds = reporte.map((r) => r.tanque.id);
+    if (!todosIds.length) return;
+    const resultados = await Promise.all(
+      todosIds.map(async (id) => {
+        try {
+          const ms = await listMovimientosTanque(id);
+          return { id, ms, ok: true as const };
+        } catch {
+          return { id, ms: [] as MovimientoTanque[], ok: false as const };
+        }
+      }),
+    );
+    setMovsMap((prev) => {
+      const next = { ...prev };
+      for (const res of resultados) {
+        if (res.ok) next[res.id] = res.ms;
+      }
+      return next;
+    });
+  }, [reporte]);
+
+  // Refresca en sitio solo cuando llega un evento real de Supabase Realtime (sin polling
+  // periódico ni vaciado de caché), para no resetear ni parpadear filtros mientras se revisa.
+  useRealtime(['combustible_tanque_movimientos', 'combustible_tanques'], () => {
+    void refrescarMovsEnSitio();
+  });
 
   // Cálculo de corte (apertura, flujo en periodo, cierre y valoración) para cada tanque
   const cortesPorTanque = useMemo(() => {
