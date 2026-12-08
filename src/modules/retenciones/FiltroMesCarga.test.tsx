@@ -17,4 +17,24 @@ describe('botones visibles para filtrar el buzón', () => {
     expect(mesAnteriorCarga('2026-01')).toBe('2025-12');
     expect(mesAnteriorCarga('2026-12')).toBe('2026-11');
   });
+  it('muestra campos de rango desde/hasta y selector de criterio de fecha cuando se habilitan', () => {
+    const html = renderToStaticMarkup(
+      <FiltroMesCarga
+        mes=""
+        onChange={() => {}}
+        desde="2026-12-01"
+        hasta="2026-12-03"
+        onDesdeChange={() => {}}
+        onHastaChange={() => {}}
+        campoFecha="factura"
+        onCampoFechaChange={() => {}}
+      />,
+    );
+    expect(html).toContain('type="date"');
+    expect(html).toContain('2026-12-01');
+    expect(html).toContain('2026-12-03');
+    expect(html).toContain('Limpiar fechas');
+    expect(html).toContain('Fecha de factura');
+    expect(html).toContain('Por fecha de factura, más recientes primero.');
+  });
 });

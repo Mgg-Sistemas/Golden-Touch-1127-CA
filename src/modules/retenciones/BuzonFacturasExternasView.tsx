@@ -1,7 +1,7 @@
 import { EditarFacturaBuzon } from './EditarFacturaBuzon';
 import { FiltroMesCarga } from './FiltroMesCarga';
 import { totalizarFacturasBuzon as totalizar } from './facturasCargadasReporte';
-import { mesCargaBuzon, nombreMesCarga, ordenarCargasBuzon } from './mesesBuzon';
+import { filtrarPorFechaBuzon, mesCargaBuzon, mesSegunCampoBuzon, nombreMesCarga, type CampoFechaBuzon } from './mesesBuzon';
 import { Fragment } from 'react';
 /* ============================================================
    Golden Touch · Retenciones · Buzón de Facturas Externas y Multi-Empresa
@@ -96,6 +96,9 @@ export function BuzonFacturasExternasView({
   const [estatusFiltro, setEstatusFiltro] = useState<string>('todas');
   const [busqueda, setBusqueda] = useState('');
   const [mesCarga, setMesCarga] = useState(() => mesCargaBuzon(new Date().toISOString()));
+  const [fechaDesde, setFechaDesde] = useState('');
+  const [fechaHasta, setFechaHasta] = useState('');
+  const [campoFecha, setCampoFecha] = useState<CampoFechaBuzon>('carga');
 
   // Sincronizar automáticamente el filtro cuando la empresa activa en el banner cambia
   useEffect(() => {
@@ -211,9 +214,18 @@ export function BuzonFacturasExternasView({
     }
   };
 
+  const facturasPorFecha = useMemo(() => {
+    return filtrarPorFechaBuzon(facturas, {
+      mes: mesCarga,
+      desde: fechaDesde,
+      hasta: fechaHasta,
+      campoFecha,
+    });
+  }, [facturas, mesCarga, fechaDesde, fechaHasta, campoFecha]);
+
   // Filtrado
   const facturasFiltradas = useMemo(() => {
-    return ordenarCargasBuzon(facturas, mesCarga).filter((f) => {
+    return facturasPorFecha.filter((f) => {
       if (empresaFiltro !== 'todas') {
         const empSel = empresas.find((e) => e.id === empresaFiltro);
         const esGtFiltro =
@@ -249,11 +261,11 @@ export function BuzonFacturasExternasView({
       }
       return true;
     });
-  }, [facturas, empresas, empresaFiltro, estatusFiltro, busqueda, mesCarga]);
+  }, [facturasPorFecha, empresas, empresaFiltro, estatusFiltro, busqueda]);
 
   // Facturas base de la empresa para totales
   const facturasEmpresaBase = useMemo(() => {
-    const delMes = ordenarCargasBuzon(facturas, mesCarga);
+    const delMes = facturasPorFecha;
     if (empresaFiltro === 'todas') return delMes;
     const empSel = empresas.find((e) => e.id === empresaFiltro);
     const esGtFiltro =
@@ -280,7 +292,7 @@ export function BuzonFacturasExternasView({
         (empSel?.nombre && f.empresaNombre && f.empresaNombre.trim().toLowerCase() === empSel.nombre.trim().toLowerCase())
       );
     });
-  }, [facturas, empresas, empresaFiltro, mesCarga]);
+  }, [facturasPorFecha, empresas, empresaFiltro]);
 
   // Totales del buzón (de la empresa elegida o de todas)
   const totales = useMemo(() => {
@@ -298,11 +310,11 @@ export function BuzonFacturasExternasView({
   const porEmpresa = useMemo(() => {
     return empresas
       .map((emp) => {
-        const suyas = ordenarCargasBuzon(facturas, mesCarga).filter((f) => f.empresaId === emp.id);
+        const suyas = facturasPorFecha.filter((f) => f.empresaId === emp.id);
         return { emp, cantidad: suyas.length, bs: totalizar(suyas).bs };
       })
       .filter((x) => x.cantidad > 0);
-  }, [empresas, facturas, mesCarga]);
+  }, [empresas, facturasPorFecha]);
 
   const recibidasTodas = useMemo(() => facturas.filter((f) => f.estatus === 'recibida').length, [facturas]);
 
@@ -465,7 +477,16 @@ export function BuzonFacturasExternasView({
             </div>
           </div>
 
-          <FiltroMesCarga mes={mesCarga} onChange={setMesCarga} />
+          <FiltroMesCarga
+            mes={mesCarga}
+            onChange={setMesCarga}
+            desde={fechaDesde}
+            hasta={fechaHasta}
+            onDesdeChange={setFechaDesde}
+            onHastaChange={setFechaHasta}
+            campoFecha={campoFecha}
+            onCampoFechaChange={setCampoFecha}
+          />
           {/* Barra de Filtros */}
           <div className="buzon-desktop-filtros">
             <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap', flex: 1 }}>
@@ -555,7 +576,13 @@ export function BuzonFacturasExternasView({
 
                     return (
                       <Fragment key={fac.id}>
-                      {(indice === 0 || mesCargaBuzon(fac.createdAt) !== mesCargaBuzon(facturasFiltradas[indice - 1].createdAt)) && <tr><th colSpan={8} style={{ padding: '.7rem', background: 'var(--surface-2)' }}>{nombreMesCarga(mesCargaBuzon(fac.createdAt))} · mes de carga</th></tr>}
+                      {(indice === 0 || mesSegunCampoBuzon(fac, campoFecha) !== mesSegunCampoBuzon(facturasFiltradas[indice - 1], campoFecha)) && (
+                        <tr>
+                          <th colSpan={8} style={{ padding: '.7rem', background: 'var(--surface-2)' }}>
+                            {nombreMesCarga(mesSegunCampoBuzon(fac, campoFecha))} · {campoFecha === 'factura' ? 'mes de factura' : 'mes de carga'}
+                          </th>
+                        </tr>
+                      )}
                       <tr style={{ borderBottom: '1px solid var(--border)' }}>
                         <td style={{ padding: '0.65rem 0.8rem' }}>
                           <span className="buzon-card-empresa">

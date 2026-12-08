@@ -1,6 +1,6 @@
 import { EditarFacturaBuzon } from './EditarFacturaBuzon';
 import { FiltroMesCarga } from './FiltroMesCarga';
-import { mesCargaBuzon, nombreMesCarga, ordenarCargasBuzon } from './mesesBuzon';
+import { filtrarPorFechaBuzon, mesCargaBuzon, mesSegunCampoBuzon, nombreMesCarga, type CampoFechaBuzon } from './mesesBuzon';
 import { Fragment } from 'react';
 /* ============================================================
    Golden Touch · Retenciones · Buzón Móvil de Facturas
@@ -116,6 +116,9 @@ export function RetencionesMovilView() {
   const [sonidoHabilitado, setSonidoHabilitado] = useState(isSonidoRetencionesHabilitado());
   const [busqueda, setBusqueda] = useState('');
   const [mesCarga, setMesCarga] = useState(() => mesCargaBuzon(new Date().toISOString()));
+  const [fechaDesde, setFechaDesde] = useState('');
+  const [fechaHasta, setFechaHasta] = useState('');
+  const [campoFecha, setCampoFecha] = useState<CampoFechaBuzon>('carga');
   const [estatusFiltro, setEstatusFiltro] = useState<string>('todas');
   // Para avisar solo cuando ENTRA una factura nueva: por el SELLO de creación más
   // reciente, no por el conteo. Si entra 1 y se borra 1 en la misma recarga el conteo
@@ -187,10 +190,15 @@ export function RetencionesMovilView() {
   const facturasFiltradas = useMemo(() => {
     // C-h: además del filtro por empresa (chips), búsqueda por texto y filtro de
     // estado, como la vista PC, para organizar aunque no se sepa qué se busca.
-    let xs = ordenarCargasBuzon(facturas, mesCarga).filter((f) => empresaFiltro === 'todas' || f.empresaId === empresaFiltro);
+    let xs = filtrarPorFechaBuzon(facturas, {
+      mes: mesCarga,
+      desde: fechaDesde,
+      hasta: fechaHasta,
+      campoFecha,
+    }).filter((f) => empresaFiltro === 'todas' || f.empresaId === empresaFiltro);
     if (estatusFiltro !== 'todas') xs = xs.filter((f) => f.estatus === estatusFiltro);
     return filtrarPorTexto(xs, busqueda);
-  }, [facturas, empresaFiltro, estatusFiltro, busqueda, mesCarga]);
+  }, [facturas, empresaFiltro, estatusFiltro, busqueda, mesCarga, fechaDesde, fechaHasta, campoFecha]);
 
   const empresaSeleccionadaNombre = useMemo(() => {
     if (empresaFiltro === 'todas') return 'todas las empresas';
@@ -388,7 +396,16 @@ export function RetencionesMovilView() {
                 ) : null;
               })()}
 
-              <FiltroMesCarga mes={mesCarga} onChange={setMesCarga} />
+              <FiltroMesCarga
+                mes={mesCarga}
+                onChange={setMesCarga}
+                desde={fechaDesde}
+                hasta={fechaHasta}
+                onDesdeChange={setFechaDesde}
+                onHastaChange={setFechaHasta}
+                campoFecha={campoFecha}
+                onCampoFechaChange={setCampoFecha}
+              />
               {/* C-h: búsqueda + filtro de estado (como la vista PC) */}
               <div className="buzon-movil-filtros" style={{ display: 'flex', flexDirection: 'column', gap: '.5rem', margin: '.5rem 0' }}>
                 <input
@@ -460,7 +477,9 @@ export function RetencionesMovilView() {
 
                     return (
                       <Fragment key={fac.id}>
-                      {(indice === 0 || mesCargaBuzon(fac.createdAt) !== mesCargaBuzon(facturasFiltradas[indice - 1].createdAt)) && <h3>{nombreMesCarga(mesCargaBuzon(fac.createdAt))} · mes de carga</h3>}
+                      {(indice === 0 || mesSegunCampoBuzon(fac, campoFecha) !== mesSegunCampoBuzon(facturasFiltradas[indice - 1], campoFecha)) && (
+                        <h3>{nombreMesCarga(mesSegunCampoBuzon(fac, campoFecha))} · {campoFecha === 'factura' ? 'mes de factura' : 'mes de carga'}</h3>
+                      )}
                       <div className="buzon-card">
                         <div className="buzon-card-header">
                           <span className="buzon-card-empresa">
