@@ -67,6 +67,8 @@ import { ReporteDinamicoCasiteritaModal } from './ReporteDinamicoCasiteritaModal
 import { analizarExcel, descargarPlantillaExcel, type AnalisisImport } from './inventarioBulk';
 import { InventarioFilterbar, type FilterValues } from './InventarioFilterbar';
 import { coincideBusquedaProducto, rutaDetalleProducto } from './busquedaProductos';
+import { PaginacionBarra } from './PaginacionBarra';
+import { paginarLista } from './paginacionLista';
 import {
   ALMACEN_GENERAL,
   ALMACEN_MINA,
@@ -282,6 +284,14 @@ export function InventarioPage({ deposito: propDeposito }: { deposito?: Deposito
   const filtered = useMemo<ProductoDecorado[]>(
     () => decorated.filter((p) => coincideFiltros(p, ui)),
     [decorated, ui],
+  );
+  const [paginaProductos, setPaginaProductos] = useState(1);
+  useEffect(() => {
+    setPaginaProductos(1);
+  }, [ui, deposito]);
+  const paginacionProductos = useMemo(
+    () => paginarLista(filtered, paginaProductos),
+    [filtered, paginaProductos],
   );
 
   // «No lo veo en el inventario»: si la ficha pertenece a otro depósito, no la
@@ -793,14 +803,24 @@ export function InventarioPage({ deposito: propDeposito }: { deposito?: Deposito
           {loading ? (
             <EmptyState message="Cargando productos…" icon="◔" />
           ) : (
-            <ProductosTable
-              rows={filtered}
-              onView={openVer}
-              onEdit={openEditar}
-              onMovimiento={openMovimiento}
-              onToggleEstado={askToggleEstado}
-              canWrite={canWrite}
-            />
+            <>
+              <ProductosTable
+                rows={paginacionProductos.items}
+                onView={openVer}
+                onEdit={openEditar}
+                onMovimiento={openMovimiento}
+                onToggleEstado={askToggleEstado}
+                canWrite={canWrite}
+              />
+              <PaginacionBarra
+                pagina={paginacionProductos.pagina}
+                totalPaginas={paginacionProductos.totalPaginas}
+                totalItems={paginacionProductos.totalItems}
+                desde={paginacionProductos.desde}
+                hasta={paginacionProductos.hasta}
+                onCambiarPagina={setPaginaProductos}
+              />
+            </>
           )}
         </>
       )}

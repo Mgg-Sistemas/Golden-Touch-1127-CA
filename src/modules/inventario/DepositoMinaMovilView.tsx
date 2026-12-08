@@ -39,6 +39,8 @@ import { registrarMovimiento } from './movimientos.repository';
 import { ProductoDuplicadoModal } from './ProductoDuplicadoModal';
 import { movimientoSumarStockDuplicado, requiereValidacionDuplicados } from './duplicadosDeposito';
 import { coincideBusquedaProducto } from './busquedaProductos';
+import { PaginacionBarra } from './PaginacionBarra';
+import { ITEMS_POR_PAGINA_INVENTARIO, paginarLista } from './paginacionLista';
 import { esCategoriaReal } from './categoriaReal';
 import {
   ALMACEN_DANADOS,
@@ -80,8 +82,7 @@ import { armarNotaConSolicitadoPor } from './solicitantesMovil';
 type Dep = InfoDeposito;
 /** Destino «otro sistema» del traslado (puente a MGG Los Pinos). No es un almacén de aquí. */
 const DESTINO_MGG = '__mgg_los_pinos__';
-/** Cuántos productos se listan sin buscar: en el teléfono no se recorre el inventario entero. */
-const SIN_BUSCAR = 15;
+/** Paginación de productos en vista móvil: 15 ítems por página (ver paginacionLista.ts). */
 
 const errMsg = (e: unknown, d: string) => (e instanceof Error ? e.message : d);
 
@@ -202,11 +203,19 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
   );
 
   const lista = useMemo(() => {
-    if (!busca.trim()) return productos.slice(0, SIN_BUSCAR);
+    if (!busca.trim()) return productos;
     // Igual que en PC: por palabras, SKU y detalle. «TIZA DE HERRERÍA» debe
     // encontrar la ficha real «TIZA PARA HERRERÍA», no responder que no existe.
     return productos.filter((p) => coincideBusquedaProducto(p, busca));
   }, [productos, busca]);
+  const [paginaLista, setPaginaLista] = useState(1);
+  useEffect(() => {
+    setPaginaLista(1);
+  }, [busca, deposito]);
+  const paginacion = useMemo(
+    () => paginarLista(lista, paginaLista, ITEMS_POR_PAGINA_INVENTARIO),
+    [lista, paginaLista],
+  );
 
   function volver() { setPaso('inicio'); setElegido(null); }
   const guardado = async () => { volver(); await reload().catch(() => {}); };
@@ -551,10 +560,10 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
           <h2>
             {busca.trim()
               ? `${lista.length} encontrado(s)`
-              : `Productos ${esMina ? 'del depósito' : 'del inventario'} (${productos.length})${productos.length > SIN_BUSCAR ? ` · se ven ${SIN_BUSCAR}, busca para ver el resto` : ''}`}
+              : `Productos ${esMina ? 'del depósito' : 'del inventario'} (${productos.length})${productos.length > ITEMS_POR_PAGINA_INVENTARIO ? ` · página ${paginacion.pagina} de ${paginacion.totalPaginas}` : ''}`}
           </h2>
           {!loading && !productos.length && <p className="muted">{DEP.nombre} no tiene productos todavía. Carga el primero con «Producto nuevo».</p>}
-          {lista.map((p) => (
+          {paginacion.items.map((p) => (
             <button key={p.id} type="button" className="surt-mov"
               onClick={() => { if (canWrite) { setElegido(p); if (paso === 'inicio') setPaso('entrada'); } }}
               disabled={!canWrite || (pideStock && !(Number(p.stock) > 0))}>
@@ -568,6 +577,15 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
               </span>
             </button>
           ))}
+          <PaginacionBarra
+            pagina={paginacion.pagina}
+            totalPaginas={paginacion.totalPaginas}
+            totalItems={paginacion.totalItems}
+            desde={paginacion.desde}
+            hasta={paginacion.hasta}
+            onCambiarPagina={setPaginaLista}
+            compacto
+          />
         </section>
       )}
     </div>
