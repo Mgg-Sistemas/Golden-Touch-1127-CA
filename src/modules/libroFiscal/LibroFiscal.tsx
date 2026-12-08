@@ -447,11 +447,11 @@ export function LibroFiscalView({ reportesEnPestana = false, canWrite = true, ac
   useEffect(() => {
     if (!conR10 || vista !== 'sin') return;
     let vigente = true;
-    listNoAplica({ desde: desde || undefined, hasta: hasta || undefined })
+    listNoAplica({ desde: desde || undefined, hasta: hasta || undefined, empresaId })
       .then((xs) => { if (vigente) { setNoAplica(xs); setErrorNoAplica(null); } })
       .catch((e) => { if (vigente) { setNoAplica([]); setErrorNoAplica(e instanceof Error ? e.message : 'No se pudieron leer las decisiones de «no aplica».'); } });
     return () => { vigente = false; };
-  }, [conR10, vista, desde, hasta]);
+  }, [conR10, vista, desde, hasta, empresaId]);
   const noAplicaVisibles = useMemo(
     () => (conR10 ? filasNoAplica(noAplica, { texto, tipo, direccion, estado }) : []),
     [conR10, noAplica, texto, tipo, direccion, estado],
@@ -1771,7 +1771,7 @@ export function LibroFiscalView({ reportesEnPestana = false, canWrite = true, ac
           onHecho={async () => { setFacturaVarias(false); setRetenerSobre(null); setRetenerSobreAdjunto(null); setSemillaCompra(undefined); await reload().catch(() => { /* se reintenta al filtrar */ }); }} />
       )}
       {verFacturas && (
-        <FacturasRegistradas puedeRetener={canWrite} config={config}
+        <FacturasRegistradas puedeRetener={canWrite} config={config} empresaId={empresaId}
           onRetener={(f) => { setVerFacturas(false); setRetenerSobre(f); setFacturaVarias(true); }}
           onClose={() => setVerFacturas(false)} />
       )}
@@ -2528,7 +2528,7 @@ export function RegistrarRetencionModal({ semilla, actor, actorName, onClose, on
         <div className="form-row" style={{ flex: '1 1 140px' }}>
           <label>N° de factura</label>
           {conR10 && (direccion === 'practicada' || elegida) ? (
-            <BuscadorFactura valor={facturaNumero} onTexto={setFacturaNumero} proveedorId={proveedorId || null}
+            <BuscadorFactura valor={facturaNumero} onTexto={setFacturaNumero} proveedorId={proveedorId || null} empresaId={empresaId}
               onElegir={elegirFactura} elegida={elegida} onSoltar={() => setElegida(null)} />
           ) : (
             <input className="input mono" value={facturaNumero} onChange={(e) => setFacturaNumero(e.target.value)} placeholder="Número fiscal (no el código de la OC)" />

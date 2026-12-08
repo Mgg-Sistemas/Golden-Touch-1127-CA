@@ -31,8 +31,11 @@ describe('errores de la base en texto de pantalla', () => {
   it('permiso por su código; el régimen solo cuando lo dice la base; un único sin nombre no es «número de comprobante»', () => {
     expect(errorRetencion({ code: '42501', message: 'permission denied' }).message).toContain('permiso');
     const regimen = 'La empresa no puede retener IVA: no está marcada como agente de retención de IVA.';
+    const regimenRreg = 'La empresa no retiene IVA en esa fecha: su Régimen (Parámetros › Régimen) no la habilita.';
     expect(errorRetencion({ code: '23514', message: regimen }).message).toBe(regimen);
+    expect(errorRetencion({ code: '23514', message: regimenRreg }).message).toBe(regimenRreg);
     expect(errorRetencion({ code: '23514', message: 'check_violation' }).message).not.toMatch(/régimen/);
+    expect(errorRetencion({ code: '23514', message: 'violates check constraint', details: 'Failing row violates check constraint "retenciones_forma"' }).message).toMatch(/1 a 30 caracteres/);
     expect(errorRetencion({ code: '23505', message: 'duplicate key' }).message).not.toMatch(/comprobante/);
     expect(errorRetencion({ code: '23505', message: 'duplicate key value violates unique constraint "retenciones_comprobante_propio_uk"' }).message).toContain('ya se dio');
   });

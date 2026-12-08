@@ -89,6 +89,9 @@ const RESTRICCIONES: Record<string, string> = {
   retencion_documentos_porcentajes: 'La alícuota del IVA de la factura va de 0 a 100.',
   retencion_documentos_tasa_positiva: 'La tasa de cambio de la factura tiene que ser mayor que 0.',
   retencion_documentos_moneda: 'La moneda de la factura es Bs o USD.',
+  retenciones_impuesto_causado_check: 'El impuesto causado no puede ser negativo.',
+  retenciones_monto_sin_derecho_credito_iva_check: 'El monto sin derecho a crédito fiscal IVA no puede ser negativo.',
+  proveedores_rif_requerido: 'Falta el RIF del proveedor.',
   retencion_entes_rif_forma: 'El RIF del ente no es válido: letra V, E, J, P o G y 9 números (los guiones no cuentan).',
   retencion_ente_impuestos_desde_rango: 'La fecha «desde» va entre 2000 y 2100.',
   retencion_ente_logos_desde_rango: 'La fecha «desde» del logo va entre 2000 y 2100.',
@@ -221,13 +224,23 @@ export function codigoRet(mensaje: string | null | undefined): string | null {
   return m ? m[0] : null;
 }
 
+export interface ErrorBase {
+  code?: string;
+  message?: string;
+  details?: string | null;
+  hint?: string | null;
+}
+
+const ES_INGLES_PG = /\b(violates|null value|invalid input|check constraint|foreign key|unique constraint|new row|for relation|check_violation)\b/i;
+
 /** Un error de Supabase/PostgREST → un Error con texto de pantalla. */
 export function errorRetencion(
-  e: { code?: string; message?: string } | null | undefined,
+  e: ErrorBase | null | undefined,
   porDefecto = 'No se pudo completar la operación.',
   textos: TextosError = {},
 ): Error {
   const code = e?.code ?? '';
+  const details = String(e?.details ?? '');
   const ret = codigoRet(e?.message);
   if (ret === 'RET_PERFIL_DESDE') {
     const fecha = String(e?.message ?? '').match(/\d{2}\/\d{2}\/\d{4}/)?.[0];
@@ -269,27 +282,31 @@ export function errorRetencion(
   if (code === '42501') return new Error(TEXTOS.RET_SIN_PERMISO);
   // D41, Lote 3: cada rechazo de Postgres por su nombre, en español; nada en inglés.
   if (code === '23514') {
-    const restriccion = textoRestriccion(mensaje);
+    const restriccion = textoRestriccion(mensaje) ?? textoRestriccion(details);
     if (restriccion) return new Error(restriccion);
-    // El régimen de la empresa (trigger retencion_agente_valido) ya viene redactado.
-    if (/^La empresa no puede/.test(mensaje)) return new Error(mensaje);
+    // El régimen de la empresa (trigger retencion_agente_valido) u otro trigger ya redactado en español.
+    if (/^La empresa no (puede|retiene)/i.test(mensaje)) return new Error(mensaje);
+    if (mensaje.trim().includes(' ') && !ES_INGLES_PG.test(mensaje)) return new Error(mensaje);
     if (textos.regla) return new Error(textos.regla);
-    const n = nombreEntreComillas(mensaje, /constraint "([a-z0-9_]+)"/i);
+    const n = nombreEntreComillas(mensaje, /constraint "([a-z0-9_]+)"/i)
+      ?? nombreEntreComillas(details, /constraint "([a-z0-9_]+)"/i);
     return new Error(`Un dato no cumple una regla de la base${n ? ` (${n})` : ''}: revisa lo que escribiste.`);
   }
   if (code === '23505') {
-    const unico = textoUnico(mensaje);
+    const unico = textoUnico(mensaje) ?? textoUnico(details);
     if (unico) return new Error(unico);
     if (textos.unico) return new Error(textos.unico);
     return new Error('Ya existe un registro igual: revisa que no esté repetido.');
   }
   if (code === '23502') {
-    const col = nombreEntreComillas(mensaje, /column "([a-z0-9_]+)"/i);
+    const col = nombreEntreComillas(mensaje, /column "([a-z0-9_]+)"/i)
+      ?? nombreEntreComillas(details, /column "([a-z0-9_]+)"/i);
     return new Error(`Falta ${col ? COLUMNAS[col] ?? `«${col.replace(/_/g, ' ')}»` : 'un dato obligatorio'}.`);
   }
   if (code === '23503') {
     if (/update or delete on table/i.test(mensaje)) return new Error('No se puede borrar: otros datos lo usan.');
     if (/impuesto_clave/i.test(mensaje)) return new Error('Ese impuesto no existe en la base (revisa «Impuestos y reglas»).');
+    if (/empresa_id|empresa_fk/i.test(`${mensaje} ${details}`)) return new Error('La empresa receptora seleccionada no existe en el catálogo.');
     return new Error('Un dato elegido ya no existe (se borró o no está en el catálogo): vuelve a elegirlo.');
   }
   if (code === '22P02') return new Error('Un dato tiene un formato inválido (número, fecha o identificador): revisa lo que escribiste.');

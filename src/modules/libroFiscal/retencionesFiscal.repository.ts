@@ -796,9 +796,11 @@ async function retencionVigenteDeLaFactura(input: NuevaRetencion): Promise<Reten
   const factura = normalizarFactura(input.facturaNumero);
   if (input.tipo === 'igtf' || !factura || !input.contraparteRif?.trim()) return null;
   const cola = factura.match(/\d+$/)?.[0] ?? factura;
-  const { data, error } = await supabase.from(T_RETENCIONES).select('*')
+  let q = supabase.from(T_RETENCIONES).select('*')
     .eq('rol', rolAGt(input.direccion)).eq('tipo', tipoAGt(input.tipo)).neq('estado', 'anulada')
     .ilike('factura_nro', `%${cola}%`);
+  if (input.empresaId) q = q.eq('empresa_id', input.empresaId);
+  const { data, error } = await q;
   if (error) throw error;
   return retencionYaRegistrada((data ?? []).map((r) => aRetencion(r as Record<string, unknown>)), input);
 }
@@ -857,7 +859,7 @@ export function filaGtDeNueva(input: NuevaRetencion, numero: { entero: number | 
  * solo para las practicadas (VF): una recibida anulada se vuelve a registrar
  * con el mismo número del cliente sin chocar.
  */
-function errorLegible(e: { code?: string; message?: string }): Error {
+function errorLegible(e: { code?: string; message?: string; details?: string | null; hint?: string | null }): Error {
   // D41: el único del número de comprobante lo dice errorRetencion por su nombre; otro único dice lo suyo.
   return errorRetencion(e, 'No se pudo registrar la retención.', { unico: 'Ya hay en el libro un comprobante de ese impuesto con el mismo número. Revisa el número del comprobante.' });
 }

@@ -13,7 +13,7 @@
    ============================================================ */
 import { supabase } from '@/shared/lib/supabase';
 import { errorRetencion } from './erroresRetencion';
-import { tablaDisponible } from './disponibilidad';
+import { columnaDisponible, multiEmpresaDisponible, tablaDisponible } from './disponibilidad';
 import { configDeFecha } from './parametros.repository';
 import { aRetencion, tipoDeGt } from './retencionesFiscal.repository';
 import {
@@ -46,6 +46,7 @@ export interface FacturaResumen {
   razonSocial: string | null;
   docKind: 'oc' | 'compra_directa' | 'servicio_directo' | 'manual';
   docId: string | null;
+  empresaId?: string | null;
   createdAt: string;
   /** Impuesto (clave GT: IVA, ISLR…) → lo retenido (líneas no anuladas). */
   retenido: Record<string, RetenidoImpuesto>;
@@ -72,7 +73,7 @@ export function aFacturaResumen(r: Record<string, unknown>): FacturaResumen {
     facturaTotal: num(r.factura_total), exento: num(r.exento), ivaMonto: num(r.iva_monto), moneda: String(r.moneda ?? 'Bs'), tasa: num(r.tasa),
     proveedorId: texto(r.proveedor_id), rif: texto(r.rif), razonSocial: texto(r.razon_social),
     docKind: r.orden_id ? 'oc' : r.compra_directa_id ? 'compra_directa' : r.servicio_directo_id ? 'servicio_directo' : 'manual',
-    docId: texto(r.orden_id ?? r.compra_directa_id ?? r.servicio_directo_id), createdAt: String(r.created_at ?? ''),
+    docId: texto(r.orden_id ?? r.compra_directa_id ?? r.servicio_directo_id), empresaId: texto(r.empresa_id), createdAt: String(r.created_at ?? ''),
     retenido, decisiones: (r.decisiones as Record<string, string> | null) ?? {},
     pendientes: Array.isArray(r.pendientes) ? (r.pendientes as string[]) : [], retenible: r.retenible === true,
   };
@@ -87,6 +88,7 @@ export const textoBusqueda = (t: string) => t.trim().toLowerCase().replace(/[%_]
 export interface FiltroFacturas {
   texto?: string;
   proveedorId?: string | null;
+  empresaId?: string | null;
   soloRetenibles?: boolean;
   desde?: string;
   hasta?: string;
@@ -98,6 +100,9 @@ export async function listFacturasResumen(f: FiltroFacturas = {}): Promise<Factu
   let q = supabase.from(V_RESUMEN).select('*');
   if (f.soloRetenibles) q = q.eq('retenible', true);
   if (f.proveedorId) q = q.eq('proveedor_id', f.proveedorId);
+  if (f.empresaId && (await columnaDisponible(V_RESUMEN, 'empresa_id').catch(() => false))) {
+    q = q.eq('empresa_id', f.empresaId);
+  }
   const t = textoBusqueda(f.texto ?? '');
   if (t) q = q.ilike('buscar', `%${t}%`);
   if (f.desde) q = q.gte('factura_fecha', f.desde);
@@ -108,8 +113,8 @@ export async function listFacturasResumen(f: FiltroFacturas = {}): Promise<Factu
 }
 
 /** El buscador del N° de factura: solo las que todavía tienen algo por retener. */
-export const buscarFacturasRetenibles = (texto: string, proveedorId?: string | null) =>
-  listFacturasResumen({ texto, proveedorId, soloRetenibles: true, limite: 15 });
+export const buscarFacturasRetenibles = (texto: string, proveedorId?: string | null, empresaId?: string | null) =>
+  listFacturasResumen({ texto, proveedorId, empresaId, soloRetenibles: true, limite: 15 });
 
 /**
  * Retiene después contra una factura ya registrada: las líneas van con la UT
@@ -167,10 +172,12 @@ export function aNoAplica(r: Record<string, unknown>): NoAplicaRegistrado {
 }
 
 /** Las decisiones «no aplica» registradas (las más nuevas primero), en un rango de fechas de la decisión. */
-export async function listNoAplica(f: { desde?: string; hasta?: string } = {}): Promise<NoAplicaRegistrado[]> {
+export async function listNoAplica(f: { desde?: string; hasta?: string; empresaId?: string | null } = {}): Promise<NoAplicaRegistrado[]> {
+  const conEmpresa = Boolean(f.empresaId) && (await multiEmpresaDisponible().catch(() => false));
   let q = supabase.from('retencion_decisiones')
-    .select('*, retencion_documentos(factura_nro, factura_fecha, razon_social, rif, orden_id, compra_directa_id, servicio_directo_id), retencion_motivos_no_aplica(texto)')
+    .select(`*, ${conEmpresa ? 'retencion_documentos!inner' : 'retencion_documentos'}(factura_nro, factura_fecha, razon_social, rif, orden_id, compra_directa_id, servicio_directo_id${conEmpresa ? ', empresa_id' : ''}), retencion_motivos_no_aplica(texto)`)
     .eq('decision', 'no_aplica');
+  if (conEmpresa && f.empresaId) q = q.eq('retencion_documentos.empresa_id', f.empresaId);
   if (f.desde) q = q.gte('created_at', `${f.desde}T00:00:00`);
   if (f.hasta) q = q.lte('created_at', `${f.hasta}T23:59:59`);
   const { data, error } = await q.order('created_at', { ascending: false }).limit(500);

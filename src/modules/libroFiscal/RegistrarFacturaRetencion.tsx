@@ -384,7 +384,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
       Promise.all([
         listRetencionesPendientes(configBase.estadosKanbanRetencion).catch(() => [] as RetencionItem[]),
         listRetencionesHechas().catch(() => [] as RetencionItem[]),
-        listRetenciones({ direccion: 'practicada' }).catch(() => []),
+        listRetenciones({ direccion: 'practicada', empresaId: empresaId ?? undefined }).catch(() => []),
         esGtRegistro ? facturasPorRegistrar().catch(() => [] as FacturaDeOrigen[]) : Promise.resolve([] as FacturaDeOrigen[]),
         listFacturasBuzon().catch(() => [] as FacturaExternaBuzon[]),
       ])
@@ -1264,7 +1264,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
       if (errBase1808) return `${labelImpuesto(l.tipo)}: ${errBase1808}`;
     }
     for (const l of lineas) {
-      if (direccion === 'practicada' && !puedePracticarEmpresa(l.tipo, config)) {
+      if (direccion === 'practicada' && !puedePracticarEmpresa(l.tipo, configEfectiva)) {
         if (l.tipo === 'iva') {
           return 'La empresa no está configurada como Agente de Retención de IVA en Parámetros (Providencia SNAT/2025/000054). Debes remover la retención de IVA para registrar.';
         }
@@ -2205,7 +2205,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
           <div className="form-row" style={{ flex: '1 1 135px' }}>
             <label style={{ whiteSpace: 'nowrap' }}>{tipoDocumento === 'factura' ? 'N° de factura' : tipoDocumento === 'nota_credito' ? 'N° Nota de crédito' : 'N° Nota de débito'}</label>
             {conR10 && direccion === 'practicada' && tipoDocumento === 'factura' ? (
-              <BuscadorFactura valor={facturaNro} onTexto={(t) => { marcarSucio(); setFacturaNro(t); }} proveedorId={proveedorId || null}
+              <BuscadorFactura valor={facturaNro} onTexto={(t) => { marcarSucio(); setFacturaNro(t); }} proveedorId={proveedorId || null} empresaId={empresaId}
                 onElegir={aplicarDocumento} elegida={documento} onSoltar={s.documento ? undefined : soltarDocumento} />
             ) : (
               <input className="input mono" value={facturaNro} onChange={(e) => { marcarSucio(); setFacturaNro(e.target.value.replace(/[\r\n]/g, '')); }} placeholder="Número fiscal" maxLength={30} />

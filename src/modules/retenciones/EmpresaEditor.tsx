@@ -252,17 +252,23 @@ export function EmpresaEditor({ empresa, modo, onGuardada, onClose, idForm, conf
     setError(null); setGuardando(true);
     try {
       const emp = await guardarEmpresaReceptora(input);
-      if (verFiscal) {
+      if (verFiscal || !esEdicion) {
         try {
           await aplicarRegimenMaestro({
             empresaId: esGt ? 'empresa-golden-touch' : emp.id,
-            esEspecial: esContribuyenteEspecial,
-            desde: hoyVenezuela(),
-            motivo: esContribuyenteEspecial
+            esEspecial: verFiscal ? esContribuyenteEspecial : emp.esContribuyenteEspecial === true,
+            desde: verFiscal ? hoyVenezuela() : '2026-10-01',
+            motivo: (verFiscal ? esContribuyenteEspecial : emp.esContribuyenteEspecial === true)
               ? `Ficha fiscal: Contribuyente Especial (${emp.nombreCorto || emp.nombre})`
               : `Ficha fiscal: Contribuyente Ordinario (${emp.nombreCorto || emp.nombre})`,
-            fuente: esContribuyenteEspecial ? 'Ficha fiscal · Contribuyente Especial' : null,
-            impuestos: impuestosActivosEmp,
+            fuente: (verFiscal ? esContribuyenteEspecial : emp.esContribuyenteEspecial === true) ? 'Ficha fiscal · Contribuyente Especial' : null,
+            impuestos: verFiscal ? impuestosActivosEmp : {
+              ISLR: true,
+              MUNICIPAL: true,
+              IVA: emp.esContribuyenteEspecial === true,
+              IGTF: emp.esContribuyenteEspecial === true,
+              ESTADAL: false,
+            },
           });
         } catch {
           // Si aún no existe la columna empresa_id en retencion_agente_condiciones, la ficha básica igual se guardó

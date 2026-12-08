@@ -201,6 +201,7 @@ export interface FacturaCabecera {
   moneda: string;
   periodo: string | null;
   nota: string | null;
+  empresaId?: string | null;
   createdAt: string;
 }
 
@@ -228,6 +229,7 @@ export function aFacturaCabecera(r: Record<string, unknown>): FacturaCabecera {
     // La cabecera no guarda el período: lo llevan sus líneas (retenciones.comprobante_periodo).
     periodo: periodoDeLineas(r.retenciones) ?? texto(r.periodo ?? r.comprobante_periodo),
     nota: texto(r.nota),
+    empresaId: texto(r.empresa_id),
     createdAt: String(r.created_at ?? ''),
   };
 }
@@ -240,7 +242,7 @@ function periodoDeLineas(lineas: unknown): string | null {
 }
 
 /** Traduce los errores de la función a un texto para la pantalla (códigos RET_* en erroresRetencion). */
-function errorLegibleFactura(e: { code?: string; message?: string }): Error {
+function errorLegibleFactura(e: { code?: string; message?: string; details?: string | null; hint?: string | null }): Error {
   return errorRetencion(e, 'No se pudo registrar la factura.');
 }
 

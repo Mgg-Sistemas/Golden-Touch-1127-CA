@@ -12,11 +12,12 @@ import { buscarFacturasRetenibles, r10Disponible, type FacturaResumen } from './
 import { rotuloImpuesto } from './rotulos';
 import { fechaCorta } from './parametrosR1';
 
-export function BuscadorFactura({ valor, onTexto, proveedorId, onElegir, elegida, onSoltar, deshabilitado = false, placeholder }: {
+export function BuscadorFactura({ valor, onTexto, proveedorId, empresaId, onElegir, elegida, onSoltar, deshabilitado = false, placeholder }: {
   valor: string;
   onTexto: (t: string) => void;
   /** Con proveedor elegido, solo sus facturas. */
   proveedorId?: string | null;
+  empresaId?: string | null;
   onElegir: (f: FacturaResumen) => void;
   /** La factura elegida (el campo se muestra fijo con ella). */
   elegida?: FacturaResumen | null;
@@ -35,10 +36,10 @@ export function BuscadorFactura({ valor, onTexto, proveedorId, onElegir, elegida
     if (!conR10 || elegida || deshabilitado || (!valor.trim() && !proveedorId)) { setOpciones([]); return; }
     const n = ++pedido.current;
     const t = setTimeout(() => {
-      void buscarFacturasRetenibles(valor, proveedorId).then((xs) => { if (n === pedido.current) setOpciones(xs); }).catch(() => { if (n === pedido.current) setOpciones([]); });
+      void buscarFacturasRetenibles(valor, proveedorId, empresaId).then((xs) => { if (n === pedido.current) setOpciones(xs); }).catch(() => { if (n === pedido.current) setOpciones([]); });
     }, 250);
     return () => clearTimeout(t);
-  }, [conR10, valor, proveedorId, elegida, deshabilitado]);
+  }, [conR10, valor, proveedorId, empresaId, elegida, deshabilitado]);
 
   if (elegida) {
     return (
