@@ -64,6 +64,7 @@ const RepuestosPorEquipoPage = lazy(() => import('./modules/maquinaria/Repuestos
 const MaquinariaMovilView = lazy(() => import('./modules/maquinaria/MaquinariaMovilView').then((m) => ({ default: m.MaquinariaMovilView })));
 const TelefonoInicioPage = lazy(() => import('./modules/auth/TelefonoInicioPage').then((m) => ({ default: m.TelefonoInicioPage })));
 const CambiarClavePage = lazy(() => import('./modules/usuarios/CambiarClavePage').then((m) => ({ default: m.CambiarClavePage })));
+const ManualPage = lazy(() => import('./modules/manual/ManualPage').then((m) => ({ default: m.ManualPage })));
 
 function PageLoader() {
   return <div className="p-8 muted">Cargando…</div>;
@@ -175,6 +176,7 @@ export function App() {
           <Route path="usuarios" element={<RequireModule module="usuarios"><Suspense fallback={<PageLoader />}><UsuariosPage /></Suspense></RequireModule>} />
           <Route path="ajustes" element={<RequireModule module="ajustes"><Suspense fallback={<PageLoader />}><AjustesPage /></Suspense></RequireModule>} />
           <Route path="auditoria" element={<RequireModule module="auditoria"><Suspense fallback={<PageLoader />}><AuditoriaPage /></Suspense></RequireModule>} />
+          <Route path="manual" element={<Suspense fallback={<PageLoader />}><ManualPage /></Suspense>} />
           <Route path="telefono" element={<Suspense fallback={<PageLoader />}><TelefonoInicioPage /></Suspense>} />
           <Route path="sin-acceso" element={<SinAccesoPage />} />
         </Route>

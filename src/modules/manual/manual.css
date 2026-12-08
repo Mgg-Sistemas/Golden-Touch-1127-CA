@@ -1,0 +1,240 @@
+/* ============================================================
+   Golden Touch · Centro de Ayuda y Manual Operativo
+   ============================================================ */
+
+.gt-manual {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.gt-manual-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.gt-manual-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.65rem;
+}
+
+.gt-manual-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.gt-manual-tab:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.gt-manual-tab.activa {
+  background: var(--grad-primary-soft);
+  border-color: rgba(255, 138, 0, 0.55);
+  color: var(--primary-3);
+}
+
+.gt-manual-pill-count {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+}
+
+.gt-manual-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.gt-manual-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.gt-manual-chip:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.gt-manual-chip.activa {
+  background: var(--primary);
+  color: #111;
+  border-color: var(--primary);
+  font-weight: 700;
+}
+
+/* Maestro-Detalle para Q&A en escritorio */
+.gt-qa-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 410px) 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.gt-qa-list {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+
+.gt-qa-list-scroll {
+  max-height: 64vh;
+  overflow-y: auto;
+}
+
+.gt-qa-item-btn {
+  width: 100%;
+  text-align: left;
+  padding: 0.8rem 0.95rem;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-left: 3px solid transparent;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  transition: background 0.12s ease;
+}
+
+.gt-qa-item-btn:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.gt-qa-item-btn.activa {
+  background: rgba(255, 138, 0, 0.09);
+  border-left-color: var(--primary);
+}
+
+.gt-qa-detail-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 1.25rem;
+  position: sticky;
+  top: 1rem;
+}
+
+.gt-qa-mobile {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .gt-qa-grid {
+    display: none;
+  }
+  .gt-qa-mobile {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+}
+
+/* Diagramas visuales */
+.gt-diag-leyenda {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.55rem;
+}
+
+.gt-diag-leyenda-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  font-size: 0.78rem;
+}
+
+.gt-diag-nodos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 0.65rem;
+}
+
+.gt-diag-nodo {
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--r-md);
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.gt-diag-nodo.decision {
+  border-color: rgba(245, 177, 51, 0.45);
+  background: rgba(245, 177, 51, 0.06);
+}
+
+.gt-diag-nodo.legal {
+  border-color: rgba(41, 192, 129, 0.45);
+  background: rgba(41, 192, 129, 0.06);
+}
+
+.gt-diag-nodo.riesgo {
+  border-color: rgba(239, 79, 94, 0.45);
+  background: rgba(239, 79, 94, 0.06);
+}
+
+.gt-diag-nodo.regla {
+  border-color: rgba(255, 138, 0, 0.45);
+  background: rgba(255, 138, 0, 0.07);
+}
+
+.gt-diag-svg-box {
+  background: var(--bg-0);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 0.9rem;
+  overflow-x: auto;
+}
+
+.gt-diag-reglas-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.7rem;
+}
+
+.gt-manual-iframe {
+  width: 100%;
+  min-height: 76vh;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg-0);
+}

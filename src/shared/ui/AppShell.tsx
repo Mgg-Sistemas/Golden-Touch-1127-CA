@@ -85,7 +85,6 @@ export function AppShell() {
   const showSistema = true;
   // Manual de Sistema (PDF con capturas): oculto por ahora (se retomará más adelante).
   const MOSTRAR_MANUAL = false;
-  const manualSistemaUrl = `${import.meta.env.BASE_URL}manual-sistema.html`;
   const [notifOpen, setNotifOpen] = useState(false);
   const [descargandoManual, setDescargandoManual] = useState(false);
   // Lo gobierna el panel de permisos (módulo «respaldo»), no el nombre del rol.
@@ -393,14 +392,7 @@ export function AppShell() {
           )}
           {can('auditoria') && <NavItem to="/app/auditoria" icon="🛡️" label="Auditoría" />}
           {can('ajustes') && <NavItem to="/app/ajustes" icon="⚙" label="Ajustes" />}
-          {!filtroMenu && <a
-            href={manualSistemaUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Abrir el manual del sistema"
-          >
-            <span className="icn">📘</span> <span>Menú del Sistema</span>
-          </a>}
+          <NavItem to="/app/manual" icon="📘" label="Manual de Usuario" />
           {!filtroMenu && mostrarRespaldo && (
             <a
               href="#"
