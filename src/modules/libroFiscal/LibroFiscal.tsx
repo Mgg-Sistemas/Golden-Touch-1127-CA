@@ -73,7 +73,7 @@ import {
   type AlicuotasLocales, type CorrelativoEstimado, type DocKind, type NuevaRetencion, type RetencionPracticada, type TipoLicencia,
 } from './retencionesFiscal.repository';
 import { etiquetaDocumentoRespaldo, faltaEnLaCarga, leerMonto, numeroATexto, validarArchivoFacturaObligatorio, validarDocumentoRespaldo } from './validarCarga';
-import { faltaEnDatosFactura, faltaEnFechaRetencion, faltaEnFechaEntrega, faltaEnBaseImponible, avisoEntregaIvaTardia, avisoRetenidoSuperaBase } from './facturaDocumento';
+import { avisoEntregaIvaTardia, avisoRetenidoSuperaBase, errorBaseIncluyeIvaDecreto1808, faltaEnBaseImponible, faltaEnDatosFactura, faltaEnFechaEntrega, faltaEnFechaRetencion } from './facturaDocumento';
 import { montoEscrito, municipioDeLinea } from './lineasRegistro';
 import { CampoMonto } from './CampoMonto';
 import { formatoParaImprimir, r8Disponible } from './formatos.repository';
@@ -2240,6 +2240,11 @@ export function RegistrarRetencionModal({ semilla, actor, actorName, onClose, on
     const faltaEntrega = faltaEnFechaEntrega(fechaEntrega, fechaRetencion, hoyIso()); if (faltaEntrega) { setError(faltaEntrega); return; }
     if ((tipo === 'iva' || tipo === 'islr') && nDec(facturaTotalStr) < 0) { setError('El total de la factura o nota de débito no puede ser negativo.'); return; }
     const faltaBase = faltaEnBaseImponible(esManual ? nDec(baseStr) : calculo.baseImponible); if (faltaBase) { setError(faltaBase); return; }
+    const errBase1808 = errorBaseIncluyeIvaDecreto1808({
+      tipo, direccion, base: esManual ? nDec(baseStr) : calculo.baseImponible,
+      totalFactura: nDec(facturaTotalStr), ivaFactura: nDec(ivaStr),
+    });
+    if (errBase1808) { setError(errBase1808); return; }
     if (!esManual) {
       const tieneSoporte = Boolean(semilla.adjunto || precarga);
       const errorArchivo = validarArchivoFacturaObligatorio(tieneSoporte, archivo);
