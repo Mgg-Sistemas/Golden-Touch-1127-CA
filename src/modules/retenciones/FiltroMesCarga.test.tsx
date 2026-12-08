@@ -34,7 +34,9 @@ describe('botones visibles para filtrar el buzón', () => {
     expect(html).toContain('2026-12-01');
     expect(html).toContain('2026-12-03');
     expect(html).toContain('Limpiar fechas');
+    expect(html).toContain('Fecha de carga');
     expect(html).toContain('Fecha de factura');
+    expect(html).toMatch(/aria-pressed="true"[^>]*>.*Fecha de factura/);
     expect(html).toContain('Por fecha de factura, más recientes primero.');
   });
 });

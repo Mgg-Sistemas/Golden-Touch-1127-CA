@@ -51,18 +51,43 @@ export function FiltroMesCarga({
     onHastaChange?.('');
   };
 
-  return <div role="group" aria-label="Filtrar por mes o rango de fechas" style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap', padding: '.6rem 0' }}>
-    {opciones.map((op) => (
-      <button
-        key={op.texto}
-        type="button"
-        className={`btn btn-sm ${!tieneRango && mes === op.valor ? 'btn-primary' : 'btn-ghost'}`}
-        aria-pressed={!tieneRango && mes === op.valor}
-        onClick={() => seleccionarMes(op.valor)}
-      >
-        {op.texto}
-      </button>
-    ))}
+  return <div role="group" aria-label="Filtrar por mes o rango de fechas" style={{ display: 'flex', gap: '.6rem', alignItems: 'flex-end', flexWrap: 'wrap', padding: '.6rem 0' }}>
+    {onCampoFechaChange && (
+      <div className="form-row" style={{ margin: 0 }}>
+        <label style={{ fontSize: '.76rem', color: 'var(--text-muted)' }}>Filtrar fechas por</label>
+        <div role="group" aria-label="Criterio de fecha" style={{ display: 'inline-flex', gap: '.25rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${campoFecha === 'carga' ? 'btn-primary' : 'btn-ghost'}`}
+            aria-pressed={campoFecha === 'carga'}
+            onClick={() => onCampoFechaChange('carga')}
+          >
+            📥 Fecha de carga
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${campoFecha === 'factura' ? 'btn-primary' : 'btn-ghost'}`}
+            aria-pressed={campoFecha === 'factura'}
+            onClick={() => onCampoFechaChange('factura')}
+          >
+            🧾 Fecha de factura
+          </button>
+        </div>
+      </div>
+    )}
+    <div style={{ display: 'inline-flex', gap: '.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
+      {opciones.map((op) => (
+        <button
+          key={op.texto}
+          type="button"
+          className={`btn btn-sm ${!tieneRango && mes === op.valor ? 'btn-primary' : 'btn-ghost'}`}
+          aria-pressed={!tieneRango && mes === op.valor}
+          onClick={() => seleccionarMes(op.valor)}
+        >
+          {op.texto}
+        </button>
+      ))}
+    </div>
     <label>Elegir mes <input type="month" className="input" value={tieneRango ? '' : mes} onChange={(e) => seleccionarMes(e.target.value)} /></label>
     {(onDesdeChange || onHastaChange) && (
       <>
@@ -73,16 +98,7 @@ export function FiltroMesCarga({
         )}
       </>
     )}
-    {onCampoFechaChange && (
-      <label>
-        Filtrar por{' '}
-        <select className="select sm" aria-label="Criterio de fecha" value={campoFecha} onChange={(e) => onCampoFechaChange(e.target.value as CampoFechaBuzon)}>
-          <option value="carga">Fecha de carga</option>
-          <option value="factura">Fecha de factura</option>
-        </select>
-      </label>
-    )}
-    <small className="muted">
+    <small className="muted" style={{ alignSelf: 'center' }}>
       {campoFecha === 'factura' ? 'Por fecha de factura, más recientes primero.' : 'Por fecha de carga, más recientes primero.'}
     </small>
   </div>;

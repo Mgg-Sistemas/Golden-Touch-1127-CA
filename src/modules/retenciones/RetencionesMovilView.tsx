@@ -1,5 +1,6 @@
 import { EditarFacturaBuzon } from './EditarFacturaBuzon';
 import { FiltroMesCarga } from './FiltroMesCarga';
+import { diaVE } from '@/modules/tesoreria/tasas.repository';
 import { filtrarPorFechaBuzon, mesCargaBuzon, mesSegunCampoBuzon, nombreMesCarga, type CampoFechaBuzon } from './mesesBuzon';
 import { Fragment } from 'react';
 /* ============================================================
@@ -514,7 +515,8 @@ export function RetencionesMovilView() {
                             {montos.alterno && <div className="buzon-card-monto-alt">{montos.alterno}</div>}
                           </div>
                           <div style={{ textAlign: 'right', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                            <div>📅 {date(fac.facturaFecha)}</div>
+                            <div>📅 Fac: {date(fac.facturaFecha)}</div>
+                            <div style={{ fontSize: '0.72rem' }}>📥 Carga: {date(diaVE(fac.createdAt))}</div>
                             <div className="buzon-card-adjuntos-info" style={{ justifyContent: 'flex-end', marginTop: '0.2rem' }}>
                               {fotosCount > 0 && <span>🖼 {fotosCount}</span>}
                               {pdfsCount > 0 && <span>📄 {pdfsCount}</span>}

@@ -1,6 +1,7 @@
 import { EditarFacturaBuzon } from './EditarFacturaBuzon';
 import { FiltroMesCarga } from './FiltroMesCarga';
 import { totalizarFacturasBuzon as totalizar } from './facturasCargadasReporte';
+import { diaVE } from '@/modules/tesoreria/tasas.repository';
 import { filtrarPorFechaBuzon, mesCargaBuzon, mesSegunCampoBuzon, nombreMesCarga, type CampoFechaBuzon } from './mesesBuzon';
 import { Fragment } from 'react';
 /* ============================================================
@@ -604,7 +605,10 @@ export function BuzonFacturasExternasView({
                           )}
                         </td>
                         <td style={{ padding: '0.65rem 0.8rem', fontSize: '0.85rem' }}>
-                          {date(fac.facturaFecha)}
+                          <div>{date(fac.facturaFecha)}</div>
+                          <small className="muted" style={{ display: 'block', fontSize: '0.72rem' }}>
+                            Cargada: {date(diaVE(fac.createdAt))}
+                          </small>
                         </td>
                         <td style={{ padding: '0.65rem 0.8rem', textAlign: 'right' }}>
                           <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '0.95rem' }}>
