@@ -406,8 +406,39 @@ function CargarHistoricoBitacoraModal({
   const [tipoReporte, setTipoReporte] = useState<TipoReporteBitacora>(editando?.tipo_reporte ?? tipoInicial);
   const [equipoId, setEquipoId] = useState<string>(editando?.equipo_id ?? equipoIdInicial ?? equipos[0]?.id ?? '');
   const [fecha, setFecha] = useState<string>(editando?.fecha?.slice(0, 10) ?? hoyVE());
-  const [usarCorrManual, setUsarCorrManual] = useState<boolean>(Boolean(editando?.correlativo_fijo && editando?.correlativo_num));
-  const [corrManual, setCorrManual] = useState<string>(editando?.correlativo_num ? String(editando.correlativo_num) : '');
+  const calcularNumeroSugerido = useCallback(
+    (tipo: TipoReporteBitacora, fechaActual: string) => {
+      const esM = tipo === 'mantenimiento_servicio';
+      const base = esM ? existentesMant : existentesRep;
+      const filtrados = editando ? base.filter((x) => x.historicoId !== editando.id) : base;
+      const anclas = esM ? anclasMant : anclasRep;
+      return previsualizarCorrelativoNuevo(filtrados, prefijoDeReporte(tipo), fechaActual, anclas, null).numeroAsignado;
+    },
+    [existentesMant, existentesRep, editando, anclasMant, anclasRep],
+  );
+  const [usarCorrManual, setUsarCorrManual] = useState<boolean>(() =>
+    editando ? Boolean(editando.correlativo_fijo && editando.correlativo_num) : true,
+  );
+  const [corrEditadoManualmente, setCorrEditadoManualmente] = useState<boolean>(() =>
+    Boolean(editando?.correlativo_fijo && editando?.correlativo_num),
+  );
+  const [corrManual, setCorrManual] = useState<string>(() => {
+    if (editando?.correlativo_num) return String(editando.correlativo_num);
+    const fechaInit = editando?.fecha?.slice(0, 10) ?? hoyVE();
+    const tipoInit = editando?.tipo_reporte ?? tipoInicial;
+    const esM = tipoInit === 'mantenimiento_servicio';
+    const base = esM ? existentesMant : existentesRep;
+    const filtrados = editando ? base.filter((x) => x.historicoId !== editando.id) : base;
+    const anclas = esM ? anclasMant : anclasRep;
+    return String(
+      previsualizarCorrelativoNuevo(filtrados, prefijoDeReporte(tipoInit), fechaInit, anclas, null).numeroAsignado,
+    );
+  });
+
+  useEffect(() => {
+    if (editando || corrEditadoManualmente) return;
+    setCorrManual(String(calcularNumeroSugerido(tipoReporte, fecha)));
+  }, [editando, corrEditadoManualmente, calcularNumeroSugerido, tipoReporte, fecha]);
 
   // Campos de Mantenimiento y Servicio (SRV)
   const [tipoMantenimiento, setTipoMantenimiento] = useState<string>(editando?.tipo_mantenimiento ?? '');
@@ -702,7 +733,9 @@ function CargarHistoricoBitacoraModal({
               checked={usarCorrManual}
               onChange={(e) => {
                 setUsarCorrManual(e.target.checked);
-                if (e.target.checked && !corrManual) setCorrManual(String(previewCorr.numeroAsignado));
+                if (e.target.checked && !corrManual) {
+                  setCorrManual(String(previewCorr.numeroAsignado));
+                }
               }}
             />
             <span>Fijar número correlativo manual</span>
@@ -733,7 +766,10 @@ function CargarHistoricoBitacoraModal({
                 min={1}
                 step={1}
                 value={corrManual}
-                onChange={(e) => setCorrManual(e.target.value)}
+                onChange={(e) => {
+                  setCorrEditadoManualmente(true);
+                  setCorrManual(e.target.value);
+                }}
                 placeholder="Ej. 1"
               />
             </div>
