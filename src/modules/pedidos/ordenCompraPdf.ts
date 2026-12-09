@@ -398,45 +398,7 @@ export async function descargarOrdenCompraPdf(ordenId: string): Promise<void> {
   });
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 16;
 
-  // ─── Cambios de proveedor al indicar el método de pago (vuelven a aprobación) ───
   const historial = orden.historial ?? [];
-  const cambiosProv = historial.filter((h) => esCambioProveedor(h as { evento: string; cambioProveedor?: boolean }));
-  if (cambiosProv.length) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.setTextColor(0);
-    doc.text('CAMBIOS DE PROVEEDOR', MARGIN, y);
-    y += 6;
-    autoTable(doc, {
-      startY: y,
-      head: [['Fecha y hora', 'Proveedor anterior', 'Proveedor nuevo', 'Motivo', 'Aprobación anulada', 'Registró']],
-      body: cambiosProv.map((h) => {
-        const c = leerCambioProveedor(h as EventoCambioProveedor, (id) => proveedoresMap.get(id)?.razon_social);
-        return [
-          dateTime(h.at),
-          pdfSafe(c.anterior ?? '—'),
-          // El cambio actual reabre la elección: el proveedor nuevo es el de la cotización que se escoja después.
-          pdfSafe(c.nuevo ?? (h.evento === 'eleccion_reabierta' ? 'Nueva cotización' : '—')),
-          pdfSafe(c.motivo ?? '—'),
-          c.aprobacionAnteriorPor
-            ? `${quien(c.aprobacionAnteriorPor, c.aprobacionAnteriorEn ?? h.at)}${c.aprobacionAnteriorEn ? ' · ' + dateTime(c.aprobacionAnteriorEn) : ''}`
-            : '—',
-          quien(h.actor, h.at),
-        ];
-      }),
-      theme: 'grid',
-      styles: { fontSize: 8.5, cellPadding: 3 },
-      headStyles: { fillColor: [244, 244, 244], textColor: 20, fontStyle: 'bold' },
-      margin: MARGIN,
-    });
-    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
-    doc.setFont('helvetica', 'italic');
-    doc.setFontSize(8);
-    doc.setTextColor(120);
-    doc.text('Cada cambio devolvió la OC a cotización y a aprobación del Gerente General; la aprobación anterior quedó sin efecto.', MARGIN, y + 4);
-    doc.setTextColor(0);
-    y += 18;
-  }
 
   // ─── Desistimientos de proveedor (datos del proveedor + su oferta) ───
   if (historial.some((h) => h.evento === 'desistida_proveedor')) {
