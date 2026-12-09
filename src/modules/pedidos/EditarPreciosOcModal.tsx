@@ -3,7 +3,12 @@ import { ivaDesdePorcentaje, porcentajeDesdeIva } from './impuestosOc';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
 import { editarPreciosOrdenPorPagar } from './pedidos.repository';
-import type { ItemOrden, Orden } from '@/shared/lib/types';
+import { getTasaHoy } from '@/modules/tesoreria/tasas.repository';
+import {
+  RETENCION_INFO, TIPOS_RETENCION, calcularRetencionesCompras, errorRetencionesCompras,
+  pctTexto, uiInicialRetenciones, type CamposRetencionesCompras, type RetencionesUi, type TipoRetencion,
+} from './retencionesCompras';
+import type { ItemOrden, Orden, RetencionMomento } from '@/shared/lib/types';
 
 /** Formato de monto local (mismo criterio que Tesorería). */
 function monto(n: number | null | undefined, moneda: string): string {
@@ -28,6 +33,31 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
   const [items, setItems] = useState<ItemOrden[]>(() => (o.items ?? []).map((i) => ({ ...i })));
   const [notaSp, setNotaSp] = useState(o.notas ?? '');
   const impuestosTocados = useRef(false);
+  const retTocado = useRef(false);
+  const [retencionMomento, setRetencionMomento] = useState<RetencionMomento | null>(o.retencion_momento ?? null);
+  const [retUi, setRetUi] = useState<RetencionesUi>(() => uiInicialRetenciones(o as Orden & CamposRetencionesCompras));
+  function setRetTipo(t: TipoRetencion, patch: Partial<RetencionesUi[TipoRetencion]>) {
+    retTocado.current = true;
+    setRetUi((prev) => ({ ...prev, [t]: { ...prev[t], ...patch } }));
+  }
+  const [tasaConv, setTasaConv] = useState('');
+  const [tasaBcv, setTasaBcv] = useState(0);
+  useEffect(() => {
+    getTasaHoy().then((t) => {
+      const v = Number(t.usd) || 0;
+      if (v > 0) { setTasaBcv(v); setTasaConv((p) => p || String(v)); }
+    }).catch(() => { /* sin tasa */ });
+  }, []);
+  function convertirPreciosPorTasa(dividir: boolean) {
+    const r = Number(tasaConv.replace(',', '.')) || 0;
+    if (r <= 0) { setError('Indica una tasa válida (Bs/$) para convertir los precios.'); return; }
+    setItems((prev) => prev.map((it) => {
+      const cur = Number(it[priceKey]) || 0;
+      const nuevo = Math.round((dividir ? cur / r : cur * r) * 100) / 100;
+      return { ...it, [priceKey]: nuevo };
+    }));
+    toast(`Precios ${dividir ? 'divididos entre' : 'multiplicados por'} la tasa ${r.toLocaleString('es-VE')}`, 'info');
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Los ítems ORIGINALES de la OC ocupan los primeros `origLen` índices; los que se
@@ -125,18 +155,30 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
   }
 
   const totalNuevo = Math.max(0, r2(baseNueva + ivaSuma + igtfMonto));
+  const retenciones = calcularRetencionesCompras(retUi, {
+    baseImponible: baseNueva,
+    iva: ivaMonto,
+    igtf: igtfMonto,
+  });
 
   async function guardar() {
     setError(null);
+    if (retTocado.current && retencionMomento) {
+      const errRet = errorRetencionesCompras(totalNuevo, retenciones.total);
+      if (errRet) { setError(errRet); return; }
+    }
+    const retPayload = retTocado.current
+      ? { retencionMomento, retenciones: retencionMomento ? retenciones : null }
+      : undefined;
     const editaPrecios = impuestosTocados.current || JSON.stringify(items) !== JSON.stringify(o.items ?? []);
     if (!editaPrecios) {
       setSaving(true);
       try {
-        const guardada = await editarPreciosOrdenPorPagar(o, null, actor, null, notaSp);
-        toast(guardada === o ? 'Sin cambios que guardar' : 'Nota de la SP actualizada', guardada === o ? 'info' : 'success');
+        const guardada = await editarPreciosOrdenPorPagar(o, null, actor, null, notaSp, retPayload);
+        toast(guardada === o ? 'Sin cambios que guardar' : 'OC actualizada correctamente', guardada === o ? 'info' : 'success');
         await onSaved();
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'No se pudo guardar la nota');
+        setError(e instanceof Error ? e.message : 'No se pudo guardar');
         setSaving(false);
       }
       return;
@@ -154,7 +196,7 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
       await editarPreciosOrdenPorPagar(o, limpios, actor, {
         conIva, ivaPct: ivaPctNum, ivaMonto,
         conIgtf, igtfPct: igtfPctNum, igtfMonto,
-      }, notaSp);
+      }, notaSp, retPayload);
       toast('OC actualizada · el total a pagar quedó sincronizado', 'success');
       await onSaved();
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar'); setSaving(false); }
@@ -174,6 +216,16 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
       <div className="form-row">
         <label htmlFor="oc-nota-sp">Nota de la SP</label>
         <textarea id="oc-nota-sp" className="input" rows={3} value={notaSp} onChange={(e) => setNotaSp(e.target.value)} disabled={saving} />
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '.45rem', flexWrap: 'wrap', marginBottom: '.6rem', padding: '.45rem .65rem', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg-2)' }}>
+        <span className="muted" style={{ fontSize: '.78rem', fontWeight: 600 }}>Tasa (Bs/$):</span>
+        <input className="input mono" type="number" min={0} step="any" style={{ width: 115, padding: '.2rem .4rem', height: 'auto' }}
+          value={tasaConv} onChange={(e) => setTasaConv(e.target.value)} placeholder="0,00" disabled={saving} />
+        {tasaBcv > 0 && Number(tasaConv) !== tasaBcv && (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setTasaConv(String(tasaBcv))} disabled={saving}>↻ Hoy ({tasaBcv.toLocaleString('es-VE')})</button>
+        )}
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => convertirPreciosPorTasa(true)} disabled={saving} title="Divide los precios actuales entre la tasa">Bs → $ (÷ tasa)</button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => convertirPreciosPorTasa(false)} disabled={saving} title="Multiplica los precios actuales por la tasa">$ → Bs (× tasa)</button>
       </div>
       <div className="table-wrap">
         <table className="table" style={{ fontSize: '.82rem' }}>
@@ -298,6 +350,75 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
             El IGTF se calcula sobre {monto(baseIgtf, moneda)} (base{ivaSuma > 0 ? ' + IVA' : ''}), que es lo que de verdad se paga.
           </div>
         )}
+      </div>
+
+      {/* Retención: indicar si lleva o no retención (ANTES o DESPUÉS de pagar) */}
+      <div className="card" style={{ marginTop: '.6rem', padding: '.6rem .75rem' }}>
+        <div className="muted" style={{ fontSize: '.74rem', marginBottom: '.4rem' }}>RETENCIÓN · ¿lleva retención? (opcional)</div>
+        <div style={{ display: 'grid', gap: '.35rem' }}>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '.5rem', cursor: 'pointer', fontSize: '.84rem' }}>
+            <input type="radio" name="edit-ret-momento" checked={retencionMomento === 'antes_de_pagar'}
+              onChange={() => { retTocado.current = true; setRetencionMomento('antes_de_pagar'); }} disabled={saving} />
+            <span><strong>🔻 Retener ANTES de pagar</strong> → va primero a <strong>Retenciones</strong>. Tesorería paga el total menos la retención.</span>
+          </label>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '.5rem', cursor: 'pointer', fontSize: '.84rem' }}>
+            <input type="radio" name="edit-ret-momento" checked={retencionMomento === 'despues_de_pagar'}
+              onChange={() => { retTocado.current = true; setRetencionMomento('despues_de_pagar'); }} disabled={saving} />
+            <span><strong>🔺 Retener DESPUÉS de pagar</strong> → Tesorería paga el total completo y luego pasa a <strong>Retenciones</strong>.</span>
+          </label>
+          {retencionMomento && (
+            <button type="button" className="btn btn-sm btn-ghost" style={{ justifySelf: 'start' }}
+              onClick={() => { retTocado.current = true; setRetencionMomento(null); }} disabled={saving}>
+              ✕ Sin retención
+            </button>
+          )}
+          {retencionMomento && (
+            <div style={{ marginTop: '.35rem', border: '1px solid var(--border)', borderRadius: 8, padding: '.5rem .65rem', background: 'var(--bg-2)' }}>
+              <div style={{ fontWeight: 700, fontSize: '.84rem', marginBottom: '.3rem' }}>¿Qué se retiene?</div>
+              {TIPOS_RETENCION.map((t) => {
+                const info = RETENCION_INFO[t];
+                const u = retUi[t];
+                const base = t === 'iva' ? ivaMonto : t === 'igtf' ? igtfMonto : baseNueva;
+                const l = retenciones[t];
+                return (
+                  <div key={t} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', alignItems: 'center', gap: '.45rem', padding: '.3rem 0', borderTop: '1px dashed var(--border)', opacity: u.activa ? 1 : 0.7 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '.4rem', cursor: 'pointer', fontSize: '.82rem', minWidth: 0 }}>
+                      <input type="checkbox" checked={u.activa} onChange={(e) => setRetTipo(t, { activa: e.target.checked })} disabled={saving} />
+                      <span><strong>{info.etiqueta}</strong> <span className="muted" style={{ fontSize: '.74rem' }}>· % {info.sobre} ({monto(base, moneda)})</span></span>
+                    </label>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '.25rem', justifyContent: 'flex-end' }}>
+                      <input className="input mono" type="number" min={0} max={100} step="any"
+                        value={u.manual ? String(l.pct) : u.pct}
+                        onChange={(e) => setRetTipo(t, { pct: e.target.value, manual: false, activa: true })}
+                        disabled={saving}
+                        style={{ width: 58, textAlign: 'right', padding: '.15rem .3rem', height: 'auto' }} />
+                      <span>%</span>
+                      <input className="input mono" type="number" min={0} step="any"
+                        value={u.manual ? u.monto : (l.monto > 0 ? String(l.monto) : '')}
+                        onChange={(e) => setRetTipo(t, { monto: e.target.value, manual: true, activa: true })}
+                        placeholder="0,00" disabled={saving}
+                        style={{ width: 92, textAlign: 'right', padding: '.15rem .3rem', height: 'auto' }} />
+                      <span className="muted">{moneda}</span>
+                    </span>
+                  </div>
+                );
+              })}
+              {retenciones.total > 0 && (
+                <div style={{ marginTop: '.4rem', paddingTop: '.35rem', borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', fontSize: '.82rem' }}>
+                  <span className="muted">Total retenciones: <strong className="mono" style={{ color: 'var(--danger)' }}>− {monto(retenciones.total, moneda)}</strong></span>
+                  {retencionMomento === 'antes_de_pagar' && (
+                    <span>Neto a pagar: <strong className="mono" style={{ color: 'var(--success)' }}>{monto(Math.max(0, totalNuevo - retenciones.total), moneda)}</strong></span>
+                  )}
+                </div>
+              )}
+              {TIPOS_RETENCION.filter((t) => retenciones[t].monto > 0).length > 0 && (
+                <div className="muted" style={{ fontSize: '.74rem', marginTop: '.25rem' }}>
+                  {TIPOS_RETENCION.filter((t) => retenciones[t].monto > 0).map((t) => `${RETENCION_INFO[t].corta} ${pctTexto(retenciones[t].pct)}`).join(' · ')}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="card" style={{ marginTop: '.6rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '.5rem' }}>

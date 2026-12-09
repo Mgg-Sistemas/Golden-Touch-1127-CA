@@ -5999,9 +5999,34 @@ function EditarOrdenModal({
   const [precioEdit, setPrecioEdit] = useState<Record<string, string>>({});
   const [prodSelectId, setProdSelectId] = useState<string>(productos[0]?.id ?? '');
   // El costo de los productos solo se edita cuando la OC ya tiene oferta/precio elegido
-  // (oc_creada o confirmada_metodo). Si se está esperando el método de pago (firmada por
-  // el GG), al guardar la OC vuelve a aprobación del Gerente General (ver `guardar`).
+  // (oc_creada, confirmada_metodo o cuenta_abierta).
   const editarPrecios = ['oc_creada', 'confirmada_metodo', 'cuenta_abierta'].includes(orden.estado) && Number(orden.total) > 0;
+  const [tasaConv, setTasaConv] = useState('');
+  const [tasaBcv, setTasaBcv] = useState(0);
+  useEffect(() => {
+    if (!editarPrecios) return;
+    getTasaHoy().then((t) => {
+      const v = Number(t.usd) || 0;
+      if (v > 0) { setTasaBcv(v); setTasaConv((p) => p || String(v)); }
+    }).catch(() => { /* sin tasa */ });
+  }, [editarPrecios]);
+  function convertirPreciosPorTasa(dividir: boolean) {
+    const r = Number(tasaConv.replace(',', '.')) || 0;
+    if (r <= 0) { toast('Indica una tasa válida (Bs/$) para convertir.', 'error'); return; }
+    const nuevosPrecioEdit: Record<string, string> = {};
+    setItems((prev) => prev.map((it) => {
+      const cur = Number(it.precio) || 0;
+      const nuevo = Math.round((dividir ? cur / r : cur * r) * 100) / 100;
+      nuevosPrecioEdit[it.sku] = String(nuevo);
+      return { ...it, precio: nuevo };
+    }));
+    setPrecioEdit((prev) => ({ ...prev, ...nuevosPrecioEdit }));
+    if (descuentoObtNum > 0) {
+      const nuevoDesc = Math.round((dividir ? descuentoObtNum / r : descuentoObtNum * r) * 100) / 100;
+      setDescuentoObt(nuevoDesc > 0 ? String(nuevoDesc) : '');
+    }
+    toast(`Precios ${dividir ? 'divididos entre' : 'multiplicados por'} la tasa ${r.toLocaleString('es-VE')}`, 'info');
+  }
   const subtotalEditado = items.reduce(
     (a, it) => a + (it.comprar !== false ? (Number(it.cantidad) || 0) * (Number(it.precio) || 0) : 0),
     0,
@@ -6424,6 +6449,18 @@ function EditarOrdenModal({
       <div className="form-row">
         <label>Productos solicitados</label>
         <small className="muted" style={{ marginBottom: '.35rem' }}>Marca los artículos a comprar e indica la finalidad de cada uno. Los desmarcados quedan en la solicitud pero no se cotizan.</small>
+        {editarPrecios && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '.45rem', flexWrap: 'wrap', marginBottom: '.45rem', padding: '.4rem .6rem', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg-2)' }}>
+            <span className="muted" style={{ fontSize: '.78rem', fontWeight: 600 }}>Tasa (Bs/$):</span>
+            <input className="input mono" type="number" min={0} step="any" style={{ width: 110, padding: '.2rem .4rem', height: 'auto' }}
+              value={tasaConv} onChange={(e) => setTasaConv(e.target.value)} placeholder="0,00" disabled={saving} />
+            {tasaBcv > 0 && Number(tasaConv) !== tasaBcv && (
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setTasaConv(String(tasaBcv))} disabled={saving}>↻ Hoy ({tasaBcv.toLocaleString('es-VE')})</button>
+            )}
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => convertirPreciosPorTasa(true)} disabled={saving} title="Divide los costos unitarios entre la tasa">Bs → $ (÷ tasa)</button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => convertirPreciosPorTasa(false)} disabled={saving} title="Multiplica los costos unitarios por la tasa">$ → Bs (× tasa)</button>
+          </div>
+        )}
         <div className="line-picker head" style={{ gridTemplateColumns: '34px 2fr 130px 40px' }}>
           <div title="Comprar">✓</div><div>Producto</div><div>Cantidad</div><div></div>
         </div>

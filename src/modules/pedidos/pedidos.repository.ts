@@ -749,6 +749,10 @@ export async function editarPreciosOrdenPorPagar(
     conIgtf: boolean; igtfPct: number; igtfMonto: number;
   } | null,
   notaSp?: string,
+  retencion?: {
+    retencionMomento: RetencionMomento | null;
+    retenciones: RetencionesCompras | null;
+  } | null,
 ): Promise<Orden> {
   if (o.estado !== 'confirmada_metodo' && o.estado !== 'oc_aprobada') {
     throw new Error('Solo se pueden editar los precios de una OC confirmada para pagar.');
@@ -756,11 +760,24 @@ export async function editarPreciosOrdenPorPagar(
   const nota = notaSp === undefined || notaSp.trim() === (o.notas ?? '').trim()
     ? undefined
     : notaSp.trim() || null;
+  const retPatch = retencion !== undefined
+    ? {
+        retencion_momento: retencion?.retencionMomento ?? null,
+        ...columnasRetencionesCompras(
+          retencion?.retencionMomento && retencion?.retenciones && retencion.retenciones.total > 0
+            ? retencion.retenciones
+            : null,
+        ),
+      }
+    : null;
   if (items === null) {
-    if (nota === undefined) return o;
+    if (nota === undefined && !retPatch) return o;
     const { data, error } = await supabase.from(TABLE).update({
-      notas: nota,
-      historial: appendHistorial(o, 'nota_editada', actorEmail),
+      ...(nota !== undefined ? { notas: nota } : {}),
+      ...(retPatch ?? {}),
+      historial: appendHistorial(o, retPatch ? 'precios_editados' : 'nota_editada', actorEmail, {
+        ...(retPatch ? { retencion_momento: retPatch.retencion_momento } : {}),
+      }),
     }).eq('id', o.id).eq('estado', o.estado).select('*').single();
     if (error) throw error;
     return data as Orden;
@@ -823,12 +840,14 @@ export async function editarPreciosOrdenPorPagar(
   const upd: Record<string, unknown> = {
     items,
     ...(nota !== undefined ? { notas: nota } : {}),
+    ...(retPatch ?? {}),
     total: totalNuevo,
     historial: appendHistorial(o, 'precios_editados', actorEmail, {
       total_anterior: r2(Number(o.total) || 0), total_nuevo: totalNuevo, delta: enDivisa ? deltaUsd : deltaBs,
       iva_anterior: ivaPrev, iva_nuevo: ivaNuevo, igtf_anterior: igtfPrev, igtf_nuevo: igtfNuevo,
       ...(cantidades.length ? { cantidades } : {}),
       ...(nota !== undefined ? { nota_editada: true } : {}),
+      ...(retPatch ? { retencion_momento: retPatch.retencion_momento } : {}),
     }),
   };
   if (impuestos) {
