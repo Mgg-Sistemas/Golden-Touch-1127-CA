@@ -344,6 +344,33 @@ describe('corregir factura del buzón', () => {
     await expect(actualizarFacturaBuzon(original, { ...FACTURA, tasa: null })).rejects.toThrow(/tasa positiva/);
     expect(llamadas.some((l) => l.que.endsWith('.update'))).toBe(false);
   });
+  it('permite quitar soportes existentes y subir reemplazos en la edición sin perder archivos si falla la base', async () => {
+    const viejo1 = { id: 'adj-1', facturaId: 'id-prueba', tipo: 'imagen', path: 'id-prueba/viejo1.jpg', nombreOriginal: 'viejo1.jpg', tamanoBytes: 100, mimeType: 'image/jpeg', createdAt: '2026-12-01T10:00:00Z' } as AdjuntoFacturaItem;
+    const viejo2 = { id: 'adj-2', facturaId: 'id-prueba', tipo: 'pdf', path: 'id-prueba/viejo2.pdf', nombreOriginal: 'viejo2.pdf', tamanoBytes: 200, mimeType: 'application/pdf', createdAt: '2026-12-01T10:00:00Z' } as AdjuntoFacturaItem;
+    cola.push({ data: [filaDe({ estatus: 'en_revision', updated_at: '2026-12-01T10:00:00Z', adjuntos: [viejo1, viejo2] })] });
+    const original = (await listFacturasBuzon())[0];
+
+    const nuevoPdf = new File([new Uint8Array([37, 80, 68, 70])], 'nuevo.pdf', { type: 'application/pdf' });
+    // No deja vaciar todos los soportes sin subir uno nuevo
+    await expect(actualizarFacturaBuzon(original, FACTURA, { adjuntosConservados: [] })).rejects.toThrow(/al menos un soporte/);
+
+    // Si falla el update en la base tras subir el archivo nuevo, revierte SOLO el nuevo y conserva los anteriores
+    cola.push({ data: [] }); // retencion_documentos vacío
+    cola.push({ data: [] }); // update devuelve vacío (sin permiso / conflicto)
+    subidas.push({ path: 'id-prueba/nuevo_subido.pdf' });
+    await expect(actualizarFacturaBuzon(original, FACTURA, { adjuntosConservados: [viejo1], archivosNuevos: [nuevoPdf] })).rejects.toThrow(/No se guardó la corrección/);
+    expect(llamadas.filter((l) => l.que === 'storage.remove').map((l) => l.args[0])).toEqual([['id-prueba/nuevo_subido.pdf']]);
+
+    // En éxito: conserva viejo1 + agrega nuevo, actualiza columna adjuntos y luego borra viejo2
+    llamadas.length = 0;
+    cola.push({ data: [] }); // retencion_documentos vacío
+    cola.push({ data: [filaDe({ estatus: 'en_revision', adjuntos: [viejo1] })] });
+    subidas.push({ path: 'id-prueba/reemplazo.pdf' });
+    await actualizarFacturaBuzon(original, FACTURA, { adjuntosConservados: [viejo1], archivosNuevos: [nuevoPdf] });
+    const cambio = llamadas.find((l) => l.que === 'retencion_facturas_externas.update')?.args[0] as { adjuntos?: AdjuntoFacturaItem[] };
+    expect(cambio.adjuntos?.map((a) => a.path)).toEqual(['id-prueba/viejo1.jpg', 'id-prueba/reemplazo.pdf']);
+    expect(llamadas.filter((l) => l.que === 'storage.remove').map((l) => l.args[0])).toEqual([['id-prueba/viejo2.pdf']]);
+  });
 });
 
 it('abre imágenes y PDF en el preview interno usando enlaces firmados frescos', async () => {
