@@ -1,7 +1,7 @@
 import { EditarFacturaBuzon } from './EditarFacturaBuzon';
 import { FiltroMesCarga } from './FiltroMesCarga';
 import { diaVE } from '@/modules/tesoreria/tasas.repository';
-import { filtrarPorFechaBuzon, mesCargaBuzon, mesSegunCampoBuzon, nombreMesCarga, type CampoFechaBuzon } from './mesesBuzon';
+import { cumpleFiltroFechaBuzon, filtrarPorFechaBuzon, mesCargaBuzon, mesSegunCampoBuzon, nombreMesCarga, type CampoFechaBuzon } from './mesesBuzon';
 import { Fragment } from 'react';
 /* ============================================================
    Golden Touch · Retenciones · Buzón Móvil de Facturas
@@ -111,6 +111,7 @@ export function RetencionesMovilView() {
   const [detalle, setDetalle] = useState<FacturaExternaBuzon | null>(null);
   const [facturaWhatsApp, setFacturaWhatsApp] = useState<FacturaExternaBuzon | null>(null);
   const [facturaABorrar, setFacturaABorrar] = useState<FacturaExternaBuzon | null>(null);
+  const [borrandoFactura, setBorrandoFactura] = useState(false);
   // null = cerrado; {} = crear; { empresa } = editar esa empresa (C-l). Un solo form para ambos.
   const [empresaModal, setEmpresaModal] = useState<{ empresa?: EmpresaReceptora } | null>(null);
   const [empresaRecienCreada, setEmpresaRecienCreada] = useState<string | null>(null);
@@ -150,6 +151,15 @@ export function RetencionesMovilView() {
       }
       prevUltimaCreacionRef.current = ultima;
       setFacturas(facs);
+      setDetalle((actual) => {
+        if (!actual) return null;
+        const encontrada = facs.find((f) => f.id === actual.id);
+        if (!encontrada) {
+          toast('Esta factura fue eliminada del buzón.', 'warning');
+          return null;
+        }
+        return encontrada;
+      });
       setErrorCarga(null);
     } catch (e) {
       setErrorCarga(motivoDe(e, 'No se pudieron leer las facturas del buzón.'));
@@ -440,7 +450,9 @@ export function RetencionesMovilView() {
 
               {loading ? (
                 <div className="p-8 muted text-center">Cargando facturas…</div>
-              ) : errorCarga ? null : facturasFiltradas.length === 0 ? (
+              ) : errorCarga ? null : facturasFiltradas.length === 0 ? (() => {
+                const ocultasEnEmpresa = facturas.filter((f) => empresaFiltro === 'todas' || f.empresaId === empresaFiltro).length;
+                return (
                 <div
                   style={{
                     textAlign: 'center',
@@ -452,23 +464,46 @@ export function RetencionesMovilView() {
                 >
                   <div style={{ fontSize: '2.2rem', marginBottom: '0.5rem' }}>📭</div>
                   <p style={{ fontWeight: 700, margin: '0 0 0.3rem' }}>
-                    No hay facturas cargadas para {empresaSeleccionadaNombre}
+                    {ocultasEnEmpresa > 0
+                      ? `No hay facturas en el filtro actual para ${empresaSeleccionadaNombre}`
+                      : `No hay facturas cargadas para ${empresaSeleccionadaNombre}`}
                   </p>
                   <p className="muted" style={{ fontSize: '0.85rem', margin: '0 0 1rem' }}>
-                    Las facturas cargadas desde el teléfono o la PC aparecerán aquí al instante.
+                    {ocultasEnEmpresa > 0
+                      ? `Hay ${ocultasEnEmpresa} factura${ocultasEnEmpresa === 1 ? '' : 's'} en otros meses, estados o criterios de fecha.`
+                      : 'Las facturas cargadas desde el teléfono o la PC aparecerán aquí al instante.'}
                   </p>
-                  {canCargar && (
-                    <button
-                      type="button"
-                      className="btn primario"
-                      style={{ minHeight: '48px', padding: '0 1.25rem' }}
-                      onClick={() => setPaso('cargar')}
-                    >
-                      ➕ Cargar primera factura
-                    </button>
-                  )}
+                  <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                    {ocultasEnEmpresa > 0 && (
+                      <button
+                        type="button"
+                        className="btn primario"
+                        style={{ minHeight: '48px', padding: '0 1.25rem' }}
+                        onClick={() => {
+                          setMesCarga('');
+                          setFechaDesde('');
+                          setFechaHasta('');
+                          setEstatusFiltro('todas');
+                          setBusqueda('');
+                        }}
+                      >
+                        Ver todas ({ocultasEnEmpresa})
+                      </button>
+                    )}
+                    {canCargar && (
+                      <button
+                        type="button"
+                        className={ocultasEnEmpresa > 0 ? 'btn btn-ghost' : 'btn primario'}
+                        style={{ minHeight: '48px', padding: '0 1.25rem' }}
+                        onClick={() => setPaso('cargar')}
+                      >
+                        ➕ Cargar factura
+                      </button>
+                    )}
+                  </div>
                 </div>
-              ) : (
+                );
+              })() : (
                 <div>
                   {facturasFiltradas.map((fac, indice) => {
                     const estConfig = estatusDe(fac);
@@ -563,7 +598,26 @@ export function RetencionesMovilView() {
       )}
 
       {/* Modal: Detalle de Factura */}
-      {detalle && <DetalleFactura key={detalle.id} factura={detalle} canWrite={canWrite} onClose={() => setDetalle(null)} onGuardada={(fac) => { setDetalle(fac); setFacturas((xs) => xs.map((f) => f.id === fac.id ? fac : f)); }} />}
+      {detalle && (
+        <DetalleFactura
+          key={detalle.id}
+          factura={detalle}
+          canWrite={canWrite}
+          onClose={() => setDetalle(null)}
+          onGuardada={(fac) => {
+            setDetalle(fac);
+            setFacturas((xs) => (xs.some((f) => f.id === fac.id) ? xs.map((f) => (f.id === fac.id ? fac : f)) : [fac, ...xs]));
+            if (!cumpleFiltroFechaBuzon(fac, { mes: mesCarga, desde: fechaDesde, hasta: fechaHasta, campoFecha })) {
+              setMesCarga('');
+              setFechaDesde('');
+              setFechaHasta('');
+              toast('Se mostró «Todos los meses» para que la factura corregida siga visible.', 'info');
+            }
+            if (estatusFiltro !== 'todas' && fac.estatus !== estatusFiltro) setEstatusFiltro('todas');
+            void cargarDatos(false);
+          }}
+        />
+      )}
 
       {/* Modal: Resumen WhatsApp post-carga */}
       {facturaWhatsApp && (
@@ -606,17 +660,21 @@ export function RetencionesMovilView() {
         <ConfirmDialog
           title="¿Eliminar esta factura?"
           message={`Se eliminará permanentemente la factura ${rotuloNumeroFactura(facturaABorrar.facturaNumero)} de ${facturaABorrar.proveedorNombre} y sus soportes adjuntos.`}
-          confirmText="Sí, eliminar factura"
+          confirmText={borrandoFactura ? 'Eliminando...' : 'Sí, eliminar factura'}
           danger
-          onCancel={() => setFacturaABorrar(null)}
+          onCancel={() => { if (!borrandoFactura) setFacturaABorrar(null); }}
           onConfirm={async () => {
+            if (borrandoFactura) return;
+            setBorrandoFactura(true);
             try {
               await eliminarFacturaBuzon(facturaABorrar);
               toast('Factura eliminada del buzón', 'info');
+              if (detalle?.id === facturaABorrar.id) setDetalle(null);
               setFacturaABorrar(null);
             } catch (e) {
               toast(motivoDe(e, 'No se pudo borrar la factura.'), 'error');
             } finally {
+              setBorrandoFactura(false);
               void cargarDatos();
             }
           }}

@@ -17,7 +17,8 @@ import { useRealtime } from '@/shared/lib/useRealtime';
 import { norm } from '@/shared/lib/texto';
 import { rotuloAutor } from './rotulos';
 import {
-  historialDisponible, listHistorial, resumenHistorial, diffHistorial, celdaCsvSegura, LABEL_CATEGORIA,
+  historialDisponible, listHistorial, resumenHistorial, diffHistorial, celdaCsvSegura,
+  tablasDeCategoria, resumenCambioHistorial, LABEL_CATEGORIA,
   type FilaHistorial, type AccionHistorial, type CategoriaHistorial, type ResumenHistorial,
 } from './historialRetenciones.repository';
 
@@ -76,6 +77,8 @@ export function AuditoriaRetenciones({ exportable = true }: { exportable?: boole
   const [filtroHasta, setFiltroHasta] = useState('');
   const [filtroTexto, setFiltroTexto] = useState('');
 
+  const [categoriasConocidas, setCategoriasConocidas] = useState<CategoriaHistorial[]>([]);
+
   const [pag, setPag] = useState(1);
   const TAM_PAG = 25;
   const [sel, setSel] = useState<FilaHistorial | null>(null);
@@ -83,30 +86,40 @@ export function AuditoriaRetenciones({ exportable = true }: { exportable?: boole
   const cargar = useCallback(async () => {
     try {
       setCargando(true);
-      const hay = await historialDisponible().catch(() => false);
+      const hay = await historialDisponible();
       setDisponible(hay);
       if (!hay) { setFilas([]); setError(null); return; }
-      const data = await listHistorial({ desde: filtroDesde || undefined, hasta: filtroHasta || undefined });
+      const tablas = filtroCategoria ? tablasDeCategoria(filtroCategoria) : undefined;
+      const data = await listHistorial({
+        tablas: tablas?.length ? tablas : undefined,
+        desde: filtroDesde || undefined,
+        hasta: filtroHasta || undefined,
+      });
       setFilas(data);
+      if (!filtroCategoria) {
+        const vistas = Array.from(new Set(data.map((f) => f.categoria)));
+        setCategoriasConocidas((prev) => Array.from(new Set([...prev, ...vistas, 'buzon', 'retenciones'])));
+      }
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo leer el log de auditoría.');
     } finally {
       setCargando(false);
     }
-  }, [filtroDesde, filtroHasta]);
+  }, [filtroCategoria, filtroDesde, filtroHasta]);
 
   useEffect(() => { void cargar(); }, [cargar]);
 
   // El log se alimenta por disparadores de la base: realtime refleja lo nuevo al instante.
   useRealtime(['retencion_historial'], () => { void cargar(); }, { enabled: disponible === true });
 
-  // Las categorías presentes en lo leído (para ofrecer solo filtros con datos).
+  // Las categorías presentes en lo leído (siempre incluyendo Buzón y Retenciones para consulta directa).
   const categoriasPresentes = useMemo(() => {
     const vistas = new Map<CategoriaHistorial, number>();
+    for (const c of categoriasConocidas) vistas.set(c, 0);
     for (const f of filas ?? []) vistas.set(f.categoria, (vistas.get(f.categoria) ?? 0) + 1);
     return Array.from(vistas.entries()).sort((a, b) => b[1] - a[1]).map(([k]) => k);
-  }, [filas]);
+  }, [filas, categoriasConocidas]);
 
   const filtrados = useMemo(() => {
     if (!filas) return [];
@@ -238,8 +251,9 @@ export function AuditoriaRetenciones({ exportable = true }: { exportable?: boole
           </div>
 
           {error && (
-            <div className="card" style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}>
-              <strong>Error de carga:</strong> {error}
+            <div className="card" style={{ borderColor: 'var(--danger)', color: 'var(--danger)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.75rem', flexWrap: 'wrap' }}>
+              <div><strong>Error de carga:</strong> {error}</div>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => void cargar()}>Reintentar</button>
             </div>
           )}
           {cargando && !filas && (
@@ -250,7 +264,11 @@ export function AuditoriaRetenciones({ exportable = true }: { exportable?: boole
               <div style={{ fontSize: '2rem', marginBottom: '.5rem' }}>🛡️</div>
               <strong>{hayFiltros ? 'No hay acciones que coincidan con los filtros' : 'Todavía no hay acciones registradas'}</strong>
               <p className="muted" style={{ fontSize: '.84rem', margin: '.3rem 0 0' }}>
-                {hayFiltros ? 'Prueba ajustando el rango de fechas o los términos de búsqueda.' : 'A medida que se registren acciones del módulo, aparecerán aquí.'}
+                {filtroCategoria === 'buzon'
+                  ? 'No hay movimientos de Buzón registrados con estos filtros. Si editaste o borraste una factura y no aparece, verifica en Supabase que esté aplicada la migración de auditoría R-LOG (2026-12-09-auditoria-buzon-y-rlog.sql).'
+                  : hayFiltros
+                  ? 'Prueba ajustando el rango de fechas o los términos de búsqueda.'
+                  : 'A medida que se registren acciones del módulo, aparecerán aquí.'}
               </p>
             </div>
           )}
@@ -272,7 +290,6 @@ export function AuditoriaRetenciones({ exportable = true }: { exportable?: boole
                   <tbody>
                     {paginaActual.map((f) => {
                       const rel = tiempoRelativo(f.at);
-                      const cambios = f.accion === 'cambio' ? diffHistorial(f.antes, f.despues) : [];
                       return (
                         <tr key={f.id} style={{ background: f.accion === 'baja' ? 'rgba(239, 68, 68, 0.04)' : undefined }}>
                           <td>
@@ -290,15 +307,18 @@ export function AuditoriaRetenciones({ exportable = true }: { exportable?: boole
                             </div>
                           </td>
                           <td>
-                            {f.motivo ? (
-                              <span style={{ fontSize: '.78rem' }}>{f.motivo}</span>
-                            ) : cambios.length ? (
-                              <span className="muted" style={{ fontSize: '.76rem' }}>
-                                {cambios.slice(0, 3).map((c) => c.campo).join(', ')}{cambios.length > 3 ? `, +${cambios.length - 3}` : ''}
-                              </span>
-                            ) : (
-                              <span className="muted" style={{ fontSize: '.74rem' }}>—</span>
-                            )}
+                            {(() => {
+                              const resumenAccion = resumenCambioHistorial(f);
+                              return (
+                                <>
+                                  {f.motivo && <div style={{ fontSize: '.78rem', fontWeight: 500 }}>{f.motivo}</div>}
+                                  {resumenAccion !== '—' && resumenAccion !== f.motivo && (
+                                    <div className="muted" style={{ fontSize: '.74rem' }}>{resumenAccion}</div>
+                                  )}
+                                  {!f.motivo && resumenAccion === '—' && <span className="muted" style={{ fontSize: '.74rem' }}>—</span>}
+                                </>
+                              );
+                            })()}
                           </td>
                           <td style={{ textAlign: 'center' }}>
                             <button type="button" className="btn btn-sm btn-ghost" title="Ver el detalle de la acción"

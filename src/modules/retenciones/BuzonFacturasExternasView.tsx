@@ -2,7 +2,7 @@ import { EditarFacturaBuzon } from './EditarFacturaBuzon';
 import { FiltroMesCarga } from './FiltroMesCarga';
 import { totalizarFacturasBuzon as totalizar } from './facturasCargadasReporte';
 import { diaVE } from '@/modules/tesoreria/tasas.repository';
-import { filtrarPorFechaBuzon, mesCargaBuzon, mesSegunCampoBuzon, nombreMesCarga, type CampoFechaBuzon } from './mesesBuzon';
+import { cumpleFiltroFechaBuzon, filtrarPorFechaBuzon, mesCargaBuzon, mesSegunCampoBuzon, nombreMesCarga, type CampoFechaBuzon } from './mesesBuzon';
 import { Fragment } from 'react';
 /* ============================================================
    Golden Touch · Retenciones · Buzón de Facturas Externas y Multi-Empresa
@@ -141,7 +141,15 @@ export function BuzonFacturasExternasView({
       }
       prevUltimaCreacionRef.current = ultima;
       setFacturas(facs);
-      setDetalle((actual) => actual ? facs.find((f) => f.id === actual.id) ?? actual : null);
+      setDetalle((actual) => {
+        if (!actual) return null;
+        const encontrada = facs.find((f) => f.id === actual.id);
+        if (!encontrada) {
+          toast('Esta factura fue eliminada del buzón.', 'warning');
+          return null;
+        }
+        return encontrada;
+      });
       setErrorCarga(null);
     } catch (e) {
       setErrorCarga(motivoDeError(e, 'No se pudo leer el buzón. Vuelve a intentarlo.'));
@@ -551,9 +559,26 @@ export function BuzonFacturasExternasView({
               <p style={{ fontWeight: 700, margin: '0 0 0.4rem' }}>
                 {facturas.length === 0 ? 'Todavía no hay facturas en el buzón' : 'No hay facturas con los filtros elegidos'}
               </p>
-              <p className="muted" style={{ fontSize: '0.85rem', margin: 0 }}>
-                Las facturas se cargan desde la vista teléfono, con sus fotos o PDF de soporte.
+              <p className="muted" style={{ fontSize: '0.85rem', margin: '0 0 0.85rem' }}>
+                {facturas.length === 0
+                  ? 'Las facturas se cargan desde la vista teléfono, con sus fotos o PDF de soporte.'
+                  : 'Puede haber facturas cargadas en otros meses, estados o bajo el otro criterio de fecha.'}
               </p>
+              {facturas.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => {
+                    setMesCarga('');
+                    setFechaDesde('');
+                    setFechaHasta('');
+                    setEstatusFiltro('todas');
+                    setBusqueda('');
+                  }}
+                >
+                  Ver todos los meses y estados
+                </button>
+              )}
             </div>
           ) : (
             <div className="tabla-responsive" style={{ background: 'var(--surface-1)', borderRadius: 'var(--r-lg)', border: '1px solid var(--border)', overflow: 'hidden' }}>
@@ -722,7 +747,18 @@ export function BuzonFacturasExternasView({
           canWrite={canWrite}
           onClose={() => setDetalle(null)}
           onCambiarEstatus={(nuevo) => handleCambiarEstatus(detalle.id, nuevo)}
-          onGuardada={(fac) => { setDetalle(fac); void cargarDatos(false); }}
+          onGuardada={(fac) => {
+            setDetalle(fac);
+            setFacturas((xs) => (xs.some((f) => f.id === fac.id) ? xs.map((f) => (f.id === fac.id ? fac : f)) : [fac, ...xs]));
+            if (!cumpleFiltroFechaBuzon(fac, { mes: mesCarga, desde: fechaDesde, hasta: fechaHasta, campoFecha })) {
+              setMesCarga('');
+              setFechaDesde('');
+              setFechaHasta('');
+              toast('Se mostró «Todos los meses» para que la factura corregida siga visible.', 'info');
+            }
+            if (estatusFiltro !== 'todas' && fac.estatus !== estatusFiltro) setEstatusFiltro('todas');
+            void cargarDatos(false);
+          }}
         />
       )}
 

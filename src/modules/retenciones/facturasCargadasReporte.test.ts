@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { facturasCargadasMes, tablaFacturasCargadas, totalizarFacturasBuzon } from './facturasCargadasReporte';
-import { filtrarPorFechaBuzon, mesCargaBuzon, nombreMesCarga, ordenarCargasBuzon } from './mesesBuzon';
+import { cumpleFiltroFechaBuzon, filtrarPorFechaBuzon, mesCargaBuzon, nombreMesCarga, ordenarCargasBuzon } from './mesesBuzon';
 import type { FacturaBuzon } from './facturasBuzon.repository';
 
 const factura = (id: string, createdAt: string, extra: Partial<FacturaBuzon> = {}): FacturaBuzon => ({
@@ -48,5 +48,7 @@ describe('mes de carga en Buzón Móvil', () => {
       .toEqual(['f2', 'f1']);
     expect(filtrarPorFechaBuzon([f1, f2, f3], { mes: '2026-11', campoFecha: 'factura' }).map((r) => r.id))
       .toEqual(['f1']);
+    expect(cumpleFiltroFechaBuzon(f1, { mes: '2026-12', campoFecha: 'factura' })).toBe(false);
+    expect(cumpleFiltroFechaBuzon(f1, { mes: '2026-12', campoFecha: 'carga' })).toBe(true);
   });
 });

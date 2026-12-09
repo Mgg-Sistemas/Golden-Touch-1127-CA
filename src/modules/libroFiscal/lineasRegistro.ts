@@ -28,3 +28,29 @@ export function sujetoDeLineas(lineas: { tipo: TipoImpuesto; sujeto: SujetoReten
 export function municipioDeLinea(tipo: TipoImpuesto, config: Pick<ConfigRetencion, 'municipio'>): string | null {
   return tipo === 'municipal' ? config.municipio?.trim() || null : null;
 }
+
+/** Devuelve los tipos de impuesto que se enviaron a registrar pero no volvieron en las líneas guardadas. */
+export function faltantesEnRegistro(
+  esperados: readonly TipoImpuesto[],
+  registradas: readonly { tipo: TipoImpuesto }[],
+): TipoImpuesto[] {
+  const presentes = new Set(registradas.map((r) => r.tipo));
+  const faltantes: TipoImpuesto[] = [];
+  for (const t of esperados) {
+    if (!presentes.has(t) && !faltantes.includes(t)) faltantes.push(t);
+  }
+  return faltantes;
+}
+
+/** Separa las líneas guardadas que cuentan con comprobante PDF emitido de las que no llevan comprobante propio (ej. IGTF). */
+export function resumenLineasRegistradas<T extends { numeroComprobante?: string | null; anulada?: boolean }>(
+  lineas: readonly T[],
+): { imprimibles: T[]; sinComprobante: T[] } {
+  const imprimibles: T[] = [];
+  const sinComprobante: T[] = [];
+  for (const l of lineas) {
+    if (!l.anulada && Boolean(l.numeroComprobante)) imprimibles.push(l);
+    else sinComprobante.push(l);
+  }
+  return { imprimibles, sinComprobante };
+}

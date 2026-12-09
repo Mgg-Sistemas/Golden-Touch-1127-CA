@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  categoriaDeTabla, accionDeFila, diffHistorial, resumenHistorial, celdaCsvSegura, LABEL_CATEGORIA,
+  categoriaDeTabla, accionDeFila, diffHistorial, resumenHistorial, celdaCsvSegura,
+  tablasDeCategoria, resumenCambioHistorial, LABEL_CATEGORIA,
   type FilaHistorial,
 } from './historialRetenciones.repository';
 
@@ -73,5 +74,44 @@ describe('historialRetenciones · celda CSV segura (anti formula injection)', ()
     expect(celdaCsvSegura('IVA')).toBe('"IVA"');
     expect(celdaCsvSegura('dice "hola"')).toBe('"dice ""hola"""');
     expect(celdaCsvSegura(null)).toBe('""');
+  });
+});
+
+describe('historialRetenciones · filtros de tablas y resumen legible de Buzón', () => {
+  it('devuelve las tablas asociadas a cada categoría', () => {
+    expect(tablasDeCategoria('buzon')).toEqual(['retencion_facturas_externas']);
+    expect(tablasDeCategoria('retenciones')).toContain('retenciones');
+    expect(tablasDeCategoria('retenciones')).toContain('retencion_documentos');
+  });
+
+  it('resume ediciones y eliminaciones de Buzón Móvil con proveedor, factura, monto y campos editados', () => {
+    const edicion: FilaHistorial = {
+      id: 10,
+      tabla: 'retencion_facturas_externas',
+      clave: 'J-30682443-0:00084929',
+      categoria: 'buzon',
+      categoriaLabel: 'Buzón de facturas',
+      accion: 'cambio',
+      antes: { proveedor_nombre: 'CAMPIFERRETERIA, C.A.', factura_numero: '00084929', moneda: 'USD', monto_total: 691137.6 },
+      despues: { proveedor_nombre: 'CAMPIFERRETERIA, C.A.', factura_numero: '00084929', moneda: 'Bs', monto_total: 691137.6 },
+      motivo: 'editada en buzón',
+      actor: 'usuario@empresa.com',
+      at: '2026-12-09T14:00:00Z',
+    };
+    const resumenEdit = resumenCambioHistorial(edicion);
+    expect(resumenEdit).toContain('CAMPIFERRETERIA, C.A.');
+    expect(resumenEdit).toContain('Fact. 00084929');
+    expect(resumenEdit).toContain('editó: moneda');
+
+    const baja: FilaHistorial = {
+      ...edicion,
+      id: 11,
+      accion: 'baja',
+      despues: null,
+      motivo: 'eliminada del buzón',
+    };
+    const resumenBaja = resumenCambioHistorial(baja);
+    expect(resumenBaja).toContain('CAMPIFERRETERIA, C.A.');
+    expect(resumenBaja).toContain('Fact. 00084929');
   });
 });

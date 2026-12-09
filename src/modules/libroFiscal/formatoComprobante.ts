@@ -179,3 +179,28 @@ export function faltaEnFormato(v: { desde: string; motivo: string; columnas: Col
   }
   return null;
 }
+
+/** Mueve una fila de columna a otra posición y renumera secuencialmente `orden` (1, 2, 3…). */
+export function moverColumnaLista<T extends { orden: string }>(columnas: readonly T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= columnas.length || to >= columnas.length) return [...columnas];
+  const next = [...columnas];
+  const [movida] = next.splice(from, 1);
+  next.splice(to, 0, movida);
+  return next.map((col, idx) => ({ ...col, orden: String(idx + 1) }));
+}
+
+/** Ordena una lista de filas por su número de posición sin mutar la lista original. */
+export function ordenarColumnasPorNumero<T extends { orden: string }>(
+  columnas: readonly T[],
+  parseNumero: (texto: string) => number | null,
+): T[] {
+  return [...columnas].sort((a, b) => (parseNumero(a.orden) ?? 999) - (parseNumero(b.orden) ?? 999));
+}
+
+/** Indica si alguna fila quedó visualmente por encima de una con menor número de posición. */
+export function columnasOrdenDesalineado<T extends { orden: string }>(
+  columnas: readonly T[],
+  parseNumero: (texto: string) => number | null,
+): boolean {
+  return columnas.some((c, i) => i > 0 && (parseNumero(c.orden) ?? 0) < (parseNumero(columnas[i - 1].orden) ?? 0));
+}

@@ -27,16 +27,13 @@ import {
   type CalculoRetencion, type ConceptoRetencion, type ConfigRetencion, type DireccionRetencion,
   type FichaFiscalEmpresa, type SujetoRetenido, type TipoImpuesto,
 } from './retencionesCalculo';
-import {
-  adjuntarComprobante, consultarCorrelativoEstimado, getConfigRetencion, listConceptos, sujetoAGt, tipoAGt,
-  type CorrelativoEstimado, type DocKind,
-} from './retencionesFiscal.repository';
+import { adjuntarComprobante, consultarCorrelativoEstimado, getConfigRetencion, listConceptos, listRetenciones, sujetoAGt, tipoAGt, type CorrelativoEstimado, type DocKind, type RetencionPracticada } from './retencionesFiscal.repository';
 import { configDeFecha } from './parametros.repository';
 import { supuestoAplicado, supuestosVigentes, type Supuesto } from './motivosSupuestos.repository';
 import { esCeroSinMotivo } from './motivoCero';
 import { sugerirSujetoPorRif } from './residenciaSujeto';
 import { leerMonto, limpiarEntradaMonto, numeroATexto, validarArchivoFacturaObligatorio } from './validarCarga';
-import { montoEscrito, municipioDeLinea, sujetoDeLineas } from './lineasRegistro';
+import { faltantesEnRegistro, montoEscrito, municipioDeLinea, resumenLineasRegistradas, sujetoDeLineas } from './lineasRegistro';
 import { SeLeyo } from './SeLeyo';
 import { rotuloImpuesto } from './rotulos';
 import { BuscadorFactura } from './BuscadorFactura';
@@ -64,8 +61,10 @@ import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
 import { mensajeRetencion, datosMensajeDeRetenciones } from '@/modules/retenciones/mensajeRetencion';
 import { montoPagadoDeOrden, type MontoPagado } from '@/modules/retenciones/pagoOrden.repository';
 import { supabase } from '@/shared/lib/supabase';
-import { listOrdenesPorIds, listRetencionesHechas, listRetencionesPendientes, type RetencionItem } from '@/modules/retenciones/retenciones.repository';
-import { listRetenciones } from './retencionesFiscal.repository';
+import { listRetencionesPendientes, listRetencionesHechas, listOrdenesPorIds, type RetencionItem } from '@/modules/retenciones/retenciones.repository';
+import { diaVE } from '@/modules/tesoreria/tasas.repository';
+import { formatoParaImprimir } from './formatos.repository';
+import { conEsperaOperacion } from '@/shared/lib/esperaOperacion';
 import {
   construirColaPorHacer, desglosarColaParaRegistro, type ImpuestoPendiente, type ItemColaPorHacer,
   type OrigenSeleccionableRegistro, type Registradas,
@@ -204,8 +203,10 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Al registrar con éxito: se queda el resultado para ofrecer «Compartir por WhatsApp».
+  // Al registrar con éxito: se queda el resultado para mostrar comprobantes PDF y «Compartir por WhatsApp».
   const [resultado, setResultado] = useState<Awaited<ReturnType<typeof registrarFactura>> | null>(null);
+  const [esperadosResultado, setEsperadosResultado] = useState<TipoImpuesto[]>([]);
+  const [cargandoPdfId, setCargandoPdfId] = useState<string | null>(null);
   const [pagoResultado, setPagoResultado] = useState<MontoPagado | null>(null);
   const { marcarSucio, pedirCierre, dialogo } = useDescartar(onClose, saving);
   // R7: el cálculo con la regla vigente de cada línea (por id de línea); sin entrada = el cálculo de hoy.
@@ -1027,9 +1028,12 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
     }));
   }, [baseNetaGravable, ivaFacturaNum]);
 
-  // Gobernanza estricta de Parámetros: en retenciones practicadas, los impuestos no autorizados se purgan
+  // Gobernanza estricta de Parámetros: en retenciones practicadas, los impuestos no autorizados se purgan con aviso explícito
   useEffect(() => {
     if (direccion !== 'practicada') return;
+    const excluidas = lineas.filter((l) => !puedePracticarEmpresa(l.tipo, config));
+    if (!excluidas.length) return;
+    toast(`Se retiró ${excluidas.map((l) => labelImpuesto(l.tipo)).join(', ')} porque la empresa no lo practica según Parámetros.`, 'warning');
     setLineas((prev) => {
       const validas = prev.filter((l) => puedePracticarEmpresa(l.tipo, config));
       if (validas.length > 0 && validas.length === prev.length) return prev;
@@ -1047,7 +1051,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
         ivaStr: ivaFacturaStr || '0',
       })];
     });
-  }, [config, puedePracticarEmpresa, direccion, baseNetaGravable, ivaFacturaStr, rif, conceptos]);
+  }, [config, puedePracticarEmpresa, direccion, baseNetaGravable, ivaFacturaStr, rif, conceptos, lineas]);
 
   const tiposLineas = lineas.map((l) => l.tipo).join(',');
   useEffect(() => {
@@ -1469,9 +1473,17 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
           ? blob.type : (/\.pdf$/i.test(soporteActivo.nombre) ? 'application/pdf' : 'image/jpeg');
         respaldo = new File([blob], soporteActivo.nombre, { type: tipo });
       }
+      const tiposEnviados = lineasNuevas.map((l) => l.tipo);
       const res = documento
         ? await retenerDespues(documento, lineasNuevas, { periodo, actorName, valorUt: config.valorUt })
         : await registrarFactura(facturaNueva, lineasNuevas);
+      const faltantes = faltantesEnRegistro(tiposEnviados, res.lineas);
+      if (faltantes.length > 0) {
+        toast(
+          `Atención: se solicitaron ${tiposEnviados.length} impuesto(s), pero faltó confirmar ${faltantes.map(labelImpuesto).join(', ')}. Verifica en el Libro Fiscal antes de reintentar.`,
+          'error',
+        );
+      }
       if (respaldo && res.lineas?.length) {
         let falloAdjunto = false;
         for (const l of res.lineas) {
@@ -1483,7 +1495,14 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
         }
         if (falloAdjunto) toast('La retención se guardó, pero no se pudo adjuntar la factura a todos los impuestos. El original sigue en el buzón; adjúntalo desde Control de Retenciones.', 'error');
       }
-      notify(`${etiquetaDoc} · ${res.lineas.length} línea(s) retenida(s) · ${money(totalRetenido, moneda)}`, 'success', { link: '#/app/retenciones' });
+      const detalleNotify = res.lineas
+        .map((l) => `${rotuloImpuesto(l.tipo)}${l.numeroComprobante ? ` N° ${l.numeroComprobante}` : ''}`)
+        .join(' · ');
+      notify(
+        `${etiquetaDoc} · ${detalleNotify || `${res.lineas.length} línea(s) retenida(s)`} · ${money(totalRetenido, moneda)}`,
+        faltantes.length > 0 ? 'error' : 'success',
+        { link: '#/app/retenciones' },
+      );
       if (finalDocKind === 'oc' && finalDocId) {
         void supabase.from('ordenes').update({
           retencion_finalizada: true,
@@ -1514,7 +1533,8 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
           nota: `Retención registrada con pago al 100% · Espera reintegro de ${contraparte || 'proveedor'}`,
         }).catch((e) => toast(`La retención ya se emitió. No se confirmó su reintegro; no vuelvas a emitir la retención: ${e instanceof Error ? e.message : 'revisa la conexión.'}`, 'error'));
       }
-      // No se cierra aún: se muestra el éxito con «Compartir por WhatsApp».
+      // No se cierra aún: se muestran todos los comprobantes PDF generados y «Compartir por WhatsApp».
+      setEsperadosResultado(tiposEnviados);
       setResultado(res);
       setSaving(false);
       // Si la OC ya está pagada, se lee el monto neto de caja (lectura cruzada a Tesorería, solo lectura).
@@ -1530,8 +1550,10 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
 
   if (resultado) {
     const cerrar = () => onHecho(resultado);
+    const faltantes = faltantesEnRegistro(esperadosResultado, resultado.lineas);
+    const { imprimibles } = resumenLineasRegistradas(resultado.lineas);
     const datos = datosMensajeDeRetenciones(resultado.lineas, {
-      empresaAgente: config.razonSocial ?? '',
+      empresaAgente: configEfectiva.razonSocial ?? '',
       // Aplicables = lo retenido ahora + lo que quedaba pendiente de esa factura (para las «no aplicadas»).
       aplicables: [...new Set<TipoImpuesto>([...resultado.lineas.map((l) => l.tipo), ...(documento ? pendientesComoTipos(documento) : [])])],
       pagada: !!pagoResultado,
@@ -1541,13 +1563,149 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
       montoAReintegrar: totalRetenidoBs,
       montoAReintegrarUsd: moneda === 'USD' ? totalRetenido : (tasa > 0 ? totalRetenidoBs / tasa : null),
     });
+
+    const verComprobanteIndividual = async (r: RetencionPracticada) => {
+      setCargandoPdfId(r.id);
+      await conEsperaOperacion('Generando comprobante PDF… Espera un momento.', async () => {
+        try {
+          const { verComprobanteRetencionPdf } = await import('./comprobanteRetencionPdf');
+          const formato = await formatoParaImprimir(tipoAGt(r.tipo), diaVE(r.fecha || r.facturaFecha || r.createdAt) || null, hoyIso());
+          await verComprobanteRetencionPdf(r, configEfectiva, formato, {
+            incluirLogo: configEfectiva.incluirLogo !== false,
+            incluirFirma: configEfectiva.incluirFirma !== false,
+            incluirSello: configEfectiva.incluirSello !== false,
+          });
+        } catch (e) {
+          toast(e instanceof Error ? e.message : 'No se pudo generar el comprobante PDF.', 'error');
+        } finally {
+          setCargandoPdfId(null);
+        }
+      });
+    };
+
+    const verComprobantesTodos = async () => {
+      if (imprimibles.length === 1) {
+        await verComprobanteIndividual(imprimibles[0]);
+        return;
+      }
+      if (!imprimibles.length) return;
+      setCargandoPdfId('__todos__');
+      await conEsperaOperacion('Armando todos los comprobantes PDF… Espera un momento.', async () => {
+        try {
+          const { verTodosComprobantesFacturaPdf } = await import('./comprobanteRetencionPdf');
+          await verTodosComprobantesFacturaPdf(resultado.factura.facturaNro || facturaNro || 'S/N', imprimibles, configEfectiva, {
+            incluirLogo: configEfectiva.incluirLogo !== false,
+            incluirFirma: configEfectiva.incluirFirma !== false,
+            incluirSello: configEfectiva.incluirSello !== false,
+          });
+        } catch (e) {
+          toast(e instanceof Error ? e.message : 'No se pudieron generar los comprobantes PDF.', 'error');
+        } finally {
+          setCargandoPdfId(null);
+        }
+      });
+    };
+
+    const nroFacRes = resultado.factura.facturaNro || facturaNro || '—';
+    const monedaRes = resultado.factura.moneda || moneda;
+    const totalRes = resultado.lineas.reduce((acc, r) => acc + (r.montoRetenido || 0), 0);
+
     return (
-      <Modal title="✅ Retención registrada" size="lg" onClose={cerrar}
-        footer={<button type="button" className="btn btn-primary" onClick={cerrar}>Cerrar</button>}>
+      <Modal
+        title={faltantes.length > 0 ? '⚠️ Registro parcial de retenciones' : (resultado.lineas.length > 1 ? '✅ Retenciones y comprobantes generados' : '✅ Retención y comprobante generados')}
+        size="lg"
+        onClose={cerrar}
+        footer={(
+          <>
+            {imprimibles.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={cargandoPdfId !== null}
+                onClick={() => void verComprobantesTodos()}
+              >
+                {cargandoPdfId === '__todos__'
+                  ? 'Preparando PDF…'
+                  : (imprimibles.length > 1
+                    ? `🖨️ Ver / Descargar todos (${imprimibles.length} comprobantes PDF)`
+                    : '📄 Ver / Descargar comprobante PDF')}
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost" onClick={cerrar}>Cerrar</button>
+          </>
+        )}
+      >
+        {faltantes.length > 0 && (
+          <div className="card" style={{ marginBottom: '.75rem', borderColor: 'var(--danger)', background: 'rgba(239, 68, 68, 0.08)' }}>
+            <strong style={{ color: 'var(--danger)' }}>Atención: faltó registrar {faltantes.map(labelImpuesto).join(', ')}.</strong>
+            <div className="muted" style={{ fontSize: '.82rem', marginTop: '.2rem' }}>
+              Se enviaron {esperadosResultado.length} impuestos y se confirmaron {resultado.lineas.length}. Verifica la factura en el Libro Fiscal antes de emitir otra retención.
+            </div>
+          </div>
+        )}
+
         <div className="card" style={{ marginBottom: '.75rem', borderColor: 'var(--primary)' }}>
-          <strong>{resultado.lineas.length} retención(es) registrada(s)</strong> de {datos.proveedorNombre}
-          {datos.ocNumero ? ` · ${datos.ocNumero}` : ''}.
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '.4rem' }}>
+            <div>
+              <strong>{resultado.lineas.length} retención(es) registrada(s)</strong> de {datos.proveedorNombre}
+              {datos.ocNumero ? ` · ${datos.ocNumero}` : ''} · Factura <span className="mono">{nroFacRes}</span>.
+            </div>
+            <strong className="mono" style={{ color: 'var(--primary)' }}>Total retenido: {money(totalRes, monedaRes)}</strong>
+          </div>
         </div>
+
+        <div className="card" style={{ marginBottom: '.75rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.45rem', flexWrap: 'wrap', gap: '.4rem' }}>
+            <strong style={{ fontSize: '.88rem' }}>📄 Comprobantes generados ({resultado.lineas.length})</strong>
+            <small className="muted">Abre o descarga cada comprobante directamente desde aquí.</small>
+          </div>
+          <div style={{ display: 'grid', gap: '.45rem' }}>
+            {resultado.lineas.map((r) => (
+              <div
+                key={r.id}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '.5rem',
+                  padding: '.5rem .65rem',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg-2)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
+                  <span className="badge info">{rotuloImpuesto(r.tipo)}</span>
+                  {r.numeroComprobante ? (
+                    <span className="mono" style={{ fontWeight: 700, fontSize: '.86rem' }}>
+                      N° {r.numeroComprobante}
+                    </span>
+                  ) : (
+                    <span className="muted" style={{ fontSize: '.8rem' }}>
+                      {r.tipo === 'igtf' ? 'Percepción sobre pago (sin comprobante propio)' : 'Sin comprobante asignado'}
+                    </span>
+                  )}
+                  <span className="muted" style={{ fontSize: '.8rem' }}>
+                    · Base {money(r.baseImponible, r.moneda)} · {r.porcentaje}% →{' '}
+                    <strong className="mono" style={{ color: 'var(--text)' }}>{money(r.montoRetenido, r.moneda)}</strong>
+                  </span>
+                </div>
+                {r.numeroComprobante && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    disabled={cargandoPdfId !== null}
+                    onClick={() => void verComprobanteIndividual(r)}
+                  >
+                    {cargandoPdfId === r.id ? 'Preparando…' : '📄 Ver / Descargar PDF'}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
         <p className="muted" style={{ marginBottom: '.5rem' }}>Comparte el resumen por WhatsApp:</p>
         <CompartirWhatsapp texto={mensajeRetencion(datos)} />
       </Modal>
@@ -1574,7 +1732,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
         <>
           <button type="button" className="btn btn-ghost" onClick={pedirCierre} disabled={saving}>Cancelar</button>
           <button type="button" className="btn btn-primary" onClick={() => void emitir()} disabled={saving || !lineas.length}>
-            {saving ? 'Guardando…' : `${documento ? 'Retener' : 'Registrar'} · ${money(totalRetenido, moneda)}`}
+            {saving ? 'Guardando…' : `${documento ? 'Retener' : 'Registrar'}${lineas.length > 1 ? ` (${lineas.length} impuestos)` : ''} · ${money(totalRetenido, moneda)}`}
           </button>
         </>
       )}>

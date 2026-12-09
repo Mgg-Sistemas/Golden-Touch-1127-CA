@@ -33,23 +33,30 @@ export function mesSegunCampoBuzon(
   return diaSegunCampoBuzon(f, campo).slice(0, 7);
 }
 
+/** Indica si un registro cumple el filtro de mes o rango desde/hasta según fecha de carga o de factura. */
+export function cumpleFiltroFechaBuzon(
+  f: { createdAt: string; facturaFecha?: string | null },
+  { mes = '', desde = '', hasta = '', campoFecha = 'carga' }: OpcionesFechaBuzon = {},
+): boolean {
+  const tieneRango = Boolean(desde || hasta);
+  const dia = diaSegunCampoBuzon(f, campoFecha);
+  if (tieneRango) {
+    if (!dia) return false;
+    if (desde && dia < desde) return false;
+    if (hasta && dia > hasta) return false;
+    return true;
+  }
+  return !mes || dia.slice(0, 7) === mes;
+}
+
 /** Filtra por mes o rango de fechas (desde/hasta) según fecha de carga o de factura, y ordena más recientes primero. */
 export function filtrarPorFechaBuzon<T extends { id: string; createdAt: string; facturaFecha?: string | null }>(
   filas: readonly T[],
-  { mes = '', desde = '', hasta = '', campoFecha = 'carga' }: OpcionesFechaBuzon = {},
+  opciones: OpcionesFechaBuzon = {},
 ): T[] {
-  const tieneRango = Boolean(desde || hasta);
+  const campoFecha = opciones.campoFecha ?? 'carga';
   return filas
-    .filter((f) => {
-      const dia = diaSegunCampoBuzon(f, campoFecha);
-      if (tieneRango) {
-        if (!dia) return false;
-        if (desde && dia < desde) return false;
-        if (hasta && dia > hasta) return false;
-        return true;
-      }
-      return !mes || dia.slice(0, 7) === mes;
-    })
+    .filter((f) => cumpleFiltroFechaBuzon(f, opciones))
     .sort((a, b) => {
       if (campoFecha === 'factura') {
         const da = diaSegunCampoBuzon(a, 'factura');

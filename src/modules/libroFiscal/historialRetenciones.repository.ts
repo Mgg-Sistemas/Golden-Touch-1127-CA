@@ -89,6 +89,13 @@ const TABLA_A_CATEGORIA: Record<string, CategoriaHistorial> = {
   retencion_periodos: 'periodos',
 };
 
+/** Tablas que pertenecen a cada categoría (inverso de TABLA_A_CATEGORIA, para filtrar en BD). */
+export function tablasDeCategoria(categoria: CategoriaHistorial): string[] {
+  return Object.entries(TABLA_A_CATEGORIA)
+    .filter(([, cat]) => cat === categoria)
+    .map(([tabla]) => tabla);
+}
+
 /** La categoría (tipo de objeto) de una tabla del log. */
 export function categoriaDeTabla(tabla: string): CategoriaHistorial {
   return TABLA_A_CATEGORIA[tabla] ?? 'otros';
@@ -151,16 +158,50 @@ export interface FiltroHistorial {
 }
 
 /**
+ * Resumen corto y legible para la tabla de auditoría, priorizando datos clave
+ * (por ejemplo proveedor, factura y monto del Buzón Móvil) junto a los cambios.
+ */
+export function resumenCambioHistorial(fila: FilaHistorial): string {
+  const ref = fila.accion === 'baja' ? fila.antes : (fila.despues ?? fila.antes);
+  if (fila.tabla === 'retencion_facturas_externas' && ref) {
+    const prov = texto(ref.proveedor_nombre) ?? 'Proveedor';
+    const nro = texto(ref.factura_numero);
+    const mon = texto(ref.moneda) ?? 'Bs';
+    const montoNum = ref.monto_total != null ? Number(ref.monto_total) : null;
+    const montoTxt = montoNum != null && Number.isFinite(montoNum)
+      ? `${mon} ${montoNum.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      : null;
+    const partes = [prov, nro ? `Fact. ${nro}` : 'Sin N°', montoTxt].filter(Boolean);
+    if (fila.accion === 'cambio') {
+      const cambios = diffHistorial(fila.antes, fila.despues).map((c) => c.campo);
+      const detalle = cambios.length
+        ? ` · editó: ${cambios.slice(0, 3).join(', ')}${cambios.length > 3 ? `, +${cambios.length - 3}` : ''}`
+        : '';
+      return `${partes.join(' · ')}${detalle}`;
+    }
+    return partes.join(' · ');
+  }
+  if (fila.motivo) return fila.motivo;
+  if (fila.accion === 'cambio') {
+    const cambios = diffHistorial(fila.antes, fila.despues);
+    if (cambios.length) {
+      return `${cambios.slice(0, 3).map((c) => c.campo).join(', ')}${cambios.length > 3 ? `, +${cambios.length - 3}` : ''}`;
+    }
+  }
+  return '—';
+}
+
+/**
  * Lee el log, el más nuevo primero. Append-only: solo lectura. El filtro fino
- * (categoría, texto) se hace en pantalla sobre lo leído; aquí solo acotamos por
- * fecha/tablas y el tope, para no traer el log entero.
+ * (categoría, texto) se hace en pantalla sobre lo leído; aquí acotamos por
+ * fecha (en hora de Venezuela -04:00), tablas y tope.
  */
 export async function listHistorial(filtro: FiltroHistorial = {}): Promise<FilaHistorial[]> {
   let q = supabase.from(T_HISTORIAL).select('*').order('at', { ascending: false });
   if (filtro.tablas?.length) q = q.in('tabla', filtro.tablas);
-  if (filtro.desde) q = q.gte('at', `${filtro.desde}T00:00:00`);
-  if (filtro.hasta) q = q.lte('at', `${filtro.hasta}T23:59:59.999`);
-  q = q.limit(filtro.limite ?? 500);
+  if (filtro.desde) q = q.gte('at', `${filtro.desde}T00:00:00-04:00`);
+  if (filtro.hasta) q = q.lte('at', `${filtro.hasta}T23:59:59.999-04:00`);
+  q = q.limit(filtro.limite ?? 1000);
   const { data, error } = await q;
   if (error) throw errorRetencion(error, 'No se pudo leer el log de auditoría.');
   return (data ?? []).map((r) => mapearFila(r as Record<string, unknown>));

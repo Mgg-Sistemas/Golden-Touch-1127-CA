@@ -24,14 +24,25 @@ export function EditarFacturaBuzon({ factura, onClose, onGuardada }: { factura: 
 
   async function guardar() {
     setError('');
-    if (monto == null || monto < 0) { setError('Escribe un monto válido con punto o coma decimal.'); return; }
-    if (datos.tasa.trim() && (tasa == null || tasa <= 0)) { setError('La tasa debe ser un número positivo.'); return; }
+    const hoy = hoyVenezuela();
+    const reportarError = (msg: string) => {
+      setError(msg);
+      toast(msg, 'error');
+    };
+    if (!datos.proveedorNombre.trim()) { reportarError('Indica el nombre del proveedor.'); return; }
+    if (datos.facturaFecha && datos.facturaFecha > hoy) { reportarError('La fecha de la factura no puede ser posterior a hoy.'); return; }
+    if (monto == null || monto < 0) { reportarError('Escribe un monto válido con punto o coma decimal.'); return; }
+    if (datos.tasa.trim() && (tasa == null || tasa <= 0)) { reportarError('La tasa debe ser un número positivo.'); return; }
+    if (datos.moneda === 'USD' && monto > 0 && !(tasa && tasa > 0)) {
+      reportarError('Indica una tasa positiva para la factura en USD.');
+      return;
+    }
     setGuardando(true);
     try {
       const actualizada = await actualizarFacturaBuzon(factura, { ...datos, montoTotal: monto, tasa });
       toast('Factura corregida. Los soportes y la fecha de carga se conservaron.', 'success');
       onGuardada(actualizada);
-    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo corregir la factura.'); }
+    } catch (e) { reportarError(e instanceof Error ? e.message : 'No se pudo corregir la factura.'); }
     finally { setGuardando(false); }
   }
 

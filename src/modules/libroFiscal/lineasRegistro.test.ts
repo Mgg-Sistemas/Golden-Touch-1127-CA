@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { montoEscrito, municipioDeLinea, sujetoDeLineas } from './lineasRegistro';
+import { faltantesEnRegistro, montoEscrito, municipioDeLinea, resumenLineasRegistradas, sujetoDeLineas } from './lineasRegistro';
 import { pFacturaDe, pLineaDe } from './retencionFacturas.repository';
 
 describe('monto retenido escrito a mano (D41, Lote 1)', () => {
@@ -33,5 +33,24 @@ describe('sujeto del ISLR y municipio del ISAE en el registro por factura (antes
     expect(f.sujeto).not.toBeNull();
     const l = pLineaDe({ tipo: 'municipal', base: 1000, porcentaje: 2, monto: 20, municipio: municipioDeLinea('municipal', { municipio: 'Caroní' }) });
     expect(l.municipio).toBe('Caroní');
+  });
+});
+
+describe('verificación multi-impuesto y comprobantes emitidos (+ Retener factura)', () => {
+  it('detecta si algún impuesto enviado no volvió en el registro del servidor', () => {
+    expect(faltantesEnRegistro(['iva', 'islr'], [{ tipo: 'iva' }, { tipo: 'islr' }])).toEqual([]);
+    expect(faltantesEnRegistro(['iva', 'islr'], [{ tipo: 'islr' }])).toEqual(['iva']);
+    expect(faltantesEnRegistro(['iva', 'islr', 'municipal'], [{ tipo: 'islr' }])).toEqual(['iva', 'municipal']);
+  });
+
+  it('separa las líneas con comprobante PDF emitido de las que no llevan comprobante propio (IGTF) o anuladas', () => {
+    const res = resumenLineasRegistradas([
+      { id: '1', tipo: 'iva' as const, numeroComprobante: '20261200000001', anulada: false },
+      { id: '2', tipo: 'islr' as const, numeroComprobante: '20261200000001', anulada: false },
+      { id: '3', tipo: 'igtf' as const, numeroComprobante: null, anulada: false },
+      { id: '4', tipo: 'municipal' as const, numeroComprobante: '0000000001', anulada: true },
+    ]);
+    expect(res.imprimibles.map((x) => x.id)).toEqual(['1', '2']);
+    expect(res.sinComprobante.map((x) => x.id)).toEqual(['3', '4']);
   });
 });

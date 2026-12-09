@@ -21,7 +21,10 @@ function consulta(tabla: string) {
 vi.mock('@/shared/lib/supabase', () => ({ supabase: { from: (t: string) => consulta(t), rpc: (...a: unknown[]) => rpc(...a) } }));
 vi.mock('./disponibilidad', () => ({ tablaDisponible: async () => conR8 }));
 
-import { aplicarFormato, columnasCatalogo, columnasFabrica, faltaEnFormato, ROTULOS_FABRICA, textosFabrica } from './formatoComprobante';
+import {
+  aplicarFormato, columnasCatalogo, columnasFabrica, columnasOrdenDesalineado,
+  faltaEnFormato, moverColumnaLista, ordenarColumnasPorNumero, ROTULOS_FABRICA, textosFabrica,
+} from './formatoComprobante';
 import { corregirFormato, filaContenido, formatoParaImprimir, nuevaVersionFormato, volverAFabrica } from './formatos.repository';
 import { valoresDeColumnas } from './comprobanteRetencionPdf';
 import { retencionDeMuestra } from './formatoMuestra';
@@ -164,5 +167,21 @@ describe('formatos en la base (R8)', () => {
     });
     expect(islrConExento.columnas.map((c) => c.campo)).toContain('exento');
     expect(islrConExento.columnas.find((c) => c.campo === 'exento')?.rotulo).toBe('MONTO EXENTO / SIN DERECHO');
+  });
+
+  it('reordenamiento manual (arrastrar / ↑↓) renumera secuencialmente y detecta desalineación al editar números', () => {
+    const base = [
+      { campo: 'factura', orden: '1' },
+      { campo: 'fecha', orden: '3' },
+      { campo: 'control', orden: '2' },
+    ];
+    expect(columnasOrdenDesalineado(base, (t) => Number(t))).toBe(true);
+    const ordenadas = ordenarColumnasPorNumero(base, (t) => Number(t));
+    expect(ordenadas.map((c) => c.campo)).toEqual(['factura', 'control', 'fecha']);
+    expect(columnasOrdenDesalineado(ordenadas, (t) => Number(t))).toBe(false);
+
+    const movidas = moverColumnaLista(ordenadas, 2, 0);
+    expect(movidas.map((c) => c.campo)).toEqual(['fecha', 'factura', 'control']);
+    expect(movidas.map((c) => c.orden)).toEqual(['1', '2', '3']);
   });
 });
