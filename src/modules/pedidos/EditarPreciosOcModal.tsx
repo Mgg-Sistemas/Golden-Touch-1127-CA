@@ -167,10 +167,10 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
       const errRet = errorRetencionesCompras(totalNuevo, retenciones.total);
       if (errRet) { setError(errRet); return; }
     }
-    const retPayload = retTocado.current
+    const editaPrecios = impuestosTocados.current || JSON.stringify(items) !== JSON.stringify(o.items ?? []);
+    const retPayload = (retTocado.current || (editaPrecios && !!retencionMomento && retenciones.total > 0))
       ? { retencionMomento, retenciones: retencionMomento ? retenciones : null }
       : undefined;
-    const editaPrecios = impuestosTocados.current || JSON.stringify(items) !== JSON.stringify(o.items ?? []);
     if (!editaPrecios) {
       setSaving(true);
       try {

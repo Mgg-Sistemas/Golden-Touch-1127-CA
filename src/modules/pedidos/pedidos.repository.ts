@@ -760,14 +760,12 @@ export async function editarPreciosOrdenPorPagar(
   const nota = notaSp === undefined || notaSp.trim() === (o.notas ?? '').trim()
     ? undefined
     : notaSp.trim() || null;
+  const tieneRet = !!(retencion?.retencionMomento && retencion?.retenciones && retencion.retenciones.total > 0);
   const retPatch = retencion !== undefined
     ? {
         retencion_momento: retencion?.retencionMomento ?? null,
-        ...columnasRetencionesCompras(
-          retencion?.retencionMomento && retencion?.retenciones && retencion.retenciones.total > 0
-            ? retencion.retenciones
-            : null,
-        ),
+        ...(tieneRet ? { comprobante_tipo: 'factura' as const } : {}),
+        ...columnasRetencionesCompras(tieneRet ? retencion.retenciones : null),
       }
     : null;
   if (items === null) {

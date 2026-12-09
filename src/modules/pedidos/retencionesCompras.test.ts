@@ -93,7 +93,12 @@ describe('leerRetencionesCompras', () => {
     expect(r?.total).toBe(140);
     expect(r?.momento).toBe('antes_de_pagar');
   });
-  it('null sin factura, sin momento o sin montos', () => {
+  it('lee los montos aunque comprobante_tipo sea null si ya tiene retencion_momento y montos', () => {
+    const r = leerRetencionesCompras({ ...oc, comprobante_tipo: null });
+    expect(r?.total).toBe(140);
+    expect(r?.momento).toBe('antes_de_pagar');
+  });
+  it('null con nota_entrega, sin momento o sin montos', () => {
     expect(leerRetencionesCompras({ ...oc, comprobante_tipo: 'nota_entrega' })).toBeNull();
     expect(leerRetencionesCompras({ ...oc, retencion_momento: null })).toBeNull();
     expect(leerRetencionesCompras({ comprobante_tipo: 'factura', retencion_momento: 'despues_de_pagar', total: 10 })).toBeNull();

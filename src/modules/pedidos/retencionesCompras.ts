@@ -153,7 +153,7 @@ type OrdenConRet = Pick<Orden, 'comprobante_tipo' | 'retencion_momento' | 'total
  * sin «¿cuándo se retiene?» o todo en 0).
  */
 export function leerRetencionesCompras(o: OrdenConRet): (RetencionesCompras & { momento: RetencionMomento }) | null {
-  if (o.comprobante_tipo !== 'factura' || !o.retencion_momento) return null;
+  if (!o.retencion_momento || (o.comprobante_tipo && o.comprobante_tipo !== 'factura')) return null;
   const out = retencionesVacias();
   for (const t of TIPOS_RETENCION) {
     const monto = Math.max(0, r2(Number(o[kMonto(t)])));
