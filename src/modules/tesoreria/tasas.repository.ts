@@ -296,6 +296,10 @@ export async function refrescarTasa(): Promise<TasaHoy> {
   }
 
   bustTasasCache();
+  const vigente = await _resolverTasaHoy().catch(() => null);
+  if (vigente && vigente.fuente === 'manual' && vigente.usd != null) {
+    return vigente;
+  }
   const resFinal: TasaHoy = {
     usd: respData.usd,
     eur: respData.eur ?? null,
@@ -437,17 +441,36 @@ export interface TasasMercado {
   fecha: string | null;
 }
 
-/** Última tasa conocida de una moneda en `tasa_cambio` (cualquier fuente). */
-async function ultimaTasaMoneda(moneda: MonedaTasa): Promise<{ tasa: number; fecha: string } | null> {
+/** Corrección manual vigente (hoy o futura) en `tasa_cambio` para cualquier moneda. */
+async function tasaManualVigente(moneda: MonedaTasa): Promise<{ tasa: number; fecha: string } | null> {
   const { data } = await supabase
     .from('tasa_cambio')
     .select('tasa, fecha')
     .eq('moneda', moneda)
+    .eq('fuente', 'manual')
+    .gte('fecha', hoyVE())
     .order('fecha', { ascending: false })
     .limit(1)
     .maybeSingle();
   if (!data) return null;
   return { tasa: Number(data.tasa), fecha: data.fecha as string };
+}
+
+/** Última tasa conocida de una moneda en `tasa_cambio` (la manual manda sobre API en la misma fecha o hoy). */
+async function ultimaTasaMoneda(moneda: MonedaTasa): Promise<{ tasa: number; fecha: string; fuente?: string | null } | null> {
+  const manual = await tasaManualVigente(moneda);
+  if (manual) return { ...manual, fuente: 'manual' };
+  const { data } = await supabase
+    .from('tasa_cambio')
+    .select('tasa, fecha, fuente')
+    .eq('moneda', moneda)
+    .order('fecha', { ascending: false })
+    .limit(10);
+  const rows = (data ?? []) as Array<{ tasa: number; fecha: string; fuente: string | null }>;
+  if (!rows.length) return null;
+  const topFecha = rows[0].fecha;
+  const r = rows.find((x) => x.fecha === topFecha && x.fuente === 'manual') ?? rows[0];
+  return { tasa: Number(r.tasa), fecha: r.fecha, fuente: r.fuente };
 }
 
 /** Las 3 tasas de referencia del P2P de Binance (Bs por 1 USDT). */
@@ -458,7 +481,7 @@ export interface Binance3 {
   at: string | null;
 }
 
-/** Fuerza la actualización (Edge Function Binance P2P) y devuelve las 3 tasas. */
+/** Fuerza la actualización (Edge Function Binance P2P) y devuelve las 3 tasas. La manual vigente manda. */
 export async function refrescarBinanceP2P(): Promise<Binance3> {
   const { data, error } = await supabase.functions.invoke<
     { ok: true; promedio: number; buy: number | null; sell: number | null; at: string } | { error: string }
@@ -466,26 +489,40 @@ export async function refrescarBinanceP2P(): Promise<Binance3> {
   if (error) throw new Error(await mensajeDeFuncion(error, 'No se pudo actualizar la tasa Binance'));
   if (!data || 'error' in data) throw new Error((data as { error?: string })?.error || 'Respuesta inválida');
   bustTasasCache();
-  return { buy: data.buy ?? null, sell: data.sell ?? null, promedio: data.promedio ?? null, at: data.at };
+  const manualUsdt = await tasaManualVigente('USDT').catch(() => null);
+  return {
+    buy: data.buy ?? null,
+    sell: data.sell ?? null,
+    promedio: manualUsdt ? manualUsdt.tasa : (data.promedio ?? null),
+    at: data.at,
+  };
 }
 
-/** Últimas 3 tasas Binance guardadas (compra/venta/promedio). */
+/** Últimas 3 tasas Binance guardadas (compra/venta/promedio). La manual vigente manda sobre la API. */
 export async function getBinance3(): Promise<Binance3> {
-  const { data } = await supabase
-    .from('tasa_snapshot')
-    .select('par, tasa, at')
-    .in('par', ['USDT_VES', 'USDT_VES_BUY', 'USDT_VES_SELL'])
-    .order('at', { ascending: false })
-    .limit(30);
+  const [{ data }, manualUsdt] = await Promise.all([
+    supabase
+      .from('tasa_snapshot')
+      .select('par, tasa, at')
+      .in('par', ['USDT_VES', 'USDT_VES_BUY', 'USDT_VES_SELL'])
+      .order('at', { ascending: false })
+      .limit(30),
+    tasaManualVigente('USDT').catch(() => null),
+  ]);
   const rows = (data ?? []) as Array<{ par: string; tasa: number; at: string }>;
   const ultima = (par: string): number | null => {
     const r = rows.find((x) => x.par === par);
     return r ? Number(r.tasa) : null;
   };
-  return { buy: ultima('USDT_VES_BUY'), sell: ultima('USDT_VES_SELL'), promedio: ultima('USDT_VES'), at: rows[0]?.at ?? null };
+  return {
+    buy: ultima('USDT_VES_BUY'),
+    sell: ultima('USDT_VES_SELL'),
+    promedio: manualUsdt ? manualUsdt.tasa : ultima('USDT_VES'),
+    at: rows[0]?.at ?? null,
+  };
 }
 
-/** Fuerza la actualización de la tasa COP/USD (Edge Function). */
+/** Fuerza la actualización de la tasa COP/USD (Edge Function). La manual vigente manda. */
 export async function refrescarCop(): Promise<number> {
   const { data, error } = await supabase.functions.invoke<
     { ok: true; cop_usd: number } | { error: string }
@@ -493,7 +530,8 @@ export async function refrescarCop(): Promise<number> {
   if (error) throw new Error(await mensajeDeFuncion(error, 'No se pudo actualizar la tasa COP'));
   if (!data || 'error' in data) throw new Error((data as { error?: string })?.error || 'Respuesta inválida');
   bustTasasCache();
-  return data.cop_usd;
+  const manualCop = await tasaManualVigente('COP').catch(() => null);
+  return manualCop ? manualCop.tasa : data.cop_usd;
 }
 
 /* ───────────── Real brasileño (RRHH) ───────────── */
@@ -548,7 +586,7 @@ async function _resolverTasasMercado(): Promise<TasasMercado> {
     ultimaTasaMoneda('USDT'),
     ultimaTasaMoneda('COP'),
   ]);
-  let usdtVes = usdtSnap?.tasa ?? usdtDia?.tasa ?? null;
+  let usdtVes = usdtDia?.fuente === 'manual' ? usdtDia.tasa : (usdtSnap?.tasa ?? usdtDia?.tasa ?? null);
   if (usdtVes == null) {
     try { usdtVes = (await refrescarBinanceP2P()).promedio; } catch { /* sin función desplegada */ }
   }
