@@ -177,11 +177,11 @@ function numTasa(t: number): string {
  * «💱 Monto en Bs: Bs 2.883,50 (tasa BCV 36,50)». Solo para montos en dólares
  * (USD/USDT) y con tasa conocida; si la orden ya es en Bs no hay nada que convertir.
  */
-export function lineaMontoBs(montoUsd: number, moneda: string, tasaUsd?: number | null): string | null {
+export function lineaMontoBs(montoUsd: number, moneda: string, tasaUsd?: number | null, esTasaOc = false): string | null {
   const t = Number(tasaUsd) || 0;
   if (t <= 0 || !(moneda === 'USD' || moneda === 'USDT')) return null;
   const bs = Math.round((Number(montoUsd) || 0) * t * 100) / 100;
-  return `💱 *Monto en Bs:* Bs ${num(bs)} (tasa BCV ${numTasa(t)})`;
+  return `💱 *Monto en Bs:* Bs ${num(bs)} (${esTasaOc ? 'tasa' : 'tasa BCV'} ${numTasa(t)})`;
 }
 
 /**
@@ -323,7 +323,8 @@ export function textoOrdenPagar(
     ? Math.max(0, totalOrden - (Number(o.abonado_total) || 0))
     : ret && !esCredito && ret.momento === 'antes_de_pagar' ? netoAPagarCompras(totalOrden, ret.total)
     : totalOrden;
-  const lineaBs = lineaMontoBs(aPagar, moneda, tasaUsd);
+  const tieneTasaOc = Number((o as unknown as { ficha?: { tasa_oc?: number | null } })?.ficha?.tasa_oc) > 0;
+  const lineaBs = lineaMontoBs(aPagar, moneda, tasaUsd, tieneTasaOc);
   const metodos = (o.metodo_pago ?? []) as PagoMetodo[];
   if (lineaBs && (esCredito || metodos.length <= 1)) L.push(lineaBs);
 

@@ -132,15 +132,17 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
       });
     }
 
+    const tasaOc = Number((orden as unknown as { ficha?: { tasa_oc?: number | null } })?.ficha?.tasa_oc);
+    const tasaEfectiva = Number.isFinite(tasaOc) && tasaOc > 0 ? tasaOc : tasaUsd;
     if (modo === 'aprobacion') {
       return textoOrdenAprobacion(orden, proveedor, personas, {
         ofertas,
         nombreProveedor: (id) => proveedorMap?.get(id)?.razon_social ?? (id === proveedor?.id ? proveedor?.razon_social : null),
-        tasaUsd,
+        tasaUsd: tasaEfectiva,
       });
     }
 
-    return textoOrdenPagar(orden, proveedor, personas, tasaUsd, {
+    return textoOrdenPagar(orden, proveedor, personas, tasaEfectiva, {
       ofertas,
       nombreProveedor: (id) => proveedorMap?.get(id)?.razon_social ?? (id === proveedor?.id ? proveedor?.razon_social : null),
     }, { version: versionPagar, solicitudCodigo: solicitudPadreCodigo || orden.codigo });

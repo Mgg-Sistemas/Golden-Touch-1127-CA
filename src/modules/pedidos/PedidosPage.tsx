@@ -6001,8 +6001,12 @@ function EditarOrdenModal({
   // El costo de los productos solo se edita cuando la OC ya tiene oferta/precio elegido
   // (oc_creada, confirmada_metodo o cuenta_abierta).
   const editarPrecios = ['oc_creada', 'confirmada_metodo', 'cuenta_abierta'].includes(orden.estado) && Number(orden.total) > 0;
-  const [tasaConv, setTasaConv] = useState('');
-  const [tasaBase, setTasaBase] = useState('');
+  const tasaGuardadaOc = Number((orden as unknown as { ficha?: { tasa_oc?: number | null } })?.ficha?.tasa_oc) > 0
+    ? Number((orden as unknown as { ficha?: { tasa_oc?: number | null } }).ficha!.tasa_oc)
+    : null;
+  const [tasaAplicada, setTasaAplicada] = useState<number | null>(tasaGuardadaOc);
+  const [tasaConv, setTasaConv] = useState(() => (tasaGuardadaOc ? String(tasaGuardadaOc) : ''));
+  const [tasaBase, setTasaBase] = useState(() => (tasaGuardadaOc ? String(tasaGuardadaOc) : ''));
   const [tasaBcv, setTasaBcv] = useState(0);
   useEffect(() => {
     if (!editarPrecios) return;
@@ -6033,6 +6037,7 @@ function EditarOrdenModal({
       setDescuentoObt(nuevoDesc > 0 ? String(nuevoDesc) : '');
     }
     setTasaBase(String(tNueva));
+    setTasaAplicada(tNueva);
     toast(`Precios recalculados de tasa ${tAnt.toLocaleString('es-VE')} a ${tNueva.toLocaleString('es-VE')}`, 'success');
   }
   function convertirPreciosPorTasa(dividir: boolean) {
@@ -6050,6 +6055,8 @@ function EditarOrdenModal({
       const nuevoDesc = Math.round((dividir ? descuentoObtNum / r : descuentoObtNum * r) * 100) / 100;
       setDescuentoObt(nuevoDesc > 0 ? String(nuevoDesc) : '');
     }
+    setTasaBase(String(r));
+    setTasaAplicada(r);
     toast(`Precios ${dividir ? 'divididos entre' : 'multiplicados por'} la tasa ${r.toLocaleString('es-VE')}`, 'info');
   }
   const subtotalEditado = items.reduce(
@@ -6320,9 +6327,12 @@ function EditarOrdenModal({
       const fichaBase = ((orden as unknown as { ficha?: Record<string, unknown> | null })?.ficha) ?? {};
       const { credito: _omitCr, ...restoFicha } = (fichaBase as Record<string, unknown>);
       void _omitCr;
-      const fichaActualizada = condicion === 'credito' && creditoDetalle
+      const fichaBaseCred = condicion === 'credito' && creditoDetalle
         ? { ...fichaBase, credito: creditoDetalle }
         : (condicion !== 'credito' ? restoFicha : fichaBase);
+      const fichaActualizada = tasaAplicada && tasaAplicada > 0
+        ? { ...fichaBaseCred, tasa_oc: tasaAplicada }
+        : fichaBaseCred;
 
       const savedOrden = await actualizarOrdenEditable(orden, {
         items: itemsFinal,
