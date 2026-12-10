@@ -132,7 +132,11 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
       });
     }
 
-    const tasaOc = Number((orden as unknown as { ficha?: { tasa_oc?: number | null } })?.ficha?.tasa_oc);
+    const ofertaAceptada = ofertas.find((of) => of.estado === 'aceptada');
+    const tasaOc = Number(
+      (ofertaAceptada as unknown as { ficha?: { tasa_oc?: number | null } } | undefined)?.ficha?.tasa_oc
+      ?? (orden as unknown as { ficha?: { tasa_oc?: number | null } })?.ficha?.tasa_oc,
+    );
     const tasaEfectiva = Number.isFinite(tasaOc) && tasaOc > 0 ? tasaOc : tasaUsd;
     if (modo === 'aprobacion') {
       return textoOrdenAprobacion(orden, proveedor, personas, {

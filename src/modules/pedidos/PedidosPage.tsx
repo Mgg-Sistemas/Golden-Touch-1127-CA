@@ -6008,6 +6008,7 @@ function EditarOrdenModal({
   const [tasaConv, setTasaConv] = useState(() => (tasaGuardadaOc ? String(tasaGuardadaOc) : ''));
   const [tasaBase, setTasaBase] = useState(() => (tasaGuardadaOc ? String(tasaGuardadaOc) : ''));
   const [tasaBcv, setTasaBcv] = useState(0);
+  const [fichaOfertaAceptada, setFichaOfertaAceptada] = useState<Record<string, unknown> | null>(null);
   useEffect(() => {
     if (!editarPrecios) return;
     getTasaHoy().then((t) => {
@@ -6018,7 +6019,23 @@ function EditarOrdenModal({
         setTasaBase((p) => p || String(v));
       }
     }).catch(() => { /* sin tasa */ });
-  }, [editarPrecios]);
+    supabase
+      .from('ofertas_proveedor')
+      .select('ficha')
+      .eq('orden_id', orden.id)
+      .eq('estado', 'aceptada')
+      .maybeSingle()
+      .then(({ data }) => {
+        const fichaOf = (data as { ficha?: Record<string, unknown> | null } | null)?.ficha ?? null;
+        setFichaOfertaAceptada(fichaOf);
+        const tOc = Number(fichaOf?.tasa_oc);
+        if (Number.isFinite(tOc) && tOc > 0) {
+          setTasaAplicada(tOc);
+          setTasaConv(String(tOc));
+          setTasaBase(String(tOc));
+        }
+      });
+  }, [editarPrecios, orden.id]);
   function recalcularPorCambioTasa() {
     const tAnt = Number(tasaBase.replace(',', '.')) || 0;
     const tNueva = Number(tasaConv.replace(',', '.')) || 0;
@@ -6058,6 +6075,13 @@ function EditarOrdenModal({
     setTasaBase(String(r));
     setTasaAplicada(r);
     toast(`Precios ${dividir ? 'divididos entre' : 'multiplicados por'} la tasa ${r.toLocaleString('es-VE')}`, 'info');
+  }
+  function fijarSoloTasa() {
+    const tNueva = Number(tasaConv.replace(',', '.')) || 0;
+    if (tNueva <= 0) { toast('Indica una nueva tasa válida (> 0).', 'error'); return; }
+    setTasaBase(String(tNueva));
+    setTasaAplicada(tNueva);
+    toast(`Tasa ${tNueva.toLocaleString('es-VE')} fijada sin alterar precios · presiona Guardar cambios`, 'info');
   }
   const subtotalEditado = items.reduce(
     (a, it) => a + (it.comprar !== false ? (Number(it.cantidad) || 0) * (Number(it.precio) || 0) : 0),
@@ -6324,7 +6348,10 @@ function EditarOrdenModal({
       if (imagenFile) imagenPatch = await subirImagenOrden(imagenFile);
       else if (quitarImagen && imagenPathActual) imagenPatch = null;
 
-      const fichaBase = ((orden as unknown as { ficha?: Record<string, unknown> | null })?.ficha) ?? {};
+      const fichaBase = {
+        ...(fichaOfertaAceptada ?? {}),
+        ...(((orden as unknown as { ficha?: Record<string, unknown> | null })?.ficha) ?? {}),
+      };
       const { credito: _omitCr, ...restoFicha } = (fichaBase as Record<string, unknown>);
       void _omitCr;
       const fichaBaseCred = condicion === 'credito' && creditoDetalle
@@ -6493,6 +6520,7 @@ function EditarOrdenModal({
             <input className="input mono" type="number" min={0} step="any" style={{ width: 95, padding: '.2rem .4rem', height: 'auto' }}
               value={tasaConv} onChange={(e) => setTasaConv(e.target.value)} placeholder="1100" disabled={saving} title="Nueva tasa a aplicar" />
             <button type="button" className="btn btn-sm btn-primary" onClick={recalcularPorCambioTasa} disabled={saving} title="Recalcula los precios en $ manteniendo el monto en Bs (precio × tasa anterior ÷ nueva tasa)">✓ Aplicar tasa</button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={fijarSoloTasa} disabled={saving} title="Guarda esta tasa en la OC sin alterar los precios unitarios actuales">📌 Solo fijar tasa</button>
             {tasaBcv > 0 && Number(tasaConv) !== tasaBcv && (
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setTasaConv(String(tasaBcv))} disabled={saving}>↻ Hoy ({tasaBcv.toLocaleString('es-VE')})</button>
             )}

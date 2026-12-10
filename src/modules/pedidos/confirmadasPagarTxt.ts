@@ -323,7 +323,8 @@ export function textoOrdenPagar(
     ? Math.max(0, totalOrden - (Number(o.abonado_total) || 0))
     : ret && !esCredito && ret.momento === 'antes_de_pagar' ? netoAPagarCompras(totalOrden, ret.total)
     : totalOrden;
-  const tieneTasaOc = Number((o as unknown as { ficha?: { tasa_oc?: number | null } })?.ficha?.tasa_oc) > 0;
+  const tieneTasaOc = Number((o as unknown as { ficha?: { tasa_oc?: number | null } })?.ficha?.tasa_oc) > 0
+    || !!cotizaciones?.ofertas?.some((of) => of.estado === 'aceptada' && Number((of as unknown as { ficha?: { tasa_oc?: number | null } })?.ficha?.tasa_oc) > 0);
   const lineaBs = lineaMontoBs(aPagar, moneda, tasaUsd, tieneTasaOc);
   const metodos = (o.metodo_pago ?? []) as PagoMetodo[];
   if (lineaBs && (esCredito || metodos.length <= 1)) L.push(lineaBs);
