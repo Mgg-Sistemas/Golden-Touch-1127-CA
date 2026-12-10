@@ -187,7 +187,7 @@ export function CargaMasivaNominaPanel({
             onChange={(e) => onChangeOrden(e.target.value as CriterioOrdenPersonal)}
             style={{ width: 'auto' }}
           >
-            <option value="alfabetico">🔤 Apellidos y Nombres (A-Z)</option>
+            <option value="alfabetico">🔤 Nombres y Apellidos (A-Z)</option>
             <option value="cedula">🆔 Cédula de Identidad</option>
             <option value="antiguedad_desc">⏳ Mayor Antigüedad</option>
             <option value="sueldo_desc">💵 Sueldo Base (Mayor a menor)</option>

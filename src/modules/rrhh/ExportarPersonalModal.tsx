@@ -1296,7 +1296,7 @@ export function ExportarPersonalModal({
               >
                 <option value="sueldo_desc">💵 Sueldo Base (Mayor a menor)</option>
                 <option value="sueldo_asc">💵 Sueldo Base (Menor a mayor)</option>
-                <option value="alfabetico">🔤 Apellidos y Nombres (A-Z)</option>
+                <option value="alfabetico">🔤 Nombres y Apellidos (A-Z)</option>
                 <option value="antiguedad_desc">⏳ Mayor Antigüedad</option>
                 <option value="cedula">🆔 Cédula de Identidad</option>
               </select>

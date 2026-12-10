@@ -480,7 +480,7 @@ export function normalizarPersonal(
 
   const nombres = txt(p.nombre);
   const apellidos = txt(p.apellido);
-  const nombreCompleto = [apellidos, nombres].filter(Boolean).join(', ') || txt(p.cedula) || 'Sin nombre';
+  const nombreCompleto = [nombres, apellidos].filter(Boolean).join(' ') || txt(p.cedula) || 'Sin nombre';
 
   const nombresHijos = hijos
     .map((h) => {

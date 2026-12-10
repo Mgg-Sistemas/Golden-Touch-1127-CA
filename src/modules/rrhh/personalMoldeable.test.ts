@@ -115,7 +115,7 @@ const mockFamiliaresMap = new Map<string, PersonalFamiliar[]>([
 describe('personalMoldeable · Motor Puro', () => {
   it('normaliza correctamente personas con su carga familiar y métricas', () => {
     const f1 = normalizarPersonal(mockPersonal1, mockFamiliaresMap);
-    expect(f1.nombre_completo).toBe('García, Carlos');
+    expect(f1.nombre_completo).toBe('Carlos García');
     expect(f1.sueldo_base).toBe(500);
     expect(f1.tiene_hijos).toBe(true);
     expect(f1.cantidad_hijos).toBe(2);

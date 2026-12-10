@@ -481,7 +481,7 @@ export async function descargarCargaMasivaPdf(
     [
       'CORREL.',
       'DOC / CÉDULA (15 DÍG.)',
-      'APELLIDOS Y NOMBRES',
+      'NOMBRES Y APELLIDOS',
       'F. NAC · PAÍS · SEXO · EDO · DEP',
       'UBICACIÓN (REG·EDO·CIU·MUN·PARR·ZP)',
       'CELULAR / CORREO',
@@ -494,11 +494,11 @@ export async function descargarCargaMasivaPdf(
 
   const body = filas.map((f) => {
     const c = f.campos;
-    const apellidosNombres = `${c.primer_apellido}${c.segundo_apellido ? ' ' + c.segundo_apellido : ''}, ${c.primer_nombre}${c.segundo_nombre ? ' ' + c.segundo_nombre : ''}`;
+    const nombresApellidos = `${c.primer_nombre}${c.segundo_nombre ? ' ' + c.segundo_nombre : ''} ${c.primer_apellido}${c.segundo_apellido ? ' ' + c.segundo_apellido : ''}`;
     return [
       pdfSafe(c.correlativo_cliente),
       pdfSafe(`${c.tipo_documento} · ${c.numero_cedula}`),
-      pdfSafe(apellidosNombres),
+      pdfSafe(nombresApellidos),
       pdfSafe(`${c.fecha_nacimiento || '--------'} · ${c.nacionalidad} · ${c.sexo} · EC:${c.estado_civil} · D:${c.dependientes}`),
       pdfSafe(`${c.region}·${c.estado}·${c.ciudad}·${c.municipio}·${c.parroquia}\nZP ${c.zona_postal}`),
       pdfSafe(`${c.telefono_celular}\n${c.correo_electronico || '—'}`),
