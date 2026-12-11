@@ -5674,7 +5674,7 @@ function CrearOrdenModal({
             )}
           </div>
         )}
-        <div className="line-picker head" style={{ gridTemplateColumns: '34px 2fr 130px 40px' }}>
+        <div className="line-picker head" style={{ gridTemplateColumns: '34px 2fr 180px 40px' }}>
           <div title="Comprar">✓</div>
           <div>Producto</div>
           <div>Cantidad</div>
@@ -5682,6 +5682,11 @@ function CrearOrdenModal({
         </div>
         {/* Scroll propio: la lista puede tener muchos productos (sin tope) sin
             empujar el buscador «+ Añadir» fuera de la vista. */}
+        <datalist id="pedidos-unidades-medida">
+          {['BULTO', 'CAJA', 'CUÑETE', 'GALON', 'GRAMO', 'KILOGRAMO', 'LITRO', 'METRO', 'PAILA', 'PAQUETE', 'PAR', 'RETAZO', 'ROLLO', 'SACOS', 'UND', 'UNIDAD'].map((u) => (
+            <option key={u} value={u} />
+          ))}
+        </datalist>
         <div style={{ maxHeight: 'min(42vh, 360px)', overflowY: 'auto', paddingRight: '.2rem' }}>
           {!!items.length && !itemsVisibles.length && (
             <div className="muted" style={{ fontSize: '.84rem', padding: '.5rem 0' }}>
@@ -5709,11 +5714,16 @@ function CrearOrdenModal({
               </div>
             </div>
           )}
+          <datalist id="pedidos-unidades-medida">
+            {['BULTO', 'CAJA', 'CUÑETE', 'GALON', 'GRAMO', 'KILOGRAMO', 'LITRO', 'METRO', 'PAILA', 'PAQUETE', 'PAR', 'RETAZO', 'ROLLO', 'SACOS', 'UND', 'UNIDAD'].map((u) => (
+              <option key={u} value={u} />
+            ))}
+          </datalist>
           {itemsVisibles.map(({ it, idx }) => {
             const comprar = it.comprar !== false;
             return (
             <div key={`${it.sku}-${idx}`} style={{ opacity: comprar ? 1 : 0.5, marginBottom: '.4rem' }}>
-            <div className="line-picker" style={{ gridTemplateColumns: '34px 2fr 130px 40px', marginBottom: 0 }}>
+            <div className="line-picker" style={{ gridTemplateColumns: '34px 2fr 180px 40px', marginBottom: 0 }}>
               <input
                 type="checkbox"
                 checked={comprar}
@@ -5734,7 +5744,7 @@ function CrearOrdenModal({
                   type="number"
                   min={0}
                   step="any"
-                  style={{ flex: 1, minWidth: 0 }}
+                  style={{ flex: 1, minWidth: 72 }}
                   value={cantEdit[it.sku] ?? String(it.cantidad)}
                   onChange={(e) => {
                     const raw = e.target.value;
@@ -5751,10 +5761,11 @@ function CrearOrdenModal({
                 />
                 <input
                   className="input mono"
-                  style={{ width: 82, fontSize: '.78rem' }}
+                  list="pedidos-unidades-medida"
+                  style={{ width: 86, fontSize: '.78rem' }}
                   placeholder="unidad"
                   maxLength={24}
-                  title="Unidad de medida del producto en esta solicitud"
+                  title="Unidad de medida (bulto, caja, KG, und…)"
                   value={it.unidad ?? ''}
                   onChange={(e) => updateItem(idx, { unidad: e.target.value })}
                   onBlur={(e) => updateItem(idx, { unidad: e.target.value.trim() })}
@@ -6537,17 +6548,22 @@ function EditarOrdenModal({
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => convertirPreciosPorTasa(false)} disabled={saving} title="Multiplica los costos unitarios por la nueva tasa">$ → Bs</button>
           </div>
         )}
-        <div className="line-picker head" style={{ gridTemplateColumns: '34px 2fr 130px 40px' }}>
+        <div className="line-picker head" style={{ gridTemplateColumns: '34px 2fr 180px 40px' }}>
           <div title="Comprar">✓</div><div>Producto</div><div>Cantidad</div><div></div>
         </div>
         {/* Scroll propio: muchos productos (sin tope) sin empujar el buscador «+ Añadir». */}
+        <datalist id="pedidos-unidades-medida">
+          {['BULTO', 'CAJA', 'CUÑETE', 'GALON', 'GRAMO', 'KILOGRAMO', 'LITRO', 'METRO', 'PAILA', 'PAQUETE', 'PAR', 'RETAZO', 'ROLLO', 'SACOS', 'UND', 'UNIDAD'].map((u) => (
+            <option key={u} value={u} />
+          ))}
+        </datalist>
         <div style={{ maxHeight: 'min(42vh, 360px)', overflowY: 'auto', paddingRight: '.2rem' }}>
           {!items.length && <div className="muted" style={{ fontSize: '.84rem', padding: '.4rem 0' }}>Sin ítems. Añade al menos uno.</div>}
           {items.map((it, idx) => {
             const comprar = it.comprar !== false;
             return (
               <div key={`${it.sku}-${idx}`} style={{ opacity: comprar ? 1 : 0.5, marginBottom: '.4rem' }}>
-                <div className="line-picker" style={{ gridTemplateColumns: '34px 2fr 130px 40px', marginBottom: 0 }}>
+                <div className="line-picker" style={{ gridTemplateColumns: '34px 2fr 180px 40px', marginBottom: 0 }}>
                   <input type="checkbox" checked={comprar} title={comprar ? 'Se comprará' : 'No se comprará'}
                     onChange={(e) => updateItem(idx, { comprar: e.target.checked })} style={{ alignSelf: 'center' }} />
                   <div>
@@ -6575,10 +6591,11 @@ function EditarOrdenModal({
                       }} />
                     <input
                   className="input mono"
-                  style={{ width: 82, fontSize: '.78rem' }}
+                  list="pedidos-unidades-medida"
+                  style={{ width: 86, fontSize: '.78rem' }}
                   placeholder="unidad"
                   maxLength={24}
-                  title="Unidad de medida del producto en esta solicitud"
+                  title="Unidad de medida (bulto, caja, KG, und…)"
                   value={it.unidad ?? ''}
                   onChange={(e) => updateItem(idx, { unidad: e.target.value })}
                   onBlur={(e) => updateItem(idx, { unidad: e.target.value.trim() })}
