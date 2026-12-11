@@ -4,7 +4,7 @@ import type { MantenimientoMaquinaria } from './maquinariaMant.repository';
 import type { OrdenServicio } from './flota.repository';
 import { nombreVisible } from '@/shared/lib/directorioUsuarios';
 
-const vacio = (): DatosJornadaMaquinaria => ({ equipos: [{ id: 'eq-1', equipo: 'Equipo de prueba', placa: 'PRUEBA', propietario: 'Propietario de prueba', created_at: '2026-01-01T10:00:00Z', created_by: 'usuario-prueba' }], mantenimientos: [], ordenes: [], estados: [], lavados: [], lecturas: [], documentos: [] });
+const vacio = (): DatosJornadaMaquinaria => ({ equipos: [{ id: 'eq-1', equipo: 'Equipo de prueba', placa: 'PRUEBA', propietario: 'Propietario de prueba', created_at: '2026-01-01T10:00:00Z', created_by: 'usuario-prueba' }], mantenimientos: [], ordenes: [], estados: [], lavados: [], lecturas: [], documentos: [], historicos: [] });
 const mantenimiento = (extra: Partial<MantenimientoMaquinaria> = {}): MantenimientoMaquinaria => ({
   id: 'mant-1', equipo_id: 'eq-1', created_at: '2026-12-05T03:30:00Z', fecha: '2026-12-04', tipo: 'cambio_aceite', tipos: ['cambio_aceite'],
   pieza: null, horometro: 100, kilometraje: null, alerta_km: null, aceite_lts: 10, refrigerante_lts: null, gasoil_lts: null,
@@ -100,5 +100,67 @@ describe('reporte de la actividad diaria de Maquinaria', () => {
     const datos = vacio(); expect(armarReporteDiarioMaquinaria(datos, '2026-12-04').texto).toContain('Sin actividad registrada');
     datos.mantenimientos = [mantenimiento({ id: 'tarde', created_at: '2026-12-04T15:00:00Z' }), mantenimiento({ id: 'antes', created_at: '2026-12-04T10:30:00-04:00' })];
     expect(actividadesDeJornada(datos, '2026-12-04').map((a) => a.id)).toEqual(['mantenimiento:antes', 'mantenimiento:tarde']);
+  });
+  it('incluye los históricos de mantenimiento cargados en la jornada y muestra su fecha real', () => {
+    const datos = vacio();
+    datos.historicos = [{
+      id: 'hist-srv', tipo_reporte: 'mantenimiento_servicio', equipo_id: 'eq-1', fecha: '2026-11-09',
+      created_at: '2026-12-04T13:00:00Z', codigo: 'SRV-293', tipo_mantenimiento: 'CAMBIO DE ACEITE',
+      servicio_realizado: 'SE REALIZÓ EL CAMBIO DE ACEITE', taller_o_mecanico: 'TALLER INTERNO', horometro: 1200,
+      created_by: 'kareannys@ejemplo.invalid', actor_name: 'KAREANNYS', items: [],
+    }];
+    const r = armarReporteDiarioMaquinaria(datos, '2026-12-04', '', undefined, (guardado) => guardado || '');
+    expect(r.registros).toBe(1); expect(r.equipos).toBe(1);
+    expect(r.texto).toContain('Histórico cargado · SRV-293');
+    expect(r.texto).toContain('Mantenimiento histórico · CAMBIO DE ACEITE · SE REALIZÓ EL CAMBIO DE ACEITE · TALLER INTERNO · Horómetro: 1.200 h');
+    expect(r.texto).toContain('Fecha de actividad: 09/11/2026');
+    expect(r.texto).toContain('Registrado por: KAREANNYS');
+    expect(r.texto).toContain('📌 Históricos cargados y actualizados: 1');
+  });
+  it('incluye los históricos de repuestos con sus ítems y respeta el filtro de categoría y equipo', () => {
+    const datos = vacio();
+    datos.historicos = [{
+      id: 'hist-cod', tipo_reporte: 'repuestos_insumos', equipo_id: 'eq-1', fecha: '2026-11-21',
+      created_at: '2026-12-04T23:30:00Z', codigo: 'COD-166', proveedor: 'ALMACÉN CENTRAL',
+      costo: 110, moneda: 'USD', created_by: 'kareannys@ejemplo.invalid', actor_name: 'KAREANNYS',
+      items: [{ descripcion: 'FILTRO DE AIRE', cantidad: 2, unidad: 'UND' }, { descripcion: 'ACEITE 15W40', cantidad: 1, unidad: 'L' }],
+    }];
+    const r = armarReporteDiarioMaquinaria(datos, '2026-12-04', '', new Set(['historico']));
+    expect(r.registros).toBe(1);
+    expect(r.texto).toContain('Histórico cargado · COD-166');
+    expect(r.texto).toContain('Repuestos/insumos históricos · ALMACÉN CENTRAL · 2× FILTRO DE AIRE, 1× ACEITE 15W40 · Costo: 110 USD');
+    expect(armarReporteDiarioMaquinaria(datos, '2026-12-04', '', new Set(['mantenimiento'])).registros).toBe(0);
+    expect(armarReporteDiarioMaquinaria(datos, '2026-12-04', 'otro-equipo').registros).toBe(0);
+  });
+  it('muestra la edición de un histórico en el día en que se actualizó, sin atribuirla al autor original', () => {
+    const datos = vacio();
+    datos.historicos = [{
+      id: 'hist-edit', tipo_reporte: 'repuestos_insumos', equipo_id: 'eq-1', fecha: '2026-11-21',
+      created_at: '2026-12-04T13:00:00Z', updated_at: '2026-12-08T15:20:00Z', codigo: 'COD-166',
+      proveedor: 'ALMACÉN CENTRAL', costo: 110, moneda: 'USD', created_by: 'kareannys@ejemplo.invalid',
+      actor_name: 'KAREANNYS', items: [{ descripcion: 'FILTRO DE AIRE', cantidad: 2, unidad: 'UND' }],
+    }];
+    const carga = actividadesDeJornada(datos, '2026-12-04');
+    expect(carga.map((a) => a.id)).toEqual(['historico:hist-edit']);
+    expect(carga[0].titulo).toBe('Histórico cargado · COD-166');
+    expect(carga[0].actor).toBe('KAREANNYS');
+    const edicion = actividadesDeJornada(datos, '2026-12-08');
+    expect(edicion.map((a) => a.id)).toEqual(['historico-edicion:hist-edit']);
+    expect(edicion[0].titulo).toBe('Histórico actualizado · COD-166');
+    expect(edicion[0].actor).toBeNull();
+    expect(edicion[0].detalle).toContain('Repuestos/insumos históricos · ALMACÉN CENTRAL');
+    expect(actividadesDeJornada(datos, '2026-12-05')).toEqual([]);
+  });
+  it('no duplica una edición ocurrida el mismo día de la carga', () => {
+    const datos = vacio();
+    datos.historicos = [{
+      id: 'hist-mismo-dia', tipo_reporte: 'mantenimiento_servicio', equipo_id: 'eq-1', fecha: '2026-12-04',
+      created_at: '2026-12-04T13:00:00Z', updated_at: '2026-12-04T18:00:00Z', codigo: 'SRV-294',
+      tipo_mantenimiento: 'PREVENTIVO', servicio_realizado: 'SERVICIO GENERAL', created_by: null, actor_name: null, items: [],
+    }];
+    const r = armarReporteDiarioMaquinaria(datos, '2026-12-04');
+    expect(r.registros).toBe(1);
+    expect(r.texto).toContain('Histórico cargado · SRV-294');
+    expect(r.texto).not.toContain('Histórico actualizado');
   });
 });

@@ -43,4 +43,22 @@ describe('lectura completa de la jornada de Maquinaria', () => {
     mock.paginas.set('maquinaria_documentos:updated_at', [{ error: { message: 'Error de conexión' } }]);
     await expect(cargarJornadaMaquinaria('2026-12-04')).rejects.toThrow(/documentos actualizados/);
   });
+  it('lee los históricos por su fecha de carga y por su fecha de edición, unificando el mismo registro', async () => {
+    const historico = { id: 'hist-1', tipo_reporte: 'repuestos_insumos', equipo_id: 'eq-1', fecha: '2026-11-21', created_at: '2026-12-02T12:00:00Z', updated_at: '2026-12-04T12:00:00Z' };
+    mock.paginas.set('maquinaria_bitacora_historicos:created_at', [{ data: [historico] }]);
+    mock.paginas.set('maquinaria_bitacora_historicos:updated_at', [{ data: [historico] }]);
+    const datos = await cargarJornadaMaquinaria('2026-12-04');
+    expect(datos.historicos).toEqual([historico]);
+    const consultas = mock.llamadas.filter((l) => l.tabla === 'maquinaria_bitacora_historicos' && l.metodo === 'select');
+    expect(consultas).toHaveLength(2);
+    expect(consultas.every((l) => String(l.args[0]).includes('tipo_reporte') && String(l.args[0]).includes('servicio_realizado') && String(l.args[0]).includes('items'))).toBe(true);
+  });
+  it('rechaza el reporte si no puede leer los históricos cargados', async () => {
+    mock.paginas.set('maquinaria_bitacora_historicos:created_at', [{ error: { message: 'Sin permiso de lectura' } }]);
+    await expect(cargarJornadaMaquinaria('2026-12-04')).rejects.toThrow(/históricos cargados/);
+  });
+  it('rechaza el reporte si no puede leer los históricos actualizados', async () => {
+    mock.paginas.set('maquinaria_bitacora_historicos:updated_at', [{ error: { message: 'Sin permiso de lectura' } }]);
+    await expect(cargarJornadaMaquinaria('2026-12-04')).rejects.toThrow(/históricos actualizados/);
+  });
 });

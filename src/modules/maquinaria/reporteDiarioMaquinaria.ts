@@ -11,21 +11,17 @@ export type EquipoJornada = Pick<MaquinariaEquipo, 'id' | 'equipo' | 'placa' | '
   updated_at?: string | null;
 };
 export type DocumentoJornada = Pick<DocumentoEquipo, 'id' | 'equipo_id' | 'created_at' | 'updated_at'>;
-export interface HistoricoJornada {
-  id: string;
-  equipo_id: string;
-  tipo_reporte: string;
-  codigo?: string | null;
-  servicio_realizado?: string | null;
-  tipo_mantenimiento?: string | null;
-  created_at: string;
-  updated_at?: string | null;
-  created_by?: string | null;
-  actor_name?: string | null;
-}
 export interface LecturaJornada {
   id: string; equipo_id: string; fecha: string; created_at: string; horometro: number | null; kilometraje: number | null;
   nota: string | null; es_correccion: boolean; actor: string | null; actor_name: string | null;
+}
+export interface HistoricoJornada {
+  id: string; tipo_reporte: 'mantenimiento_servicio' | 'repuestos_insumos'; equipo_id: string; fecha: string;
+  created_at: string; updated_at?: string | null; codigo: string | null; tipo_mantenimiento?: string | null;
+  servicio_realizado?: string | null; taller_o_mecanico?: string | null; proveedor?: string | null;
+  costo?: number | string | null; moneda?: string | null; horometro?: number | null; kilometraje?: number | null;
+  notas?: string | null; created_by: string | null; actor_name: string | null;
+  items?: Array<{ descripcion?: string | null; cantidad?: number | string | null; unidad?: string | null }> | null;
 }
 export interface DatosJornadaMaquinaria {
   equipos: EquipoJornada[];
@@ -35,11 +31,12 @@ export interface DatosJornadaMaquinaria {
   lavados: LavadoEquipo[];
   lecturas: LecturaJornada[];
   documentos: DocumentoJornada[];
-  historicos?: HistoricoJornada[];
+  historicos: HistoricoJornada[];
 }
 export const CATEGORIAS_JORNADA = {
   alta: 'Altas de equipos', actualizacion: 'Actualizaciones de equipos', mantenimiento: 'Mantenimientos', orden: 'Órdenes de servicio',
   estado: 'Cambios de estado', lectura: 'Lecturas', lavado: 'Lavados', documento: 'Documentación',
+  historico: 'Históricos cargados y actualizados',
 };
 export type CategoriaJornada = keyof typeof CATEGORIAS_JORNADA;
 export interface ResumenUsuarioDiario {
@@ -59,11 +56,14 @@ export interface ActividadMaquinaria {
   titulo?: string; estado?: string; responsable?: string | null; fechaActividad?: string; estadoActual?: boolean;
 }
 const limpio = (s?: string | null) => (s || '').replace(/[\r\n]+/g, ' ').trim();
-const medidores = (r: { horometro: number | null; kilometraje: number | null }) => [
+const medidores = (r: { horometro?: number | null; kilometraje?: number | null }) => [
   r.horometro != null ? `Horómetro: ${Number(r.horometro).toLocaleString('es-VE')} h` : '',
   r.kilometraje != null ? `Odómetro: ${Number(r.kilometraje).toLocaleString('es-VE')} km` : '',
 ].filter(Boolean).join(' · ');
 const tipoVisible = (s?: string | null) => limpio(s).replace(/_/g, ' ');
+const resumenItems = (items?: HistoricoJornada['items']) => (items ?? [])
+  .map((it) => [it.cantidad != null ? `${Number(it.cantidad).toLocaleString('es-VE')}×` : '', limpio(it.descripcion)].filter(Boolean).join(' '))
+  .filter(Boolean).join(', ');
 
 /** Documentos únicos, según carga y última actualización; sin detalles de archivos. */
 export function resumirDocumentosJornada(documentos: readonly DocumentoJornada[], fecha: string, equipoId = ''): { cargados: number; editados: number; equipoIds: string[] } {
@@ -97,22 +97,6 @@ export function actividadesDeJornada(datos: DatosJornadaMaquinaria, fecha: strin
       agregar({ id: `actualizacion:${e.id}`, equipoId: e.id, categoria: 'actualizacion', instante: e.updated_at, titulo: 'Equipo actualizado', detalle: 'Ficha de equipo actualizada', actor: e.created_by, correo: e.created_by });
     }
   }
-  for (const h of datos.historicos ?? []) {
-    const esAct = !!(h.updated_at && new Date(h.updated_at).getTime() > new Date(h.created_at).getTime() + 1000 && fechaEnCaracas(h.updated_at) === fecha);
-    const instante = esAct && h.updated_at ? h.updated_at : h.created_at;
-    agregar({
-      id: `historico:${h.id}`,
-      equipoId: h.equipo_id,
-      categoria: 'mantenimiento',
-      instante,
-      titulo: h.tipo_reporte === 'mantenimiento_servicio'
-        ? `Mantenimiento histórico${h.codigo ? ` · ${h.codigo}` : ''}`
-        : `Repuesto histórico${h.codigo ? ` · ${h.codigo}` : ''}`,
-      detalle: [limpio(h.tipo_mantenimiento), limpio(h.servicio_realizado)].filter(Boolean).join(' · ') || 'Registro histórico',
-      actor: h.actor_name || h.created_by || null,
-      correo: h.created_by || null,
-    });
-  }
   for (const m of datos.mantenimientos) agregar({ id: `mantenimiento:${m.id}`, equipoId: m.equipo_id, categoria: 'mantenimiento', instante: m.created_at, responsable: m.mecanico,
     detalle: ['Mantenimiento', (m.tipos?.length ? m.tipos : [m.tipo]).map(tipoVisible).filter(Boolean).join(', '), limpio(m.trabajo), limpio(m.pieza), medidores(m), limpio(m.observacion)].filter(Boolean).join(' · '), actor: m.actor_name || m.created_by, correo: m.created_by }, m.fecha);
   for (const o of datos.ordenes) {
@@ -132,6 +116,26 @@ export function actividadesDeJornada(datos: DatosJornadaMaquinaria, fecha: strin
     detalle: [l.es_correccion ? 'Corrección de lectura' : 'Lectura registrada', medidores(l), limpio(l.nota)].filter(Boolean).join(' · '), actor: l.actor_name || l.actor, correo: l.actor }, l.fecha);
   for (const l of datos.lavados) agregar({ id: `lavado:${l.id}`, equipoId: l.equipo_id, categoria: 'lavado', instante: l.created_at, responsable: l.responsable,
     detalle: ['Lavado', tipoVisible(l.tipo), medidores(l), limpio(l.nota)].filter(Boolean).join(' · '), actor: l.actor_name || l.actor, correo: l.actor }, l.fecha);
+  for (const h of datos.historicos) {
+    const esMant = h.tipo_reporte === 'mantenimiento_servicio';
+    const items = resumenItems(h.items);
+    const costo = h.costo != null && Number.isFinite(Number(h.costo)) ? `Costo: ${Number(h.costo).toLocaleString('es-VE')} ${limpio(h.moneda) || 'USD'}` : '';
+    const detalle = esMant
+      ? ['Mantenimiento histórico', tipoVisible(h.tipo_mantenimiento), limpio(h.servicio_realizado), limpio(h.taller_o_mecanico), medidores(h), limpio(h.notas)]
+      : ['Repuestos/insumos históricos', limpio(h.proveedor), items, costo, limpio(h.notas)];
+    const agregarHistorico = (instante: string, editado: boolean) => agregar({
+      id: `historico${editado ? '-edicion' : ''}:${h.id}`, equipoId: h.equipo_id, categoria: 'historico', instante,
+      titulo: `Histórico ${editado ? 'actualizado' : 'cargado'}${h.codigo ? ` · ${limpio(h.codigo)}` : ''}`,
+      detalle: detalle.filter(Boolean).join(' · '),
+      // La tabla no guarda quién editó: no se atribuye la edición al autor original.
+      actor: editado ? null : h.actor_name || h.created_by, correo: editado ? null : h.created_by,
+    }, h.fecha);
+    agregarHistorico(h.created_at, false);
+    const editadoOtroDia = !!h.updated_at
+      && new Date(h.updated_at).getTime() > new Date(h.created_at).getTime()
+      && fechaEnCaracas(h.updated_at) !== fechaEnCaracas(h.created_at);
+    if (editadoOtroDia) agregarHistorico(h.updated_at!, true);
+  }
   return [...new Map(out.map((a) => [a.id, a])).values()].sort((a, b) => new Date(a.instante).getTime() - new Date(b.instante).getTime() || a.id.localeCompare(b.id));
 }
 
@@ -291,7 +295,7 @@ export function armarReporteDiarioMaquinaria(
     }
   }
   if (!totalActividad) lineas.push('', '✅ Sin actividad registrada para la fecha y los filtros seleccionados.');
-  const titulos: Record<CategoriaJornada, string> = { alta: 'Alta de equipo', actualizacion: 'Equipo actualizado', mantenimiento: 'Mantenimiento', orden: 'Orden de servicio', estado: 'Cambio de estado', lectura: 'Lectura', lavado: 'Lavado', documento: 'Documentación' };
+  const titulos: Record<CategoriaJornada, string> = { alta: 'Alta de equipo', actualizacion: 'Equipo actualizado', mantenimiento: 'Mantenimiento', orden: 'Orden de servicio', estado: 'Cambio de estado', lectura: 'Lectura', lavado: 'Lavado', documento: 'Documentación', historico: 'Histórico' };
   const nombreLegible = (guardado: string | null, correo?: string | null, ausente = 'No registrado') =>
     nombreLegibleActor(resolverActor, guardado, correo, ausente);
   actividades.forEach((a, indice) => {

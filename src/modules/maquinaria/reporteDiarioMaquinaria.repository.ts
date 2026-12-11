@@ -37,8 +37,11 @@ export async function cargarJornadaMaquinaria(fecha: string): Promise<DatosJorna
     leer<OrdenServicio>('maquinaria_ordenes_servicio', 'las órdenes actualizadas', 'updated_at'),
     leer<DocumentoJornada>('maquinaria_documentos', 'los documentos cargados', 'created_at', 'id,equipo_id,created_at,updated_at'),
     leer<DocumentoJornada>('maquinaria_documentos', 'los documentos actualizados', 'updated_at', 'id,equipo_id,created_at,updated_at'),
-    leer<HistoricoJornada>('maquinaria_bitacora_historica', 'los registros históricos creados', 'created_at', 'id,equipo_id,tipo_reporte,codigo,servicio_realizado,tipo_mantenimiento,created_at,updated_at,created_by,actor_name').catch(() => [] as HistoricoJornada[]),
-    leer<HistoricoJornada>('maquinaria_bitacora_historica', 'los registros históricos actualizados', 'updated_at', 'id,equipo_id,tipo_reporte,codigo,servicio_realizado,tipo_mantenimiento,created_at,updated_at,created_by,actor_name').catch(() => [] as HistoricoJornada[]),
+    // Los históricos viven en su propia tabla: se informan el día en que se cargan o editan y muestran su fecha real.
+    leer<HistoricoJornada>('maquinaria_bitacora_historicos', 'los históricos cargados', 'created_at',
+      'id,tipo_reporte,equipo_id,fecha,created_at,updated_at,codigo,tipo_mantenimiento,servicio_realizado,taller_o_mecanico,proveedor,costo,moneda,horometro,kilometraje,notas,created_by,actor_name,items'),
+    leer<HistoricoJornada>('maquinaria_bitacora_historicos', 'los históricos actualizados', 'updated_at',
+      'id,tipo_reporte,equipo_id,fecha,created_at,updated_at,codigo,tipo_mantenimiento,servicio_realizado,taller_o_mecanico,proveedor,costo,moneda,horometro,kilometraje,notas,created_by,actor_name,items'),
   ]);
   const ordenes = [...new Map([...creadas, ...cerradas, ...modificadas].map((o) => [o.id, o])).values()];
   const documentos = [...new Map([...documentosCargados, ...documentosEditados].map((d) => [d.id, d])).values()];
