@@ -163,4 +163,26 @@ describe('reporte de la actividad diaria de Maquinaria', () => {
     expect(r.texto).toContain('Histórico cargado · SRV-294');
     expect(r.texto).not.toContain('Histórico actualizado');
   });
+  it('cuenta los históricos en el resumen por usuario, incluida la edición sin autor', () => {
+    const datos = vacio();
+    datos.historicos = [
+      {
+        id: 'hist-carga', tipo_reporte: 'mantenimiento_servicio', equipo_id: 'eq-1', fecha: '2026-12-04',
+        created_at: '2026-12-04T13:00:00Z', codigo: 'SRV-300', tipo_mantenimiento: 'PREVENTIVO',
+        servicio_realizado: 'SERVICIO GENERAL', created_by: 'kareannys@ejemplo.invalid', actor_name: 'KAREANNYS', items: [],
+      },
+      {
+        id: 'hist-edita', tipo_reporte: 'repuestos_insumos', equipo_id: 'eq-1', fecha: '2026-11-21',
+        created_at: '2026-12-01T13:00:00Z', updated_at: '2026-12-04T15:00:00Z', codigo: 'COD-200',
+        created_by: 'kareannys@ejemplo.invalid', actor_name: 'KAREANNYS', items: [],
+      },
+    ];
+    const r = armarReporteDiarioMaquinaria(datos, '2026-12-04');
+    const carga = r.porUsuario.find((u) => u.usuario === 'KAREANNYS');
+    const edicion = r.porUsuario.find((u) => u.usuario === 'Autor no registrado');
+    expect(carga?.historicos).toBe(1);
+    expect(carga?.resumen).toContain('1 histórico cargado/actualizado');
+    expect(edicion?.historicos).toBe(1);
+    expect(edicion?.resumen).toContain('1 histórico cargado/actualizado');
+  });
 });

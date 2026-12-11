@@ -48,6 +48,7 @@ export interface ResumenUsuarioDiario {
   estados: number;
   lecturas: number;
   lavados: number;
+  historicos: number;
   totalEventos: number;
   resumen: string;
 }
@@ -183,6 +184,7 @@ export function resumirActividadPorUsuario(
     estados: number;
     lecturas: number;
     lavados: number;
+    historicos: number;
     totalEventos: number;
   }>();
 
@@ -200,6 +202,7 @@ export function resumirActividadPorUsuario(
         estados: 0,
         lecturas: 0,
         lavados: 0,
+        historicos: 0,
         totalEventos: 0,
       };
       mapa.set(usuario, entry);
@@ -224,6 +227,8 @@ export function resumirActividadPorUsuario(
       entry.lecturas++;
     } else if (a.categoria === 'lavado') {
       entry.lavados++;
+    } else if (a.categoria === 'historico') {
+      entry.historicos++;
     }
   }
 
@@ -237,6 +242,7 @@ export function resumirActividadPorUsuario(
       if (d.estados > 0) partes.push(`${d.estados} ${d.estados === 1 ? 'cambio de estado' : 'cambios de estado'}`);
       if (d.lecturas > 0) partes.push(`${d.lecturas} ${d.lecturas === 1 ? 'lectura' : 'lecturas'}`);
       if (d.lavados > 0) partes.push(`${d.lavados} ${d.lavados === 1 ? 'lavado' : 'lavados'}`);
+      if (d.historicos > 0) partes.push(`${d.historicos} ${d.historicos === 1 ? 'histórico cargado/actualizado' : 'históricos cargados/actualizados'}`);
       return {
         usuario,
         cargados: d.cargados,
@@ -246,6 +252,7 @@ export function resumirActividadPorUsuario(
         estados: d.estados,
         lecturas: d.lecturas,
         lavados: d.lavados,
+        historicos: d.historicos,
         totalEventos: d.totalEventos,
         resumen: partes.join(' · ') || `${d.totalEventos} evento(s)`,
       };
