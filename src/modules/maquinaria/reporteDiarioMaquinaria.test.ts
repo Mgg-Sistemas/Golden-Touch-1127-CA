@@ -132,11 +132,12 @@ describe('reporte de la actividad diaria de Maquinaria', () => {
     expect(armarReporteDiarioMaquinaria(datos, '2026-12-04', '', new Set(['mantenimiento'])).registros).toBe(0);
     expect(armarReporteDiarioMaquinaria(datos, '2026-12-04', 'otro-equipo').registros).toBe(0);
   });
-  it('muestra la edición de un histórico en el día en que se actualizó, sin atribuirla al autor original', () => {
+  it('muestra la edición de un histórico el día en que se editó y la atribuye a quien la hizo', () => {
     const datos = vacio();
     datos.historicos = [{
       id: 'hist-edit', tipo_reporte: 'repuestos_insumos', equipo_id: 'eq-1', fecha: '2026-11-21',
-      created_at: '2026-12-04T13:00:00Z', updated_at: '2026-12-08T15:20:00Z', codigo: 'COD-166',
+      created_at: '2026-12-04T13:00:00Z', updated_at: '2026-12-08T15:20:00Z', editado_en: '2026-12-08T15:20:00Z',
+      editado_por: 'jose@ejemplo.invalid', editado_por_nombre: 'JOSÉ PÉREZ', codigo: 'COD-166',
       proveedor: 'ALMACÉN CENTRAL', costo: 110, moneda: 'USD', created_by: 'kareannys@ejemplo.invalid',
       actor_name: 'KAREANNYS', items: [{ descripcion: 'FILTRO DE AIRE', cantidad: 2, unidad: 'UND' }],
     }];
@@ -147,15 +148,27 @@ describe('reporte de la actividad diaria de Maquinaria', () => {
     const edicion = actividadesDeJornada(datos, '2026-12-08');
     expect(edicion.map((a) => a.id)).toEqual(['historico-edicion:hist-edit']);
     expect(edicion[0].titulo).toBe('Histórico actualizado · COD-166');
-    expect(edicion[0].actor).toBeNull();
+    expect(edicion[0].actor).toBe('JOSÉ PÉREZ');
+    expect(edicion[0].correo).toBe('jose@ejemplo.invalid');
     expect(edicion[0].detalle).toContain('Repuestos/insumos históricos · ALMACÉN CENTRAL');
     expect(actividadesDeJornada(datos, '2026-12-05')).toEqual([]);
+  });
+  it('no presenta como edición el reajuste automático de correlativos', () => {
+    const datos = vacio();
+    datos.historicos = [{
+      id: 'hist-correlativo', tipo_reporte: 'repuestos_insumos', equipo_id: 'eq-1', fecha: '2026-11-21',
+      created_at: '2026-12-09T13:00:00Z', updated_at: '2026-12-11T12:38:56Z', codigo: 'COD-135',
+      proveedor: 'ALMACÉN CENTRAL', costo: 110, moneda: 'USD', created_by: 'kareannys@ejemplo.invalid',
+      actor_name: 'KAREANNYS', items: [{ descripcion: 'FILTRO DE AIRE', cantidad: 2, unidad: 'UND' }],
+    }];
+    expect(actividadesDeJornada(datos, '2026-12-11')).toEqual([]);
   });
   it('no duplica una edición ocurrida el mismo día de la carga', () => {
     const datos = vacio();
     datos.historicos = [{
       id: 'hist-mismo-dia', tipo_reporte: 'mantenimiento_servicio', equipo_id: 'eq-1', fecha: '2026-12-04',
-      created_at: '2026-12-04T13:00:00Z', updated_at: '2026-12-04T18:00:00Z', codigo: 'SRV-294',
+      created_at: '2026-12-04T13:00:00Z', updated_at: '2026-12-04T18:00:00Z', editado_en: '2026-12-04T18:00:00Z',
+      editado_por: 'kareannys@ejemplo.invalid', editado_por_nombre: 'KAREANNYS', codigo: 'SRV-294',
       tipo_mantenimiento: 'PREVENTIVO', servicio_realizado: 'SERVICIO GENERAL', created_by: null, actor_name: null, items: [],
     }];
     const r = armarReporteDiarioMaquinaria(datos, '2026-12-04');
@@ -163,7 +176,21 @@ describe('reporte de la actividad diaria de Maquinaria', () => {
     expect(r.texto).toContain('Histórico cargado · SRV-294');
     expect(r.texto).not.toContain('Histórico actualizado');
   });
-  it('cuenta los históricos en el resumen por usuario, incluida la edición sin autor', () => {
+  it('presenta la mano de obra como texto legible y nunca el JSON interno', () => {
+    const datos = vacio();
+    datos.historicos = [{
+      id: 'hist-mano-obra', tipo_reporte: 'repuestos_insumos', equipo_id: 'eq-1', fecha: '2026-12-03',
+      created_at: '2026-12-04T13:00:00Z', codigo: 'COD-184', moneda: 'Bs', created_by: 'kareannys@ejemplo.invalid',
+      actor_name: 'KAREANNYS',
+      notas: '[MANO_OBRA:{"costo":18685.91,"moneda":"Bs","descripcion":"REPARACIÓN RIN DE MOTO Y CAMBIO DE RAYOS"}]',
+      items: [{ descripcion: 'KIT DE RAYOS', cantidad: 1, unidad: 'UND' }],
+    }];
+    const r = armarReporteDiarioMaquinaria(datos, '2026-12-04');
+    expect(r.texto).toContain('Mano de obra: REPARACIÓN RIN DE MOTO Y CAMBIO DE RAYOS · 18.685,91 Bs');
+    expect(r.texto).not.toContain('MANO_OBRA');
+    expect(r.texto).not.toContain('{');
+  });
+  it('cuenta los históricos en el resumen por usuario y atribuye la edición a su autor', () => {
     const datos = vacio();
     datos.historicos = [
       {
@@ -173,16 +200,18 @@ describe('reporte de la actividad diaria de Maquinaria', () => {
       },
       {
         id: 'hist-edita', tipo_reporte: 'repuestos_insumos', equipo_id: 'eq-1', fecha: '2026-11-21',
-        created_at: '2026-12-01T13:00:00Z', updated_at: '2026-12-04T15:00:00Z', codigo: 'COD-200',
+        created_at: '2026-12-01T13:00:00Z', updated_at: '2026-12-04T15:00:00Z', editado_en: '2026-12-04T15:00:00Z',
+        editado_por: 'jose@ejemplo.invalid', editado_por_nombre: 'JOSÉ PÉREZ', codigo: 'COD-200',
         created_by: 'kareannys@ejemplo.invalid', actor_name: 'KAREANNYS', items: [],
       },
     ];
     const r = armarReporteDiarioMaquinaria(datos, '2026-12-04');
     const carga = r.porUsuario.find((u) => u.usuario === 'KAREANNYS');
-    const edicion = r.porUsuario.find((u) => u.usuario === 'Autor no registrado');
+    const edicion = r.porUsuario.find((u) => u.usuario === 'JOSÉ PÉREZ');
     expect(carga?.historicos).toBe(1);
     expect(carga?.resumen).toContain('1 histórico cargado/actualizado');
     expect(edicion?.historicos).toBe(1);
     expect(edicion?.resumen).toContain('1 histórico cargado/actualizado');
+    expect(r.porUsuario.some((u) => u.usuario === 'Autor no registrado')).toBe(false);
   });
 });

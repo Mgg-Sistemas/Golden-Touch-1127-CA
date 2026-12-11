@@ -681,6 +681,8 @@ function CargarHistoricoBitacoraModal({
         notas: notasFinales,
         created_by: actor,
         actor_name: actorName,
+        updated_by: actor,
+        updated_by_name: actorName,
       });
 
       const msg = editando

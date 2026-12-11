@@ -226,6 +226,9 @@ export interface HistoricoBitacoraCrudo {
   actor_name?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
+  editado_en?: string | null;
+  editado_por?: string | null;
+  editado_por_nombre?: string | null;
 }
 
 export interface AnclaCorrelativoCruda {

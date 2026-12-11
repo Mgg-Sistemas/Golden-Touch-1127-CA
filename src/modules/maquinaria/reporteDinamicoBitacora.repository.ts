@@ -230,6 +230,10 @@ export interface GuardarHistoricoBitacoraInput {
   notas?: string | null;
   created_by?: string | null;
   actor_name?: string | null;
+  /** Correo del usuario que edita (solo aplica al actualizar un registro existente). */
+  updated_by?: string | null;
+  /** Nombre visible del usuario que edita (solo aplica al actualizar). */
+  updated_by_name?: string | null;
 }
 
 /** Sube un archivo PDF o imagen de factura para un registro histórico. */
@@ -317,7 +321,14 @@ export async function guardarHistoricoBitacora(
   if (input.id) {
     const { error } = await supabase
       .from('maquinaria_bitacora_historicos')
-      .update(payload)
+      .update({
+        ...payload,
+        // La edición real se marca aparte de `updated_at`, que también cambia
+        // al re-sincronizar correlativos (acción del sistema, no de la persona).
+        editado_en: new Date().toISOString(),
+        editado_por: input.updated_by ?? input.created_by ?? null,
+        editado_por_nombre: input.updated_by_name ?? input.actor_name ?? null,
+      })
       .eq('id', input.id);
     if (error) throw error;
     // Si existía un ancla separada para `hist-<id>`, la limpiamos para que prevalezca el registro

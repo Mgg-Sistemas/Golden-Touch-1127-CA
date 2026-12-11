@@ -38,10 +38,12 @@ export async function cargarJornadaMaquinaria(fecha: string): Promise<DatosJorna
     leer<DocumentoJornada>('maquinaria_documentos', 'los documentos cargados', 'created_at', 'id,equipo_id,created_at,updated_at'),
     leer<DocumentoJornada>('maquinaria_documentos', 'los documentos actualizados', 'updated_at', 'id,equipo_id,created_at,updated_at'),
     // Los históricos viven en su propia tabla: se informan el día en que se cargan o editan y muestran su fecha real.
+    // La edición se lee de `editado_en` (acción de una persona), no de `updated_at`,
+    // que también se mueve al re-sincronizar correlativos.
     leer<HistoricoJornada>('maquinaria_bitacora_historicos', 'los históricos cargados', 'created_at',
-      'id,tipo_reporte,equipo_id,fecha,created_at,updated_at,codigo,tipo_mantenimiento,servicio_realizado,taller_o_mecanico,proveedor,costo,moneda,horometro,kilometraje,notas,created_by,actor_name,items'),
-    leer<HistoricoJornada>('maquinaria_bitacora_historicos', 'los históricos actualizados', 'updated_at',
-      'id,tipo_reporte,equipo_id,fecha,created_at,updated_at,codigo,tipo_mantenimiento,servicio_realizado,taller_o_mecanico,proveedor,costo,moneda,horometro,kilometraje,notas,created_by,actor_name,items'),
+      'id,tipo_reporte,equipo_id,fecha,created_at,updated_at,editado_en,editado_por,editado_por_nombre,codigo,tipo_mantenimiento,servicio_realizado,taller_o_mecanico,proveedor,costo,moneda,horometro,kilometraje,notas,created_by,actor_name,items'),
+    leer<HistoricoJornada>('maquinaria_bitacora_historicos', 'los históricos actualizados', 'editado_en',
+      'id,tipo_reporte,equipo_id,fecha,created_at,updated_at,editado_en,editado_por,editado_por_nombre,codigo,tipo_mantenimiento,servicio_realizado,taller_o_mecanico,proveedor,costo,moneda,horometro,kilometraje,notas,created_by,actor_name,items'),
   ]);
   const ordenes = [...new Map([...creadas, ...cerradas, ...modificadas].map((o) => [o.id, o])).values()];
   const documentos = [...new Map([...documentosCargados, ...documentosEditados].map((d) => [d.id, d])).values()];

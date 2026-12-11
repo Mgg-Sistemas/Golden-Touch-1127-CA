@@ -1,4 +1,5 @@
 import { fechaEnCaracas, formatoFechaCorta } from '@/shared/lib/recordatorioJornada';
+import { extraerDocumentosDeTexto, extraerManoObraDeTexto, extraerRepuestosDeObservacion } from './bitacoraRepuestos';
 import { ESTADOS_EQUIPO, ORDEN_ESTADOS } from './flota';
 import type { MaquinariaEquipo } from './maquinariaEquipos.repository';
 import type { MantenimientoMaquinaria } from './maquinariaMant.repository';
@@ -21,6 +22,7 @@ export interface HistoricoJornada {
   servicio_realizado?: string | null; taller_o_mecanico?: string | null; proveedor?: string | null;
   costo?: number | string | null; moneda?: string | null; horometro?: number | null; kilometraje?: number | null;
   notas?: string | null; created_by: string | null; actor_name: string | null;
+  editado_en?: string | null; editado_por?: string | null; editado_por_nombre?: string | null;
   items?: Array<{ descripcion?: string | null; cantidad?: number | string | null; unidad?: string | null }> | null;
 }
 export interface DatosJornadaMaquinaria {
@@ -65,6 +67,29 @@ const tipoVisible = (s?: string | null) => limpio(s).replace(/_/g, ' ');
 const resumenItems = (items?: HistoricoJornada['items']) => (items ?? [])
   .map((it) => [it.cantidad != null ? `${Number(it.cantidad).toLocaleString('es-VE')}×` : '', limpio(it.descripcion)].filter(Boolean).join(' '))
   .filter(Boolean).join(', ');
+const montoLegible = (costo?: number | string | null, moneda?: string | null) => {
+  const n = costo == null || costo === '' ? NaN : Number(costo);
+  return Number.isFinite(n)
+    ? `${n.toLocaleString('es-VE', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ${limpio(moneda) || 'USD'}`
+    : '';
+};
+/**
+ * Deja las notas legibles para gerencia: quita los marcadores internos
+ * (`[MANO_OBRA:…]`, `[REPUESTOS_FACTURA:…]`, `[[DOCS_HIST:…]]`) y convierte
+ * la mano de obra en una frase con su costo. Nunca muestra JSON.
+ */
+const notasLegibles = (notas?: string | null) => {
+  const docs = extraerDocumentosDeTexto(notas);
+  const repuestos = extraerRepuestosDeObservacion(docs.textoLimpio);
+  const manoObra = extraerManoObraDeTexto(repuestos.observacionLimpia);
+  const partes = [limpio(manoObra.textoLimpio)];
+  if (manoObra.manoObra) {
+    const desc = limpio(manoObra.manoObra.descripcion);
+    const costo = montoLegible(manoObra.manoObra.costo, manoObra.manoObra.moneda);
+    partes.push(`Mano de obra${desc ? `: ${desc}` : ''}${costo ? ` · ${costo}` : ''}`);
+  }
+  return partes.filter(Boolean).join(' · ');
+};
 
 /** Documentos únicos, según carga y última actualización; sin detalles de archivos. */
 export function resumirDocumentosJornada(documentos: readonly DocumentoJornada[], fecha: string, equipoId = ''): { cargados: number; editados: number; equipoIds: string[] } {
@@ -122,20 +147,23 @@ export function actividadesDeJornada(datos: DatosJornadaMaquinaria, fecha: strin
     const items = resumenItems(h.items);
     const costo = h.costo != null && Number.isFinite(Number(h.costo)) ? `Costo: ${Number(h.costo).toLocaleString('es-VE')} ${limpio(h.moneda) || 'USD'}` : '';
     const detalle = esMant
-      ? ['Mantenimiento histórico', tipoVisible(h.tipo_mantenimiento), limpio(h.servicio_realizado), limpio(h.taller_o_mecanico), medidores(h), limpio(h.notas)]
-      : ['Repuestos/insumos históricos', limpio(h.proveedor), items, costo, limpio(h.notas)];
+      ? ['Mantenimiento histórico', tipoVisible(h.tipo_mantenimiento), limpio(h.servicio_realizado), limpio(h.taller_o_mecanico), medidores(h), notasLegibles(h.notas)]
+      : ['Repuestos/insumos históricos', limpio(h.proveedor), items, costo, notasLegibles(h.notas)];
     const agregarHistorico = (instante: string, editado: boolean) => agregar({
       id: `historico${editado ? '-edicion' : ''}:${h.id}`, equipoId: h.equipo_id, categoria: 'historico', instante,
       titulo: `Histórico ${editado ? 'actualizado' : 'cargado'}${h.codigo ? ` · ${limpio(h.codigo)}` : ''}`,
       detalle: detalle.filter(Boolean).join(' · '),
-      // La tabla no guarda quién editó: no se atribuye la edición al autor original.
-      actor: editado ? null : h.actor_name || h.created_by, correo: editado ? null : h.created_by,
+      // La edición se atribuye a quien la hizo; la carga, a quien la registró.
+      actor: editado ? h.editado_por_nombre || h.editado_por || null : h.actor_name || h.created_by,
+      correo: editado ? h.editado_por ?? null : h.created_by,
     }, h.fecha);
     agregarHistorico(h.created_at, false);
-    const editadoOtroDia = !!h.updated_at
-      && new Date(h.updated_at).getTime() > new Date(h.created_at).getTime()
-      && fechaEnCaracas(h.updated_at) !== fechaEnCaracas(h.created_at);
-    if (editadoOtroDia) agregarHistorico(h.updated_at!, true);
+    // Solo una edición real (marcada por una persona) cuenta como actualización.
+    // Los ajustes automáticos de correlativo mueven `updated_at`, pero no `editado_en`.
+    const editadoOtroDia = !!h.editado_en
+      && new Date(h.editado_en).getTime() > new Date(h.created_at).getTime()
+      && fechaEnCaracas(h.editado_en) !== fechaEnCaracas(h.created_at);
+    if (editadoOtroDia) agregarHistorico(h.editado_en!, true);
   }
   return [...new Map(out.map((a) => [a.id, a])).values()].sort((a, b) => new Date(a.instante).getTime() - new Date(b.instante).getTime() || a.id.localeCompare(b.id));
 }
