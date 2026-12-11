@@ -5749,7 +5749,16 @@ function CrearOrdenModal({
                     setCantEdit((m) => ({ ...m, [it.sku]: String(val) }));
                   }}
                 />
-                {it.unidad && <span className="muted mono" style={{ fontSize: '.78rem', whiteSpace: 'nowrap' }}>{it.unidad}</span>}
+                <input
+                  className="input mono"
+                  style={{ width: 82, fontSize: '.78rem' }}
+                  placeholder="unidad"
+                  maxLength={24}
+                  title="Unidad de medida del producto en esta solicitud"
+                  value={it.unidad ?? ''}
+                  onChange={(e) => updateItem(idx, { unidad: e.target.value })}
+                  onBlur={(e) => updateItem(idx, { unidad: e.target.value.trim() })}
+                />
               </div>
               <button
                 type="button"
@@ -6564,7 +6573,16 @@ function EditarOrdenModal({
                         updateItem(idx, { cantidad: val });
                         setCantEdit((m) => ({ ...m, [it.sku]: String(val) }));
                       }} />
-                    {it.unidad && <span className="muted mono" style={{ fontSize: '.78rem', whiteSpace: 'nowrap' }}>{it.unidad}</span>}
+                    <input
+                  className="input mono"
+                  style={{ width: 82, fontSize: '.78rem' }}
+                  placeholder="unidad"
+                  maxLength={24}
+                  title="Unidad de medida del producto en esta solicitud"
+                  value={it.unidad ?? ''}
+                  onChange={(e) => updateItem(idx, { unidad: e.target.value })}
+                  onBlur={(e) => updateItem(idx, { unidad: e.target.value.trim() })}
+                />
                   </div>
                   <button type="button" className="rm" title="Quitar" onClick={() => removeItem(idx)}>✕</button>
                 </div>
