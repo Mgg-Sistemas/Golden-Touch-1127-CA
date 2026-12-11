@@ -530,7 +530,7 @@ export async function actualizarComprarItems(
 
 /** Estados en los que la orden todavía se puede editar: TODO el trámite antes de
  *  que el Gerente General apruebe la OC (firma). A partir de `oc_aprobada` se congela. */
-const ESTADOS_EDITABLES_ORDEN: EstadoOrden[] = ['pendiente', 'aprobada', 'oc_creada', 'confirmada_metodo', 'cuenta_abierta'];
+const ESTADOS_EDITABLES_ORDEN: EstadoOrden[] = ['revision_almacen', 'pendiente', 'aprobada', 'oc_creada', 'confirmada_metodo', 'cuenta_abierta'];
 
 /**
  * Modifica una orden mientras NO la haya aprobado el Gerente General. Permite cambiar
@@ -3583,6 +3583,7 @@ export async function listAbonos(ordenId: string): Promise<AbonoCredito[]> {
  *    este flujo). Por eso NO se incluyen `pagada`, `oc_emitida`, recepción, etc.
  */
 const ESTADOS_CANCELABLES: EstadoOrden[] = [
+  'revision_almacen',
   'pendiente',
   'aprobada',
   'oc_creada',

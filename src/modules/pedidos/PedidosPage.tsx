@@ -3508,7 +3508,7 @@ function OrdenDetailModal({
   const contraEntregaPorPagar = isRecibida && esContraEntrega && !(o.metodo_pago && o.metodo_pago.length);
   // Contra entrega: ya pagó (tras recibir) → se puede finalizar.
   const contraEntregaFinalizar = isPagada && esContraEntrega && !!o.recibida_en;
-  const canCancel = ['pendiente', 'aprobada'].includes(o.estado);
+  const canCancel = ['revision_almacen', 'pendiente', 'aprobada'].includes(o.estado);
   // Cancelar la OC ya aprobada por el gerente (o con proveedor desistido) antes de
   // pagarla. Pide motivo y queda registrado para el PDF.
   // Ya firmada por el GG (espera método / confirmada pagar): solo quien aprueba OC la cancela.
@@ -3537,7 +3537,7 @@ function OrdenDetailModal({
   // El Gerente General (quien aprueba OC) también la edita mientras espera SU aprobación,
   // aunque no tenga el permiso de Compras: corrige antes de firmar en vez de devolverla.
   const puedeEditarOc = (canManageProcurement
-    && (['pendiente', 'aprobada', 'oc_creada', 'confirmada_metodo', 'cuenta_abierta'] as string[]).includes(o.estado))
+    && (['revision_almacen', 'pendiente', 'aprobada', 'oc_creada', 'confirmada_metodo', 'cuenta_abierta'] as string[]).includes(o.estado))
     || (isOcCreada && puedeAprobarOc(usuarioRole, actorEmail));
 
   // Crédito: ¿está totalmente pagado? (los abonos se hacen en Tesorería).
