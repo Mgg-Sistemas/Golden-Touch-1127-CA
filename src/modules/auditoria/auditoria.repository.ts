@@ -302,7 +302,39 @@ export async function listEventos(f: AuditoriaFiltro = {}): Promise<AuditoriaEve
   q = q.limit(f.limit ?? 2000);
   const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []) as AuditoriaEvento[];
+  const rows = (data ?? []) as AuditoriaEvento[];
+
+  // Enriquecer referencias de delivery_pedidos sin etiqueta (#83d1e0ae -> OC-2026-XXXX / SP-2026-XXXX)
+  const dlvIds = Array.from(
+    new Set(rows.filter((r) => r.tabla === 'delivery_pedidos' && !r.etiqueta && r.entidad_id).map((r) => r.entidad_id as string)),
+  );
+  if (dlvIds.length) {
+    try {
+      const { data: peds } = await supabase.from('delivery_pedidos').select('id, orden_id').in('id', dlvIds);
+      const ordenIds = Array.from(new Set((peds ?? []).map((p: { orden_id?: string | null }) => p.orden_id).filter((x): x is string => !!x)));
+      if (ordenIds.length) {
+        const { data: ords } = await supabase.from('ordenes').select('id, oc_codigo, codigo').in('id', ordenIds);
+        const ordMap = new Map<string, string>();
+        for (const o of (ords ?? []) as Array<{ id: string; oc_codigo?: string | null; codigo?: string | null }>) {
+          const code = o.oc_codigo || o.codigo;
+          if (code) ordMap.set(o.id, code);
+        }
+        const pedMap = new Map<string, string>();
+        for (const p of (peds ?? []) as Array<{ id: string; orden_id?: string | null }>) {
+          const code = p.orden_id ? ordMap.get(p.orden_id) : undefined;
+          if (code) pedMap.set(p.id, code);
+        }
+        for (const r of rows) {
+          if (r.tabla === 'delivery_pedidos' && !r.etiqueta && r.entidad_id) {
+            const code = pedMap.get(r.entidad_id);
+            if (code) r.etiqueta = code;
+          }
+        }
+      }
+    } catch { /* si falla, conserva el respaldo #uuid */ }
+  }
+
+  return rows;
 }
 
 /* ─────────── Agregados (para los gráficos) ─────────── */
