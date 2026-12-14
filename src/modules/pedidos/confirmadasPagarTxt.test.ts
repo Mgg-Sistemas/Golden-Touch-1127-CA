@@ -256,6 +256,30 @@ describe('textoOrdenAprobacion (aviso al Gerente General)', () => {
     expect(txt.startsWith('⏳ *CONTROL DE SERVICIO PENDIENTE POR APROBAR*')).toBe(true);
     expect(txt).not.toContain('\uFE0F');
   });
+
+  it('muestra anticipo / abonado y saldo restante cuando la orden lleva pago anticipado', () => {
+    const conAbono = textoOrdenAprobacion({
+      ...pendiente,
+      tipo: 'servicio',
+      total: 2000,
+      abonado_total: 1400,
+      anticipo_monto: 1400,
+      anticipo_moneda: 'USD',
+    } as unknown as Orden, proveedor);
+    expect(conAbono).toContain('💵 *Total:* $2.000,00');
+    expect(conAbono).toContain('💰 *Anticipo / abonado:* $1.400,00');
+    expect(conAbono).toContain('🧾 *Saldo restante:* $600,00');
+
+    const soloAnticipo = textoOrdenAprobacion({
+      ...pendiente,
+      tipo: 'servicio',
+      total: 2000,
+      anticipo_monto: 1400,
+      anticipo_moneda: 'USD',
+    } as unknown as Orden, proveedor);
+    expect(soloAnticipo).toContain('💵 *Anticipo:* $1.400,00');
+    expect(soloAnticipo).toContain('🧾 *Saldo restante:* $600,00');
+  });
 });
 
 describe('quién solicitó, quién autorizó y el analista a cargo', () => {

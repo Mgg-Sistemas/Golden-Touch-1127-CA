@@ -408,6 +408,24 @@ export function textoOrdenAprobacion(
   if (lineasCot.length) L.push('', ...lineasCot, '');
   const totalOrden = Number(o.pago_en_divisa && o.total_divisa != null ? o.total_divisa : o.total) || 0;
   L.push(`💵 *Total:* ${monto(totalOrden, moneda)}`);
+
+  const abonado = Number(o.abonado_total) || 0;
+  const anticipoReg = Number(o.anticipo_monto) || 0;
+  const saldoActual = Math.max(0, Math.round((totalOrden - abonado) * 100) / 100);
+  if (abonado > 0) {
+    L.push(`💰 *Anticipo / abonado:* ${monto(abonado, moneda)}`);
+    L.push(`🧾 *Saldo restante:* ${monto(saldoActual, moneda)}`);
+  } else if (o.anticipo_por_pagar) {
+    L.push(...lineasAnticipoWhatsapp(o.anticipo_por_pagar, abonado, saldoActual));
+  } else if (anticipoReg > 0) {
+    const monAnt = o.anticipo_moneda === 'Bs' ? 'Bs' : 'USD';
+    L.push(`💵 *Anticipo:* ${monto(anticipoReg, monAnt)}`);
+    if (monAnt === (moneda.toUpperCase() === 'BS' ? 'Bs' : 'USD')) {
+      const rest = Math.max(0, Math.round((totalOrden - anticipoReg) * 100) / 100);
+      L.push(`🧾 *Saldo restante:* ${monto(rest, moneda)}`);
+    }
+  }
+
   L.push('', '🏢 GOLDEN TOUCH 1127 C.A.');
   return L.join('\n');
 }
