@@ -168,7 +168,7 @@ describe('textoOrdenPagar', () => {
     expect(txt).not.toContain('Abonado');
   });
 
-  it('en cuentas a crédito NO muestra método de pago (ni con datos ni sin indicar)', () => {
+  it('en cuentas a crédito muestra el método de pago cuando está indicado y omite "(sin indicar)" si falta', () => {
     const creditoConMetodo = {
       ...ordenBase,
       estado: 'cuenta_abierta',
@@ -179,9 +179,8 @@ describe('textoOrdenPagar', () => {
       ],
     } as unknown as Orden;
     const txt = textoOrdenPagar(creditoConMetodo, proveedor);
-    expect(txt).not.toContain('💳');
-    expect(txt).not.toContain('Pago móvil');
-    expect(txt).not.toContain('Método de pago');
+    expect(txt).toContain('💳 *Pago móvil:*');
+    expect(txt).toContain('*Tlf: 04249692172*');
 
     const creditoSinAbonos = {
       ...ordenBase,

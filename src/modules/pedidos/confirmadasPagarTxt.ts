@@ -344,6 +344,15 @@ export function textoOrdenPagar(
     } else {
       L.push('🧾 *A crédito:* cuenta abierta, sin abonos todavía');
     }
+    if (metodos.length && !o.anticipo_por_pagar) {
+      const partido = metodos.length > 1;
+      L.push('');
+      for (const m of metodos) {
+        const importe = partido ? montoPata(m, tNum) : '';
+        L.push(`💳 *${labelMetodoPago(m.metodo)}:*${importe ? ` ${importe}` : ''}`);
+        L.push(...lineasDatosPago(m.metodo, m.datos, proveedor?.rif));
+      }
+    }
   } else {
     // Espacio en blanco entre Monto en Bs / Total y el bloque del método de pago.
     L.push('');
