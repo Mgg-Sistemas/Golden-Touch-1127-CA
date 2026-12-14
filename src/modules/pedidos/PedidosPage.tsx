@@ -3383,6 +3383,11 @@ const KanbanCard = memo(function KanbanCard({
                   🏦 Pago en Bs (BCV)
                 </span>
               )}
+              {orden.estado === 'cuenta_abierta' && Array.isArray(orden.metodo_pago) && orden.metodo_pago.length > 0 && (
+                <span className="badge" style={{ background: 'rgba(139, 92, 246, 0.16)', color: '#c4b5fd', border: '1px solid rgba(139, 92, 246, 0.35)', fontSize: '.64rem', padding: '.05rem .35rem', fontWeight: 700 }}>
+                  💳 {orden.metodo_pago.map((m) => labelMetodoPago(m.metodo)).join(' + ')}
+                </span>
+              )}
             </div>
             {modInfo.esDivisa && modInfo.precioBcv != null && modInfo.precioBcv > Number(orden.total) && (
               <div className="muted" style={{ fontSize: '.68rem', lineHeight: 1.25 }} title="Cotización original a tasa BCV vs pago en divisa">
@@ -3418,6 +3423,11 @@ const KanbanCard = memo(function KanbanCard({
       {orden.tipo === 'servicio' && (Number(orden.anticipo_monto) || 0) > 0 && orden.estado !== 'finalizada' && (
         <div className="muted mono" style={{ fontSize: '.7rem', marginTop: '.2rem', textAlign: 'right' }}>
           💵 anticipo −{montoMoneda(Number(orden.abonado_total) || 0, orden.total_moneda)} · <strong style={{ color: 'var(--brand, #ff8a00)' }}>pendiente {montoMoneda(Math.max(0, (Number(orden.total) || 0) - (Number(orden.abonado_total) || 0)), orden.total_moneda)}</strong>
+        </div>
+      )}
+      {orden.estado === 'cuenta_abierta' && (Number(orden.abonado_total) || 0) > 0 && !(orden.tipo === 'servicio' && (Number(orden.anticipo_monto) || 0) > 0) && (
+        <div className="muted mono" style={{ fontSize: '.7rem', marginTop: '.2rem', textAlign: 'right' }}>
+          💰 abonado −{montoMoneda(Number(orden.abonado_total) || 0, orden.total_moneda)} · <strong style={{ color: 'var(--brand, #ff8a00)' }}>pendiente {montoMoneda(Math.max(0, (Number(orden.total) || 0) - (Number(orden.abonado_total) || 0)), orden.total_moneda)}</strong>
         </div>
       )}
     </div>
