@@ -125,6 +125,10 @@ const CAMPO_LABEL: Record<string, string> = {
   retencion_pagada_en: 'fecha pago retención', pagada_por: 'pagada por',
   tasa_usada: 'tasa BCV', moneda_pago: 'moneda de pago', metodo_pago: 'método de pago',
   numero_comprobante: 'N° comprobante', observaciones: 'observaciones', descripcion: 'descripción',
+  evidencia_registrada_en: 'evidencia protegida el', almacen_entrega: 'almacén de entrega',
+  nota_entrega: 'nota de entrega', motivo_cancel: 'motivo de cancelación',
+  detalle_cancel: 'detalle de cancelación', repartidor_nombre: 'repartidor',
+  flota: 'flota', modalidad_entrega: 'modalidad de entrega', entrega_modalidad: 'modalidad de entrega',
 };
 const campoLabel = (k: string) => CAMPO_LABEL[k] ?? k.replace(/_/g, ' ');
 
@@ -144,6 +148,11 @@ const ESTADO_LEGIBLE: Record<string, string> = {
   en_revision: 'En revisión',
   retenida: 'Retenida',
   descartada: 'Descartada',
+  por_tomar: 'Por tomar',
+  aceptado: 'Aceptado',
+  en_ruta: 'En camino',
+  entregado: 'Entregado',
+  cancelado: 'Cancelado',
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -209,6 +218,21 @@ export interface EventoDescrito {
   referencia: string | null;
 }
 
+const ENTIDAD_POR_TABLA: Record<string, string> = {
+  delivery_pedidos: 'un pedido de delivery',
+  delivery_pedidos_v1: 'un pedido de delivery',
+  delivery_vehiculos: 'un vehículo de delivery',
+  delivery_tipos_vehiculo: 'un tipo de vehículo',
+  delivery_grupos: 'un grupo de flota',
+  delivery_ubicaciones: 'una ubicación de delivery',
+  delivery_lugares: 'un punto de entrega',
+  delivery_rechazos: 'un rechazo de delivery',
+  ordenes: 'una orden',
+  proveedores: 'un proveedor',
+  productos: 'un producto',
+  usuarios: 'un usuario',
+};
+
 /** Describe un evento en lenguaje llano: título + líneas de detalle (para el timeline). */
 export function describirEvento(e: AuditoriaEvento): EventoDescrito {
   const { modulo, icono } = moduloDe(e.tabla);
@@ -218,9 +242,10 @@ export function describirEvento(e: AuditoriaEvento): EventoDescrito {
      el identificador queda aparte, como referencia para rastrear. */
   const ref = e.etiqueta ? ` ${e.etiqueta}` : '';
   const referencia = !e.etiqueta && e.entidad_id ? `#${e.entidad_id.slice(0, 8)}` : null;
+  const entidadFallback = ENTIDAD_POR_TABLA[e.tabla] ?? 'un registro';
   let titulo = ref
     ? `${ACCION_LABEL[e.accion]}${ref}`
-    : `${ACCION_LABEL[e.accion]} un registro`;
+    : `${ACCION_LABEL[e.accion]} ${entidadFallback}`;
   const detalle: string[] = [];
 
   // Acciones semánticas frecuentes.
@@ -229,6 +254,19 @@ export function describirEvento(e: AuditoriaEvento): EventoDescrito {
     if (nuevo === 'aprobada') titulo = `Aprobó la solicitud${ref}`;
     else if (nuevo === 'ejecutada') titulo = `Ejecutó (descontó stock) la solicitud${ref}`;
     else if (nuevo === 'cancelada') titulo = `Canceló la solicitud${ref}`;
+  } else if (e.tabla === 'delivery_pedidos' && e.accion === 'update' && e.cambios?.estado) {
+    const nuevo = String(e.cambios.estado[1] ?? '');
+    if (nuevo === 'aceptado') titulo = `Aceptó ${ref ? `el pedido${ref}` : 'un pedido de delivery'}`;
+    else if (nuevo === 'en_ruta') titulo = `Salió en camino con ${ref ? `el pedido${ref}` : 'un pedido de delivery'}`;
+    else if (nuevo === 'entregado') titulo = `Entregó ${ref ? `el pedido${ref}` : 'un pedido de delivery'}`;
+    else if (nuevo === 'cancelado') titulo = `Canceló ${ref ? `el pedido${ref}` : 'un pedido de delivery'}`;
+  } else if (
+    e.tabla === 'delivery_pedidos' &&
+    e.accion === 'update' &&
+    e.cambios?.evidencia_registrada_en &&
+    Object.keys(e.cambios).every((k) => k === 'evidencia_registrada_en' || k === 'tipo' || k === 'flota' || k === 'updated_at')
+  ) {
+    titulo = `Protegió evidencia de ${ref ? `pedido${ref}` : 'un pedido de delivery'}`;
   }
 
   if (e.accion === 'update' && e.cambios) {
