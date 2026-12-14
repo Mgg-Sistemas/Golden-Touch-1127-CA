@@ -10,9 +10,15 @@ import {
 } from '@/modules/usuarios/actividadUsuarios';
 import {
   listEventos, eventosPorUsuario, eventosPorDia, eventosPorModulo, agruparPorDia,
-  describirEvento, type AuditoriaEvento,
+  describirEvento, moduloDe, type AuditoriaEvento,
 } from './auditoria.repository';
 import { descargarAuditoriaResumenPdf, descargarAuditoriaUsuarioPdf } from './auditoriaPdf';
+import {
+  filtrarEventosAuditoria, filtrarSesionesAuditoria, resumirAcciones,
+  type AccionAuditoria,
+} from './auditoriaReporte';
+import { ReporteDinamicoAuditoriaModal } from './ReporteDinamicoAuditoriaModal';
+import { SearchMultiSelect } from '@/shared/ui/SearchMultiSelect';
 import { Iniciales } from '@/shared/ui/Iniciales';
 import './auditoria.css';
 
@@ -56,6 +62,13 @@ export function AuditoriaPage() {
   const [eventos, setEventos] = useState<AuditoriaEvento[]>([]);
   const [loading, setLoading] = useState(true);
   const [sel, setSel] = useState<{ user_id: string; nombre: string; email: string } | null>(null);
+  // Filtros interactivos en pantalla
+  const [usuariosFiltro, setUsuariosFiltro] = useState<string[]>([]);
+  const [modulosFiltro, setModulosFiltro] = useState<string[]>([]);
+  const [accionesFiltro, setAccionesFiltro] = useState<AccionAuditoria[]>([]);
+  const [textoFiltro, setTextoFiltro] = useState('');
+  const [diasExpandidos, setDiasExpandidos] = useState<Record<string, boolean>>({});
+  const [reporteAbierto, setReporteAbierto] = useState(false);
   // Cuántos días del timeline se muestran de entrada en el panorama.
   const [diasVisibles, setDiasVisibles] = useState(3);
 
@@ -101,11 +114,68 @@ export function AuditoriaPage() {
   });
   useEffect(() => () => { if (temporizador.current) clearTimeout(temporizador.current); }, []);
 
-  const porUsuario = useMemo(() => resumenPorUsuario(sesiones), [sesiones]);
-  const evPorUsuario = useMemo(() => eventosPorUsuario(eventos), [eventos]);
-  const evPorDia = useMemo(() => eventosPorDia(eventos), [eventos]);
-  const evPorModulo = useMemo(() => eventosPorModulo(eventos), [eventos]);
+  const { opcionesUsuarios, labelPorUsuario, usuarioPorLabel } = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of sesiones) {
+      const lbl = s.email ? `${s.nombre || s.email} (${s.email})` : (s.nombre || 'Usuario');
+      map.set(s.user_id, lbl);
+    }
+    for (const e of eventos) {
+      const k = e.user_id ?? '—sistema—';
+      if (!map.has(k)) {
+        const nom = e.nombre || e.email || 'Sistema';
+        map.set(k, e.email && e.nombre ? `${nom} (${e.email})` : nom);
+      }
+    }
+    const rev = new Map<string, string>();
+    for (const [k, lbl] of map.entries()) rev.set(lbl, k);
+    return {
+      opcionesUsuarios: Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'es')),
+      labelPorUsuario: map,
+      usuarioPorLabel: rev,
+    };
+  }, [sesiones, eventos]);
+
+  const opcionesModulos = useMemo<string[]>(() => {
+    const set = new Set<string>();
+    for (const e of eventos) set.add(moduloDe(e.tabla).modulo);
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
+  }, [eventos]);
+
+  const hayFiltrosActivos = usuariosFiltro.length > 0 || modulosFiltro.length > 0 || accionesFiltro.length > 0 || textoFiltro.trim().length > 0;
+
+  const eventosFiltrados = useMemo(
+    () =>
+      filtrarEventosAuditoria(eventos, {
+        usuarios: usuariosFiltro,
+        modulos: modulosFiltro,
+        acciones: accionesFiltro,
+        texto: textoFiltro,
+      }),
+    [eventos, usuariosFiltro, modulosFiltro, accionesFiltro, textoFiltro],
+  );
+
+  const sesionesFiltradas = useMemo(
+    () => filtrarSesionesAuditoria(sesiones, usuariosFiltro),
+    [sesiones, usuariosFiltro],
+  );
+
+  const porUsuario = useMemo(() => resumenPorUsuario(sesionesFiltradas), [sesionesFiltradas]);
+  const evPorUsuario = useMemo(() => eventosPorUsuario(eventosFiltrados), [eventosFiltrados]);
+  const evPorDia = useMemo(() => eventosPorDia(eventosFiltrados), [eventosFiltrados]);
+  const evPorModulo = useMemo(() => eventosPorModulo(eventosFiltrados), [eventosFiltrados]);
+  const resumenAcc = useMemo(() => resumirAcciones(eventosFiltrados), [eventosFiltrados]);
   const conexTotal = useMemo(() => porUsuario.reduce((a, u) => a + u.totalMin, 0), [porUsuario]);
+
+  const toggleAccionFiltro = (acc: AccionAuditoria) => {
+    setAccionesFiltro((prev) => (prev.includes(acc) ? prev.filter((x) => x !== acc) : [...prev, acc]));
+  };
+  const limpiarFiltros = () => {
+    setUsuariosFiltro([]);
+    setModulosFiltro([]);
+    setAccionesFiltro([]);
+    setTextoFiltro('');
+  };
 
   // Índices por usuario para el detalle.
   const evCountByUser = useMemo(() => {
@@ -119,7 +189,11 @@ export function AuditoriaPage() {
   /* ─────────── DETALLE de un usuario ─────────── */
   if (sel) {
     const sesU = sesiones.filter((s) => s.user_id === sel.user_id);
-    const evU = eventos.filter((e) => e.user_id === sel.user_id);
+    const evU = filtrarEventosAuditoria(
+      eventos.filter((e) => e.user_id === sel.user_id),
+      { modulos: modulosFiltro, acciones: accionesFiltro, texto: textoFiltro },
+    );
+    const resumenU = resumirAcciones(evU);
     const conexU = conexPorDiaChart(conexionPorDia(sesU));
     const totalMinU = sesU.reduce((a, s) => a + s.duracionMin, 0);
     const porDiaU = agruparPorDia(evU);
@@ -159,14 +233,32 @@ export function AuditoriaPage() {
             </h1>
             <p className="muted hint" style={{ margin: 0 }}>{sel.email} · {rangoTexto(d, h)}</p>
           </div>
-          <button className="btn btn-ghost" onClick={() => void pdfUsuario()}>🖨 Vista previa PDF</button>
+          <div style={{ display: 'flex', gap: '.45rem', flexWrap: 'wrap' }}>
+            <button className="btn btn-primary" onClick={() => setReporteAbierto(true)}>📊 Reporte dinámico</button>
+            <button className="btn btn-ghost" onClick={() => void pdfUsuario()}>🖨 Vista previa PDF</button>
+          </div>
         </div>
 
         <RangoSelector rango={rango} setRango={setRango} desde={desde} hasta={hasta} setDesde={setDesde} setHasta={setHasta} />
 
+        <BarraFiltrosAuditoria
+          mostrarUsuarios={false}
+          opcionesUsuarios={opcionesUsuarios}
+          usuariosSel={[]}
+          onUsuariosChange={() => {}}
+          opcionesModulos={opcionesModulos}
+          modulosSel={modulosFiltro}
+          onModulosChange={setModulosFiltro}
+          accionesSel={accionesFiltro}
+          onToggleAccion={toggleAccionFiltro}
+          texto={textoFiltro}
+          onTextoChange={setTextoFiltro}
+          onLimpiar={limpiarFiltros}
+        />
+
         <div className="kpi-grid" style={{ marginTop: '1rem' }}>
           <Kpi titulo="Tiempo conectado" valor={fmtDuracion(totalMinU)} nota={`${sesU.length} sesión(es)`} destacado />
-          <Kpi titulo="Acciones registradas" valor={String(evU.length)} nota="en el período" />
+          <Kpi titulo="Acciones registradas" valor={String(evU.length)} nota={`Creó ${resumenU.creaciones} · Editó ${resumenU.ediciones} · Eliminó ${resumenU.eliminaciones}`} />
           <Kpi titulo="Días activos" valor={String(porDiaU.length)} nota="con actividad" />
           <Kpi titulo="Última actividad" valor={sesU[0] ? dateTime(sesU[0].ultimo_latido) : '—'} nota="" />
         </div>
@@ -193,6 +285,19 @@ export function AuditoriaPage() {
             </div>
           ))}
         </div>
+
+        {reporteAbierto && (
+          <ReporteDinamicoAuditoriaModal
+            eventos={eventos}
+            sesiones={sesiones}
+            rangoLabel={rangoTexto(d, h)}
+            usuariosIniciales={[sel.user_id]}
+            modulosIniciales={modulosFiltro}
+            accionesIniciales={accionesFiltro}
+            textoInicial={textoFiltro}
+            onClose={() => setReporteAbierto(false)}
+          />
+        )}
       </div>
     );
   }
@@ -212,7 +317,7 @@ export function AuditoriaPage() {
         conectados: conectados.length,
         tiempoTotal: fmtDuracion(conexTotal),
         usuariosActivos: porUsuario.length,
-        accionesTotal: eventos.length,
+        accionesTotal: eventosFiltrados.length,
         usuarios: porUsuarioConEventos(porUsuario, evPorUsuario).map((u) => ({
           nombre: u.nombre, email: u.email, sesiones: u.sesiones,
           tiempo: fmtDuracion(u.totalMin), acciones: evCountByUser.get(u.user_id) ?? 0, conectado: u.conectado,
@@ -230,18 +335,36 @@ export function AuditoriaPage() {
             Auditoría de usuarios{' '}
             {hayNovedades && <span className="aud-novedades">● Hay actividad nueva…</span>}
           </h1>
-          <p className="muted hint" style={{ margin: '.25rem 0 0', maxWidth: '72ch' }}>Quién se conecta, cuánto tiempo y qué hace (cambios, aprobaciones, registros). Toca un usuario para ver su detalle.</p>
+          <p className="muted hint" style={{ margin: '.25rem 0 0', maxWidth: '72ch' }}>Quién se conecta, cuánto tiempo y qué hace (cambios, aprobaciones, registros). Filtra o abre el reporte dinámico para consultar todo.</p>
         </div>
-        <button className="btn btn-ghost" onClick={() => void pdfResumen()} disabled={loading}>🖨 Vista previa PDF</button>
+        <div style={{ display: 'flex', gap: '.45rem', flexWrap: 'wrap' }}>
+          <button className="btn btn-primary" onClick={() => setReporteAbierto(true)} disabled={loading}>📊 Reporte dinámico</button>
+          <button className="btn btn-ghost" onClick={() => void pdfResumen()} disabled={loading}>🖨 Vista previa PDF</button>
+        </div>
       </div>
 
       <RangoSelector rango={rango} setRango={setRango} desde={desde} hasta={hasta} setDesde={setDesde} setHasta={setHasta} />
 
+      <BarraFiltrosAuditoria
+        mostrarUsuarios
+        opcionesUsuarios={opcionesUsuarios}
+        usuariosSel={usuariosFiltro.map((id) => labelPorUsuario.get(id) ?? id)}
+        onUsuariosChange={(lbls) => setUsuariosFiltro(lbls.map((l) => usuarioPorLabel.get(l) ?? l))}
+        opcionesModulos={opcionesModulos}
+        modulosSel={modulosFiltro}
+        onModulosChange={setModulosFiltro}
+        accionesSel={accionesFiltro}
+        onToggleAccion={toggleAccionFiltro}
+        texto={textoFiltro}
+        onTextoChange={setTextoFiltro}
+        onLimpiar={limpiarFiltros}
+      />
+
       <div className="kpi-grid" style={{ marginTop: '1rem' }}>
         <Kpi titulo="Conectados ahora" valor={String(conectados.length)} nota="latido < 3 min" destacado />
-        <Kpi titulo="Tiempo total conectado" valor={fmtDuracion(conexTotal)} nota={`${sesiones.length} sesión(es)`} />
-        <Kpi titulo="Usuarios activos" valor={String(porUsuario.length)} nota="en el período" />
-        <Kpi titulo="Acciones registradas" valor={String(eventos.length)} nota="cambios / aprobaciones…" />
+        <Kpi titulo="Tiempo total conectado" valor={fmtDuracion(conexTotal)} nota={`${sesionesFiltradas.length} sesión(es)`} />
+        <Kpi titulo="Usuarios activos" valor={String(porUsuario.length)} nota={`${resumenAcc.modulosDistintos} módulo(s)`} />
+        <Kpi titulo="Acciones registradas" valor={String(eventosFiltrados.length)} nota={`Creó ${resumenAcc.creaciones} · Editó ${resumenAcc.ediciones} · Eliminó ${resumenAcc.eliminaciones}`} />
       </div>
 
       {/* Conectados ahora */}
@@ -291,27 +414,52 @@ export function AuditoriaPage() {
               CUÁNTO y ninguno de QUÉ: para ver un hecho concreto había que
               entrar a la ficha de alguien y adivinar a quién. */}
           <div className="card" style={{ marginBottom: '1rem' }}>
-            <div className="card-title" style={{ marginBottom: '.6rem' }}>🕘 Lo que pasó</div>
-            {!eventos.length ? (
-              <p className="muted" style={{ margin: 0 }}>Sin acciones registradas en el período.</p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '.5rem', marginBottom: '.6rem' }}>
+              <div className="card-title" style={{ margin: 0 }}>
+                🕘 Lo que pasó ({eventosFiltrados.length} acción(es){hayFiltrosActivos ? ' filtradas' : ''})
+              </div>
+              {eventosFiltrados.length > 0 && (
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setReporteAbierto(true)}>
+                  📊 Extraer reporte de esta consulta
+                </button>
+              )}
+            </div>
+            {!eventosFiltrados.length ? (
+              <p className="muted" style={{ margin: 0 }}>Sin acciones registradas para los filtros aplicados.</p>
             ) : (
               <>
-                {agruparPorDia(eventos).slice(0, diasVisibles).map(({ dia, eventos: evs }) => (
-                  <div key={dia} className="aud-dia">
-                    <div className="aud-dia-head">
-                      {diaLegible(dia)} <span className="aud-dia-n">· {evs.length} acción(es)</span>
+                {agruparPorDia(eventosFiltrados).slice(0, hayFiltrosActivos ? 50 : diasVisibles).map(({ dia, eventos: evs }) => {
+                  const expandido = hayFiltrosActivos || !!diasExpandidos[dia];
+                  const visibles = expandido ? evs : evs.slice(0, EVENTOS_POR_DIA);
+                  return (
+                    <div key={dia} className="aud-dia">
+                      <div className="aud-dia-head">
+                        {diaLegible(dia)} <span className="aud-dia-n">· {evs.length} acción(es)</span>
+                      </div>
+                      <ol className="aud-riel">
+                        {visibles.map((e) => (
+                          <EventoFila
+                            key={e.id}
+                            e={e}
+                            conQuien
+                            onAbrirUsuario={e.user_id ? () => abrirUsuario({ user_id: e.user_id!, nombre: e.nombre || e.email || 'Usuario', email: e.email || '' }) : undefined}
+                          />
+                        ))}
+                      </ol>
+                      {!expandido && evs.length > EVENTOS_POR_DIA && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          style={{ marginLeft: '1.35rem', marginTop: '.25rem' }}
+                          onClick={() => setDiasExpandidos((prev) => ({ ...prev, [dia]: true }))}
+                        >
+                          Ver todas las acciones del día ({evs.length})
+                        </button>
+                      )}
                     </div>
-                    <ol className="aud-riel">
-                      {evs.slice(0, EVENTOS_POR_DIA).map((e) => <EventoFila key={e.id} e={e} conQuien />)}
-                    </ol>
-                    {evs.length > EVENTOS_POR_DIA && (
-                      <p className="perm-nota" style={{ marginLeft: '1.35rem' }}>
-                        …y {evs.length - EVENTOS_POR_DIA} acción(es) más ese día. Entra a la ficha de una persona para ver las suyas completas.
-                      </p>
-                    )}
-                  </div>
-                ))}
-                {agruparPorDia(eventos).length > diasVisibles && (
+                  );
+                })}
+                {!hayFiltrosActivos && agruparPorDia(eventosFiltrados).length > diasVisibles && (
                   <button type="button" className="btn btn-sm btn-ghost" onClick={() => setDiasVisibles((n) => n + 5)}>
                     Ver días anteriores
                   </button>
@@ -379,6 +527,19 @@ export function AuditoriaPage() {
           </div>
         </>
       )}
+
+      {reporteAbierto && (
+        <ReporteDinamicoAuditoriaModal
+          eventos={eventos}
+          sesiones={sesiones}
+          rangoLabel={rangoTexto(d, h)}
+          usuariosIniciales={usuariosFiltro}
+          modulosIniciales={modulosFiltro}
+          accionesIniciales={accionesFiltro}
+          textoInicial={textoFiltro}
+          onClose={() => setReporteAbierto(false)}
+        />
+      )}
     </div>
   );
 }
@@ -415,6 +576,100 @@ function RangoSelector({ rango, setRango, desde, hasta, setDesde, setHasta }: {
 }
 
 /* La tarjeta del sistema (.kpi), no una propia. */
+function BarraFiltrosAuditoria({
+  mostrarUsuarios,
+  opcionesUsuarios,
+  usuariosSel,
+  onUsuariosChange,
+  opcionesModulos,
+  modulosSel,
+  onModulosChange,
+  accionesSel,
+  onToggleAccion,
+  texto,
+  onTextoChange,
+  onLimpiar,
+}: {
+  mostrarUsuarios: boolean;
+  opcionesUsuarios: string[];
+  usuariosSel: string[];
+  onUsuariosChange: (v: string[]) => void;
+  opcionesModulos: string[];
+  modulosSel: string[];
+  onModulosChange: (v: string[]) => void;
+  accionesSel: AccionAuditoria[];
+  onToggleAccion: (acc: AccionAuditoria) => void;
+  texto: string;
+  onTextoChange: (v: string) => void;
+  onLimpiar: () => void;
+}) {
+  const hay = usuariosSel.length > 0 || modulosSel.length > 0 || accionesSel.length > 0 || texto.trim().length > 0;
+  return (
+    <div className="card aud-filtros">
+      <div className="aud-filtros-grid">
+        {mostrarUsuarios && (
+          <div className="form-row" style={{ margin: 0 }}>
+            <label>Filtrar por usuario(s)</label>
+            <SearchMultiSelect
+              options={opcionesUsuarios}
+              selected={usuariosSel}
+              onChange={onUsuariosChange}
+              placeholder="Todos los usuarios…"
+            />
+          </div>
+        )}
+        <div className="form-row" style={{ margin: 0 }}>
+          <label>Filtrar por módulo(s)</label>
+          <SearchMultiSelect
+            options={opcionesModulos}
+            selected={modulosSel}
+            onChange={onModulosChange}
+            placeholder="Todos los módulos…"
+          />
+        </div>
+        <div className="form-row" style={{ margin: 0 }}>
+          <label>Buscar texto / referencia</label>
+          <input
+            type="search"
+            className="input"
+            placeholder="Código, proveedor, campo modificado…"
+            value={texto}
+            onChange={(e) => onTextoChange(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="aud-filtros-acciones">
+        <div style={{ display: 'flex', gap: '.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <span className="aud-periodo-label">Tipo de acción:</span>
+          {([
+            ['insert', '🟢 Creó'],
+            ['update', '🟡 Editó'],
+            ['delete', '🔴 Eliminó'],
+          ] as const).map(([acc, lbl]) => {
+            const activo = accionesSel.includes(acc);
+            return (
+              <button
+                key={acc}
+                type="button"
+                className={`btn btn-sm ${activo ? 'btn-primary' : 'btn-ghost'}`}
+                aria-pressed={activo}
+                onClick={() => onToggleAccion(acc)}
+              >
+                {lbl}
+              </button>
+            );
+          })}
+        </div>
+        {hay && (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={onLimpiar}>
+            ✖ Limpiar filtros
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Kpi({ titulo, valor, nota, destacado }: { titulo: string; valor: string; nota: string; destacado?: boolean }) {
   return (
     <div className={`kpi${destacado ? ' destacado' : ''}`}>
@@ -429,7 +684,13 @@ const TOPE_CAMPOS = 6;
 /** Cuántas acciones de cada día se listan en el panorama. */
 const EVENTOS_POR_DIA = 8;
 
-function EventoFila({ e, conQuien = false }: { e: AuditoriaEvento; conQuien?: boolean }) {
+const ACCION_BADGE_LBL: Record<AccionAuditoria, string> = {
+  insert: 'Creó',
+  update: 'Editó',
+  delete: 'Eliminó',
+};
+
+function EventoFila({ e, conQuien = false, onAbrirUsuario }: { e: AuditoriaEvento; conQuien?: boolean; onAbrirUsuario?: () => void }) {
   const d = describirEvento(e);
   const [todo, setTodo] = useState(false);
   const hora = new Date(e.at).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' });
@@ -441,14 +702,22 @@ function EventoFila({ e, conQuien = false }: { e: AuditoriaEvento; conQuien?: bo
       <div className="aud-evento-cuerpo">
         <div className="aud-evento-titulo">
           {d.titulo}
-          {/* En el panorama hace falta saber quién; en la ficha de alguien
-              ya se sabe y sobraría repetirlo. */}
-          {conQuien && e.nombre && <span className="aud-evento-quien"> · {e.nombre}</span>}
+          {conQuien && (e.nombre || e.email) && (
+            <>
+              {' · '}
+              {onAbrirUsuario ? (
+                <button type="button" className="aud-evento-quien-btn" onClick={onAbrirUsuario} title="Ver detalle completo de este usuario">
+                  {e.nombre || e.email}
+                </button>
+              ) : (
+                <span className="aud-evento-quien">{e.nombre || e.email}</span>
+              )}
+            </>
+          )}
         </div>
         <div className="aud-evento-marcas">
-          {/* El módulo, dicho como tal: antes iba enterrado en la frase. */}
+          <span className={`aud-accion-badge ${e.accion}`}>{ACCION_BADGE_LBL[e.accion]}</span>
           <span className="aud-modulo">{d.modulo}</span>
-          {/* El identificador interno ya no se disfraza de nombre. */}
           {d.referencia && (
             <span className="aud-ref" title="Identificador interno del registro">{d.referencia}</span>
           )}

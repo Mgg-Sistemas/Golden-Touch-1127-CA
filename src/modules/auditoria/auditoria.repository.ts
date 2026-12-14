@@ -88,6 +88,7 @@ export const MODULO_TABLA: Record<string, { modulo: string; icono: string }> = {
 
 /** Tablas nuevas sin nombre propio: se agrupan por su prefijo (si no, la tabla legible). */
 const MODULO_PREFIJO: Array<[string, { modulo: string; icono: string }]> = [
+  ['retencion', { modulo: 'Retenciones', icono: '🧾' }],
   ['maquinaria_', { modulo: 'Maquinaria', icono: '🚜' }],
   ['choferes_', { modulo: 'Choferes', icono: '🚛' }],
   ['delivery_', { modulo: 'Delivery', icono: '🛵' }],

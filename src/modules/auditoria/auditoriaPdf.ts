@@ -162,3 +162,48 @@ export async function descargarAuditoriaUsuarioPdf(input: AuditoriaUsuarioPdfInp
 
   previewPdf(doc, `auditoria-${slug}-${fecha}.pdf`);
 }
+
+export interface AuditoriaDinamicaPdfInput {
+  titulo: string;
+  rango: string;
+  filtrosResumen: string;
+  kpisTexto: string;
+  columnas: { key: string; label: string; align?: 'left' | 'right' | 'center' }[];
+  filas: Record<string, string | number>[];
+  nombreArchivo: string;
+}
+
+export async function descargarAuditoriaDinamicaPdf(input: AuditoriaDinamicaPdfInput): Promise<void> {
+  const fecha = new Date().toISOString().slice(0, 10);
+  const { doc, autoTable, MARGIN, y } = await nuevoDoc(
+    'landscape',
+    pdfSafe(input.titulo),
+    `GOLDEN TOUCH 1127 C.A. · ${pdfSafe(input.rango)} · Generado ${fecha}`,
+  );
+
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
+  doc.text(pdfSafe(input.kpisTexto), MARGIN, y + 6);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+  doc.setTextColor(95, 95, 95);
+  doc.text(pdfSafe(`Filtros: ${input.filtrosResumen}`), MARGIN, y + 19, { maxWidth: 680 });
+  doc.setTextColor(0, 0, 0);
+
+  const columnStyles: Record<number, { halign?: 'left' | 'right' | 'center' }> = {};
+  input.columnas.forEach((c, idx) => {
+    if (c.align) columnStyles[idx] = { halign: c.align };
+  });
+
+  autoTable(doc, {
+    startY: y + 32,
+    head: [input.columnas.map((c) => pdfSafe(c.label.toUpperCase()))],
+    body: input.filas.length
+      ? input.filas.map((f) => input.columnas.map((c) => pdfSafe(String(f[c.key] ?? '—'))))
+      : [['Sin registros que coincidan con los filtros aplicados']],
+    styles: { fontSize: 7.5, cellPadding: 3.5, valign: 'top', overflow: 'linebreak' },
+    headStyles: HEAD_STYLE,
+    columnStyles,
+    margin: MARGIN,
+  });
+
+  previewPdf(doc, input.nombreArchivo.endsWith('.pdf') ? input.nombreArchivo : `${input.nombreArchivo}.pdf`);
+}
