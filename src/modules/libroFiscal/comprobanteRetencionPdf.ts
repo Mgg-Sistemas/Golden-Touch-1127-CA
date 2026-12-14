@@ -168,6 +168,7 @@ export function valoresDeColumnas(r: RetencionPracticada): Record<string, string
     sin_derecho: montoPdf(sinDerechoMonto * signo, r.moneda),
     exento: montoPdf(exentoMonto * signo, r.moneda),
     concepto: conceptoFiscalPdf(r),
+    actividad_codigo: (r as RetencionPracticada & { conceptoCodigo?: string | null }).conceptoCodigo ?? (r.conceptoId ? r.conceptoId.split(':').pop() : null) ?? '—',
     base: montoPdf(r.baseImponible * signo, r.moneda),
     alicuota: r.alicuota ? `${r.alicuota}%` : '—',
     iva: montoPdf(causadoMonto * signo, r.moneda),

@@ -17,6 +17,8 @@ import { errorRetencion } from './erroresRetencion';
 import { tablaDisponible } from './disponibilidad';
 import { hoyVenezuela } from '@/shared/lib/rangosFecha';
 import { faltaEnClaveMinusculas, faltaEnCodigo, faltaEnFechaRango, leerOpcional, normalizarCodigo } from './parametrosNumeros';
+import type { ConceptoRetencion, TipoImpuesto } from './retencionesCalculo';
+import type { ActividadContraparte } from './perfilesFiscales.repository';
 
 const T_CLASIFICACIONES = 'retencion_clasificaciones';
 const T_CODIGOS = 'retencion_clasificacion_codigos';
@@ -261,6 +263,102 @@ export async function listCodigos(clasificacionId: string): Promise<CodigoClasif
     .eq('clasificacion_id', clasificacionId).order('orden').order('codigo');
   if (error) throw errorRetencion(error, 'No se pudieron leer los códigos.');
   return (data ?? []).map((r) => aCodigo(r as Record<string, unknown>));
+}
+
+export type ConceptoOrdenanza = ConceptoRetencion & { esActividadOrdenanza: true };
+
+const sinTilde = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+
+/**
+ * Actividades municipales (ISAE) de las clasificaciones vigentes (con su % real por actividad).
+ * Se usa al retener para reemplazar el 2 % genérico por la alícuota que corresponde a cada actividad.
+ */
+export async function conceptosMunicipalesDeOrdenanza(municipio?: string | null, fecha?: string): Promise<ConceptoOrdenanza[]> {
+  try {
+    if (!(await r4Disponible())) return [];
+    const todas = await listClasificaciones();
+    const municipales = todas.filter((k) => k.activo && k.impuestoClave?.toUpperCase() === 'MUNICIPAL');
+    if (!municipales.length) return [];
+    const munNorm = sinTilde(municipio ?? '').trim();
+    const filtradas = munNorm
+      ? municipales.filter((k) => {
+          const txt = sinTilde(`${k.nombre} ${k.descripcion ?? ''} ${k.enteId ?? ''}`);
+          return txt.includes(munNorm);
+        })
+      : municipales;
+    const elegir = filtradas.length ? filtradas : municipales;
+    const listas = await Promise.all(elegir.map(async (k) => ({ k, cods: await listCodigos(k.id) })));
+    const fRef = fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : hoyIso();
+    const out: ConceptoOrdenanza[] = [];
+    const vistos = new Set<string>();
+    for (const { k, cods } of listas) {
+      for (const cod of cods) {
+        if (!cod.activo) continue;
+        const val = valorVigenteCodigo(cod.valores, null, fRef) ?? cod.valores[0] ?? null;
+        if (!val || val.pct == null || val.pct < 0) continue;
+        const key = `${k.enteId ?? k.id}:${cod.codigo}`;
+        if (vistos.has(key)) continue;
+        vistos.add(key);
+        out.push({
+          id: `ordenanza:${key}`,
+          tipo: 'municipal',
+          codigo: cod.codigo,
+          nombre: cod.descripcion,
+          sujeto: 'todos',
+          porcentaje: val.pct,
+          basePct: val.basePct ?? 100,
+          aplicaSustraendo: false,
+          baseMinimaUt: val.minimoUnidad === 'UT' ? (val.minimo ?? 0) : 0,
+          fundamento: val.fuente || k.fuente || k.nombre,
+          activo: true,
+          orden: out.length + 1,
+          esActividadOrdenanza: true,
+        });
+      }
+    }
+    return out.sort((a, b) => (a.codigo ?? '').localeCompare(b.codigo ?? '', 'es-VE', { numeric: true }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Combina el catálogo de conceptos con las actividades de ordenanza: para `municipal`,
+ * antepone las actividades específicas de la ordenanza y conserva el concepto genérico al final como respaldo.
+ */
+export function fusionarConceptosConOrdenanza(base: ConceptoRetencion[], ordenanza: ConceptoOrdenanza[]): ConceptoRetencion[] {
+  if (!ordenanza.length) return base;
+  const noOrdenanza = base.filter((c) => !c.esActividadOrdenanza && !c.id.startsWith('ordenanza:'));
+  const otrosTipos = noOrdenanza.filter((c) => c.tipo !== 'municipal');
+  const munGenericos = noOrdenanza.filter((c) => c.tipo === 'municipal');
+  return [...otrosTipos, ...ordenanza, ...munGenericos];
+}
+
+/**
+ * Busca el `conceptoId` de ordenanza que coincide con la actividad económica registrada en el perfil del proveedor.
+ * Prioriza la actividad principal y compara tanto `ordenanzaCodigo` como `ciiuCodigo`.
+ */
+export function conceptoIdParaActividadProveedor(
+  conceptos: ConceptoRetencion[],
+  tipo: TipoImpuesto,
+  actividades: ActividadContraparte[],
+): string | null {
+  if (tipo !== 'municipal' || !actividades.length) return null;
+  const ordenadas = [...actividades]
+    .filter((a) => a.activa !== false)
+    .sort((a, b) => Number(b.principal) - Number(a.principal));
+  const mun = conceptos.filter((c) => c.tipo === 'municipal' && c.activo !== false);
+  const ordenanza = mun.filter((c) => c.esActividadOrdenanza || c.id.startsWith('ordenanza:'));
+  const buscarEn = ordenanza.length ? ordenanza : mun;
+  for (const act of ordenadas) {
+    for (const raw of [act.ordenanzaCodigo, act.ciiuCodigo]) {
+      const cod = String(raw ?? '').trim().toUpperCase();
+      if (!cod) continue;
+      const hit = buscarEn.find((c) => (c.codigo ?? '').trim().toUpperCase() === cod);
+      if (hit) return hit.id;
+    }
+  }
+  return null;
 }
 
 /** Los códigos activos de las clasificaciones de un ente (las actividades del municipio, para el perfil del proveedor). */

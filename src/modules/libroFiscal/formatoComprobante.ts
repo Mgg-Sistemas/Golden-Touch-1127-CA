@@ -79,7 +79,7 @@ export function columnasCatalogo(tipo: TipoImpuesto): ColumnaFormato[] {
     ? [['concepto', 'CONCEPTO']]
     : tipo === 'islr'
       ? [['exento', 'MONTO EXENTO']]
-      : [['concepto', 'CONCEPTO'], ['total_factura', 'TOTAL FACTURA'], ['exento', 'MONTO EXENTO']];
+      : [['concepto', 'CONCEPTO'], ['total_factura', 'TOTAL FACTURA'], ['exento', 'MONTO EXENTO'], ['actividad_codigo', 'CODIGO ACTIVIDAD']];
   let nextOrden = base.length + 1;
   const adicionales = extras
     .filter(([campo]) => !ya.has(campo))

@@ -48,6 +48,12 @@ import {
 } from './documentosOrigen.repository';
 import { SupuestosIvaAcordeon } from './SupuestosIvaAcordeon';
 import { nombrePeriodo, periodoEstaCerrado, type PeriodoFiscal } from './periodosRetencion.repository';
+import {
+  conceptoIdParaActividadProveedor,
+  conceptosMunicipalesDeOrdenanza,
+  fusionarConceptosConOrdenanza,
+} from './clasificaciones.repository';
+import { listActividades, type ActividadContraparte } from './perfilesFiscales.repository';
 import { previewArchivo } from '@/shared/lib/reportePreview';
 import {
   registrarFactura, type FacturaNueva, type LineaFacturaNueva, type TipoDocumento,
@@ -201,6 +207,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
   const [supuestosIva, setSupuestosIva] = useState<Supuesto[] | null>(null);
   const [conceptos, setConceptos] = useState<ConceptoRetencion[]>([]);
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
+  const [actividadesProveedor, setActividadesProveedor] = useState<ActividadContraparte[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Al registrar con éxito: se queda el resultado para mostrar comprobantes PDF y «Compartir por WhatsApp».
@@ -490,9 +497,22 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
     });
   }, [comprasYServicios, proveedorId, proveedores, contraparte]);
 
-  function sugerirConceptoParaLinea(cs: ConceptoRetencion[], tipo: TipoImpuesto, sujeto: SujetoRetenido): string {
+  function sugerirConceptoParaLinea(
+    cs: ConceptoRetencion[],
+    tipo: TipoImpuesto,
+    sujeto: SujetoRetenido,
+    actividades: ActividadContraparte[] = actividadesProveedor,
+  ): string {
+    if (tipo === 'municipal') {
+      const porActividad = conceptoIdParaActividadProveedor(cs, tipo, actividades);
+      if (porActividad) return porActividad;
+    }
     const candidatos = cs.filter((c) => c.tipo === tipo && c.activo !== false && (c.sujeto === sujeto || c.sujeto === 'todos'));
     if (!candidatos.length) return '';
+    if (tipo === 'municipal') {
+      const generico = candidatos.find((c) => !c.esActividadOrdenanza);
+      if (generico) return generico.id;
+    }
     if (tipo === 'islr') {
       const serv2 = candidatos.find((c) => (c.codigo?.includes('054') || c.nombre.toLowerCase().includes('servicio')) && c.porcentaje === 2);
       if (serv2) return serv2.id;
@@ -762,8 +782,9 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
   });
 
   useEffect(() => {
-    void Promise.all([getConfigRetencion(), listConceptos(true), listProveedores()])
-      .then(([c, cs, ps]) => {
+    void Promise.all([getConfigRetencion(), listConceptos(true), listProveedores(), conceptosMunicipalesDeOrdenanza(empresaFicha?.municipio, facturaFecha)])
+      .then(([c, csBase, ps, ordenanza]) => {
+        const cs = fusionarConceptosConOrdenanza(csBase, ordenanza);
         // Multi-empresa: una empresa NO-GT trae su régimen y % de su ficha.
         const base = empresaFicha ? configDesdeFicha(c, empresaFicha) : c;
         setConfigBase(base); setConfig(base); setConceptos(cs);
@@ -1181,6 +1202,32 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
   const conceptosDeLinea = (l: LineaUI) => conceptos.filter((c) => c.tipo === l.tipo && (c.sujeto === l.sujeto || c.sujeto === 'todos')).map((c) => conceptoConAlicuotaEmpresa(c, configEfectiva));
 
   // Una practicada sin OC, servicio ni compra directa queda «fuera del sistema»: se dice y se anota de dónde viene.
+  useEffect(() => {
+    let vivo = true;
+    if (!proveedorId) {
+      setActividadesProveedor([]);
+      return;
+    }
+    listActividades(proveedorId)
+      .then((xs) => { if (vivo) setActividadesProveedor(xs); })
+      .catch(() => { if (vivo) setActividadesProveedor([]); });
+    return () => { vivo = false; };
+  }, [proveedorId]);
+
+  useEffect(() => {
+    if (direccion !== 'practicada' || !conceptos.length) return;
+    const matchId = conceptoIdParaActividadProveedor(conceptos, 'municipal', actividadesProveedor);
+    const genericoId = conceptos.find((c) => c.tipo === 'municipal' && c.activo !== false && !c.esActividadOrdenanza)?.id ?? '';
+    const objetivo = matchId || genericoId;
+    if (!objetivo) return;
+    setLineas((xs) => xs.map((l) => {
+      if (l.tipo !== 'municipal') return l;
+      if (matchId && l.conceptoId !== matchId) return { ...l, conceptoId: matchId };
+      if (!l.conceptoId) return { ...l, conceptoId: objetivo };
+      return l;
+    }));
+  }, [direccion, proveedorId, actividadesProveedor, conceptos]);
+
   const tieneDocVinculado = Boolean(documento || s.docId || (modoOrigen === 'oc' && origenSeleccionado));
   const sinDocumento = direccion === 'practicada' && !tieneDocVinculado;
   const rifMal = rif.trim() !== '' && !rifValido(rif);
@@ -1249,6 +1296,9 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
     if (documento) {
       const yaNo = lineas.find((l) => !pendientesComoTipos(documento).includes(l.tipo));
       if (yaNo) return `${labelImpuesto(yaNo.tipo)} ya no está pendiente en esta factura (ya se retuvo o se marcó «no aplica»).`;
+    }
+    if (direccion === 'practicada' && !tieneDocVinculado && modoOrigen === 'manual' && !nota.trim()) {
+      return 'Sin documento del sistema: indica en la nota de la factura de dónde viene.';
     }
     const sujeto = sujetoDeLineas(lineas);
     if (sujeto.error) return sujeto.error;
@@ -1448,7 +1498,11 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
           tasa: moneda === 'Bs' ? null : tasa,
           baseBs: enBolivares(esManual ? nDec(l.baseStr) : calc.baseImponible, moneda, tasa) || null,
           montoBs: enBolivares(monto, moneda, tasa) || null,
-          conceptoCodigo: l.tipo === 'islr' ? (l.conceptoId.split(':')[0] || null) : null,
+          conceptoCodigo: l.tipo === 'islr'
+            ? (l.conceptoId.split(':')[0] || null)
+            : l.tipo === 'municipal'
+              ? (conceptos.find((c) => c.id === l.conceptoId)?.codigo ?? null)
+              : null,
           conceptoNombre: conceptos.find((c) => c.id === l.conceptoId)?.nombre ?? null,
           // El ISAE es del municipio de la empresa (antes llegaba null).
           municipio: municipioDeLinea(l.tipo, config),
@@ -3167,11 +3221,24 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
                 )}
                 {l.tipo !== 'iva' && l.tipo !== 'igtf' && (
                   <div className="form-row" style={{ margin: 0, flex: '2 1 200px' }}>
-                    <label>Concepto de retención</label>
-                    <select className="select" value={l.conceptoId} onChange={(e) => setLinea(l.id, { conceptoId: e.target.value })}>
-                      <option value="">— Seleccionar concepto —</option>
-                      {conceptosDeLinea(l).map((c) => <option key={c.id} value={c.id}>{c.codigo ? `${c.codigo} · ` : ''}{c.nombre} — {c.porcentaje}%</option>)}
-                    </select>
+                    <label>{l.tipo === 'municipal' ? 'Actividad económica (ordenanza)' : 'Concepto de retención'}</label>
+                    {l.tipo === 'municipal' ? (
+                      <SearchSelect
+                        options={conceptosDeLinea(l).map((c) => ({
+                          value: c.id,
+                          label: `${c.codigo ? `${c.codigo} · ` : ''}${c.nombre} — ${c.porcentaje}%`,
+                        }))}
+                        value={l.conceptoId}
+                        onChange={(v) => setLinea(l.id, { conceptoId: v })}
+                        placeholder="Buscar actividad económica por código, rubro o %…"
+                        emptyText="Sin actividades económicas coincidentes"
+                      />
+                    ) : (
+                      <select className="select" value={l.conceptoId} onChange={(e) => setLinea(l.id, { conceptoId: e.target.value })}>
+                        <option value="">— Seleccionar concepto —</option>
+                        {conceptosDeLinea(l).map((c) => <option key={c.id} value={c.id}>{c.codigo ? `${c.codigo} · ` : ''}{c.nombre} — {c.porcentaje}%</option>)}
+                      </select>
+                    )}
                   </div>
                 )}
                 <div className="form-row" style={{ margin: 0, flex: '1 1 150px' }}>

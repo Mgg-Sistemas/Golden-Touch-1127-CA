@@ -266,11 +266,12 @@ export function configDesdeFicha(base: ConfigRetencion, ficha: FichaFiscalEmpres
  * Para los demás impuestos, o sin alícuota por empresa, el concepto queda igual. No
  * cambia la fórmula: solo la alícuota de entrada del ISAE de una empresa NO-GT.
  */
-export function conceptoConAlicuotaEmpresa<T extends { tipo: string; porcentaje: number; nombre?: string } | null>(
+export function conceptoConAlicuotaEmpresa<T extends { id?: string; tipo: string; porcentaje: number; nombre?: string; esActividadOrdenanza?: boolean } | null>(
   concepto: T,
   config: Pick<ConfigRetencion, 'alicuotaMunicipal'> & Partial<Pick<ConfigRetencion, 'municipio'>>,
 ): T {
   if (!concepto || concepto.tipo !== 'municipal' || config.alicuotaMunicipal == null) return concepto;
+  if (concepto.esActividadOrdenanza || concepto.id?.startsWith('ordenanza:')) return concepto;
   return {
     ...concepto, porcentaje: config.alicuotaMunicipal,
     ...(concepto.nombre && config.municipio ? { nombre: `ISAE · ${config.municipio}` } : {}),
@@ -304,6 +305,7 @@ export interface ConceptoRetencion {
   fundamento: string | null;
   activo: boolean;
   orden: number;
+  esActividadOrdenanza?: boolean;
 }
 
 /** El resultado de una cuenta, con todo lo que hizo falta para llegar a ella. */
