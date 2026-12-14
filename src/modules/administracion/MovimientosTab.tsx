@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from '@/shared/ui/Toast';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
+import { previewArchivo } from '@/shared/lib/reportePreview';
 import { norm } from '@/shared/lib/texto';
 import { tokenPeriodo, type Moneda } from './administracionCalculo';
 import { cargarTasaBcv } from './administracionTasa';
@@ -116,7 +117,7 @@ export function MovimientosTab({ repo, empresaClave, empresas, puedeEscribir = t
     try {
       const url = await repo.urlComprobanteMovimiento(m);
       if (!url) { toast('Tesorería todavía no cargó el comprobante.', 'info'); return; }
-      window.open(url, '_blank', 'noopener');
+      previewArchivo(url, `Comprobante · ${m.concepto || m.id}`);
     } catch { toast('No se pudo abrir el comprobante.', 'error'); }
   }
   async function confirmarAnular() {

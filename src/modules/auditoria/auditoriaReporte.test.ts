@@ -92,6 +92,32 @@ describe('auditoriaReporte · filtros, agrupación y exportación dinámica', ()
     expect(det).toHaveLength(3);
     expect(det[1].detalle).toContain('monto: 100 → 150');
 
+    // Filtra IDs/rutas internas y formatea estados y timestamps a lenguaje humano
+    const detLegible = construirFilasReporteAuditoria('detallado', [
+      {
+        id: 99,
+        at: '2026-12-14T15:18:14Z',
+        user_id: 'u-ana',
+        email: 'ana@gt.com',
+        nombre: 'ANA PÉREZ',
+        tabla: 'ordenes',
+        accion: 'update',
+        entidad_id: 'ord-99',
+        etiqueta: 'OC-2026-0350',
+        cambios: {
+          caja_id: [null, 'c4516e9d-793b-410c-9305-969f10491f12'],
+          factura_path: [null, 'c77c51fd/fac.jpg'],
+          factura_nombre: [null, 'OC-2026-0350.jpeg'],
+          estado: ['oc_aprobada', 'pagada'],
+        },
+      },
+    ], SESIONES);
+    expect(detLegible[0].detalle).toContain('factura adjunta: OC-2026-0350.jpeg');
+    expect(detLegible[0].detalle).toContain('estado: OC aprobada → Pagada');
+    expect(detLegible[0].detalle).not.toContain('caja_id');
+    expect(detLegible[0].detalle).not.toContain('c4516e9d');
+    expect(detLegible[0].detalle).not.toContain('factura_path');
+
     const porUsuario = construirFilasReporteAuditoria('usuario', EVENTOS, SESIONES);
     expect(porUsuario[0]).toMatchObject({
       usuario: 'ANA PÉREZ',
@@ -104,6 +130,12 @@ describe('auditoriaReporte · filtros, agrupación y exportación dinámica', ()
 
     const porModulo = construirFilasReporteAuditoria('modulo', EVENTOS, SESIONES);
     expect(porModulo).toHaveLength(3);
+    expect(porModulo[0].usuariosDetalle).toContain('(1)');
+
+    const porModuloUsuario = construirFilasReporteAuditoria('modulo_usuario', EVENTOS, SESIONES);
+    expect(porModuloUsuario).toHaveLength(3);
+    expect(porModuloUsuario[0]).toHaveProperty('primeraAccion');
+    expect(porModuloUsuario[0]).toHaveProperty('ultimaAccion');
 
     const porAccion = construirFilasReporteAuditoria('accion', EVENTOS, SESIONES);
     expect(porAccion.map((r) => r.accion)).toEqual(['Creó', 'Editó', 'Eliminó']);

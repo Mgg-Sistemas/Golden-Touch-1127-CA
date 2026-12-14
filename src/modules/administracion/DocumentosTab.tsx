@@ -23,6 +23,7 @@ import { toast } from '@/shared/ui/Toast';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
+import { previewArchivo } from '@/shared/lib/reportePreview';
 import { SearchSelect, SearchCreateSelect, type SearchOption } from '@/shared/ui/SearchSelect';
 import { ExportarDocumentosModal } from './ExportarDocumentosModal';
 import { RenovarDocumentoModal } from './RenovarDocumentoModal';
@@ -696,7 +697,8 @@ export function DocumentosTab({
         toast('No se pudo generar enlace de visualización.', 'info');
         return;
       }
-      window.open(url, '_blank', 'noopener,noreferrer');
+      const nombre = d.nombre && /\.[a-z0-9]{2,5}$/i.test(d.nombre) ? d.nombre : (d.path.split('/').pop() || d.nombre || 'Documento.pdf');
+      previewArchivo(url, nombre);
     } catch (e) {
       toast(e instanceof Error ? e.message : 'No se pudo abrir el archivo.', 'error');
     }

@@ -206,7 +206,7 @@ export function ReporteDinamicoAuditoriaModal({
         titulo: `REPORTE DE AUDITORÍA · ${modoObj.label.toUpperCase()}`,
         rango: rangoLabel,
         filtrosResumen,
-        kpisTexto: `Registros: ${filas.length}  ·  Acciones: ${resumen.total} (Creó ${resumen.creaciones} / Editó ${resumen.ediciones} / Eliminó ${resumen.eliminaciones})  ·  Usuarios: ${resumen.usuariosDistintos}  ·  Conexión: ${fmtDuracion(tiempoFiltradoMin)}`,
+        kpisTexto: `Registros: ${filas.length}  ·  Acciones: ${resumen.total} (Creó ${resumen.creaciones} / Editó ${resumen.ediciones} / Eliminó ${resumen.eliminaciones})  ·  Usuarios: ${resumen.usuariosDistintos}  ·  ${resumen.usuariosDistintos > 1 ? `Tiempo acumulado (${resumen.usuariosDistintos} usuarios)` : 'Tiempo conectado'}: ${fmtDuracion(tiempoFiltradoMin)}`,
         columnas: columnasVisibles,
         filas,
         nombreArchivo: `${nombreBase}.pdf`,
@@ -224,6 +224,8 @@ export function ReporteDinamicoAuditoriaModal({
     <Modal
       title="📊 Reporte dinámico de Auditoría"
       size="xl"
+      compact
+      style={{ width: 'min(1080px, 95vw)', maxWidth: 'min(1080px, 95vw)' }}
       onClose={onClose}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', flexWrap: 'wrap', gap: '.5rem' }}>
@@ -359,14 +361,21 @@ export function ReporteDinamicoAuditoriaModal({
         </div>
 
         {/* Resumen rápido */}
-        <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', fontSize: '.8rem' }}>
-          <span className="badge">{resumen.total} acciones</span>
-          <span className="badge success">Creó: {resumen.creaciones}</span>
-          <span className="badge warning">Editó: {resumen.ediciones}</span>
-          <span className="badge danger">Eliminó: {resumen.eliminaciones}</span>
-          <span className="badge">{resumen.usuariosDistintos} usuario(s)</span>
-          <span className="badge">{resumen.modulosDistintos} módulo(s)</span>
-          <span className="badge">Conexión: {fmtDuracion(tiempoFiltradoMin)}</span>
+        <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', fontSize: '.8rem' }}>
+          <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className="badge">{resumen.total} acciones</span>
+            <span className="badge success">Creó: {resumen.creaciones}</span>
+            <span className="badge warning">Editó: {resumen.ediciones}</span>
+            <span className="badge danger">Eliminó: {resumen.eliminaciones}</span>
+            <span className="badge">{resumen.usuariosDistintos} usuario(s)</span>
+            <span className="badge">{resumen.modulosDistintos} módulo(s)</span>
+            <span className="badge">{resumen.usuariosDistintos > 1 ? `Tiempo acumulado (${resumen.usuariosDistintos} u.):` : 'Tiempo conectado:'} {fmtDuracion(tiempoFiltradoMin)}</span>
+          </div>
+          {modo !== 'detallado' && resumen.total > 0 && (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setModo('detallado')}>
+              📋 Ver qué hizo cada usuario y hora ({resumen.total})
+            </button>
+          )}
         </div>
 
         {/* Tabla vista previa */}

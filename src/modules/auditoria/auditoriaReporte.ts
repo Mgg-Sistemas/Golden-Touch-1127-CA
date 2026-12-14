@@ -2,7 +2,7 @@ import { fmtDuracion, type SesionRow } from '@/modules/usuarios/actividadUsuario
 import { describirEvento, moduloDe, type AuditoriaEvento } from './auditoria.repository';
 
 export type AccionAuditoria = AuditoriaEvento['accion'];
-export type ModoReporteAuditoria = 'detallado' | 'usuario' | 'modulo' | 'accion' | 'dia' | 'tabla';
+export type ModoReporteAuditoria = 'detallado' | 'usuario' | 'modulo' | 'modulo_usuario' | 'accion' | 'dia' | 'tabla';
 
 export interface FiltroReporteAuditoria {
   usuarios?: string[];
@@ -156,7 +156,8 @@ export function resumirAcciones(eventos: readonly AuditoriaEvento[]): ResumenAcc
 export const MODOS_REPORTE_AUDITORIA: { id: ModoReporteAuditoria; label: string; desc: string }[] = [
   { id: 'detallado', label: 'Detallado', desc: 'Cada acción registrada con usuario, módulo, referencia y cambios' },
   { id: 'usuario', label: 'Por Usuario', desc: 'Totales por persona: sesiones, tiempo conectado y acciones por tipo' },
-  { id: 'modulo', label: 'Por Módulo', desc: 'Actividad agrupada por módulo del sistema y tipo de operación' },
+  { id: 'modulo', label: 'Por Módulo', desc: 'Actividad agrupada por módulo del sistema, usuarios participantes y tipo de operación' },
+  { id: 'modulo_usuario', label: 'Módulo × Usuario', desc: 'Qué usuarios actuaron en cada módulo, cuántas veces y en qué horario' },
   { id: 'accion', label: 'Por Acción', desc: 'Distribución entre Creó, Editó y Eliminó' },
   { id: 'dia', label: 'Por Día', desc: 'Evolución diaria de acciones, usuarios activos y tiempo conectado' },
   { id: 'tabla', label: 'Por Tabla BD', desc: 'Desglose técnico por tabla de base de datos' },
@@ -194,7 +195,18 @@ export const COLUMNAS_POR_MODO: Record<ModoReporteAuditoria, ColumnaReporteAudit
     { key: 'ediciones', label: 'Editó', align: 'right' },
     { key: 'eliminaciones', label: 'Eliminó', align: 'right' },
     { key: 'usuarios', label: 'Usuarios distintos', align: 'right' },
+    { key: 'usuariosDetalle', label: 'Usuarios (acciones)' },
     { key: 'porcentaje', label: '% del total', align: 'right' },
+  ],
+  modulo_usuario: [
+    { key: 'modulo', label: 'Módulo' },
+    { key: 'usuario', label: 'Usuario' },
+    { key: 'acciones', label: 'Total acciones', align: 'right' },
+    { key: 'creaciones', label: 'Creó', align: 'right' },
+    { key: 'ediciones', label: 'Editó', align: 'right' },
+    { key: 'eliminaciones', label: 'Eliminó', align: 'right' },
+    { key: 'primeraAccion', label: 'Primera acción' },
+    { key: 'ultimaAccion', label: 'Última acción' },
   ],
   accion: [
     { key: 'accion', label: 'Tipo de acción' },
@@ -226,7 +238,8 @@ export const COLUMNAS_POR_MODO: Record<ModoReporteAuditoria, ColumnaReporteAudit
 export const COLUMNAS_DEFECTO_POR_MODO: Record<ModoReporteAuditoria, string[]> = {
   detallado: ['fecha', 'hora', 'usuario', 'accion', 'modulo', 'titulo', 'referencia', 'detalle'],
   usuario: ['usuario', 'correo', 'sesiones', 'tiempo', 'acciones', 'creaciones', 'ediciones', 'eliminaciones', 'modulos'],
-  modulo: ['modulo', 'acciones', 'creaciones', 'ediciones', 'eliminaciones', 'usuarios', 'porcentaje'],
+  modulo: ['modulo', 'acciones', 'creaciones', 'ediciones', 'eliminaciones', 'usuarios', 'usuariosDetalle', 'porcentaje'],
+  modulo_usuario: ['modulo', 'usuario', 'acciones', 'creaciones', 'ediciones', 'eliminaciones', 'primeraAccion', 'ultimaAccion'],
   accion: ['accion', 'acciones', 'porcentaje', 'usuarios', 'modulos'],
   dia: ['fecha', 'acciones', 'creaciones', 'ediciones', 'eliminaciones', 'usuarios', 'tiempo'],
   tabla: ['tabla', 'modulo', 'acciones', 'creaciones', 'ediciones', 'eliminaciones', 'usuarios'],
@@ -303,16 +316,17 @@ export function construirFilasReporteAuditoria(
   if (modo === 'modulo') {
     const total = Math.max(1, enr.length);
     const map = new Map<string, {
-      modulo: string; acciones: number; creaciones: number; ediciones: number; eliminaciones: number; usuarios: Set<string>;
+      modulo: string; acciones: number; creaciones: number; ediciones: number; eliminaciones: number;
+      usuarios: Map<string, number>;
     }>();
     for (const x of enr) {
       const key = `${x.icono} ${x.modulo}`;
-      const cur = map.get(key) ?? { modulo: key, acciones: 0, creaciones: 0, ediciones: 0, eliminaciones: 0, usuarios: new Set<string>() };
+      const cur = map.get(key) ?? { modulo: key, acciones: 0, creaciones: 0, ediciones: 0, eliminaciones: 0, usuarios: new Map<string, number>() };
       cur.acciones += 1;
       if (x.accion === 'insert') cur.creaciones += 1;
       else if (x.accion === 'update') cur.ediciones += 1;
       else if (x.accion === 'delete') cur.eliminaciones += 1;
-      cur.usuarios.add(x.userKey);
+      cur.usuarios.set(x.usuarioNombre, (cur.usuarios.get(x.usuarioNombre) ?? 0) + 1);
       map.set(key, cur);
     }
     return Array.from(map.values())
@@ -324,7 +338,47 @@ export function construirFilasReporteAuditoria(
         ediciones: m.ediciones,
         eliminaciones: m.eliminaciones,
         usuarios: m.usuarios.size,
+        usuariosDetalle: Array.from(m.usuarios.entries())
+          .sort((a, b) => b[1] - a[1])
+          .map(([nom, cnt]) => `${nom} (${cnt})`)
+          .join(', ') || '—',
         porcentaje: `${((m.acciones / total) * 100).toFixed(1)}%`,
+      }));
+  }
+
+  if (modo === 'modulo_usuario') {
+    const fmtAt = (iso: string) =>
+      `${fechaLegibleAuditoria(fechaCaracasIso(iso))} ${new Date(iso).toLocaleTimeString('es-VE', { timeZone: 'America/Caracas', hour: '2-digit', minute: '2-digit' })}`;
+    const map = new Map<string, {
+      modulo: string; usuario: string; acciones: number; creaciones: number; ediciones: number; eliminaciones: number;
+      primeraAt: string; ultimaAt: string;
+    }>();
+    for (const x of enr) {
+      const mod = `${x.icono} ${x.modulo}`;
+      const key = `${mod}::${x.userKey}`;
+      const cur = map.get(key) ?? {
+        modulo: mod, usuario: x.usuarioNombre, acciones: 0, creaciones: 0, ediciones: 0, eliminaciones: 0,
+        primeraAt: x.evento.at, ultimaAt: x.evento.at,
+      };
+      cur.acciones += 1;
+      if (x.accion === 'insert') cur.creaciones += 1;
+      else if (x.accion === 'update') cur.ediciones += 1;
+      else if (x.accion === 'delete') cur.eliminaciones += 1;
+      if (x.evento.at < cur.primeraAt) cur.primeraAt = x.evento.at;
+      if (x.evento.at > cur.ultimaAt) cur.ultimaAt = x.evento.at;
+      map.set(key, cur);
+    }
+    return Array.from(map.values())
+      .sort((a, b) => a.modulo.localeCompare(b.modulo, 'es') || b.acciones - a.acciones)
+      .map((r) => ({
+        modulo: r.modulo,
+        usuario: r.usuario,
+        acciones: r.acciones,
+        creaciones: r.creaciones,
+        ediciones: r.ediciones,
+        eliminaciones: r.eliminaciones,
+        primeraAccion: fmtAt(r.primeraAt),
+        ultimaAccion: fmtAt(r.ultimaAt),
       }));
   }
 

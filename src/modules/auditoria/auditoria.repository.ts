@@ -120,27 +120,76 @@ const CAMPO_LABEL: Record<string, string> = {
   cantidad: 'cantidad', platos: 'platos', kg: 'Kg', litros: 'litros', gastos: 'gasto',
   nominas: 'nómina', tipo: 'tipo', nombre: 'nombre', role: 'rol', motivo: 'motivo',
   pagada_at: 'fecha de pago', costo_promedio: 'costo (PMP)', tasa_usd_litro: 'tasa $/L',
+  comision_usd: 'comisión ($)', comision_monto: 'comisión', comision_moneda: 'moneda de comisión',
+  factura_nombre: 'factura adjunta', retencion_pagada: 'retención pagada',
+  retencion_pagada_en: 'fecha pago retención', pagada_por: 'pagada por',
+  tasa_usada: 'tasa BCV', moneda_pago: 'moneda de pago', metodo_pago: 'método de pago',
+  numero_comprobante: 'N° comprobante', observaciones: 'observaciones', descripcion: 'descripción',
 };
 const campoLabel = (k: string) => CAMPO_LABEL[k] ?? k.replace(/_/g, ' ');
 
+const ESTADO_LEGIBLE: Record<string, string> = {
+  revision_almacen: 'Revisión de almacén',
+  pendiente: 'Pendiente',
+  aprobada: 'Aprobada',
+  oc_creada: 'OC creada',
+  confirmada_metodo: 'Método confirmado',
+  oc_aprobada: 'OC aprobada',
+  pagada: 'Pagada',
+  recibida: 'Recibida',
+  finalizada: 'Finalizada',
+  cancelada: 'Cancelada',
+  desistida_proveedor: 'Proveedor desistió',
+  cuenta_abierta: 'Crédito / cuenta abierta',
+  en_revision: 'En revisión',
+  retenida: 'Retenida',
+  descartada: 'Descartada',
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ISO_TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
 /** Campos internos/ruidosos que NO aportan a un detalle legible (arreglos, JSON, marcas
- *  de tiempo técnicas): se omiten del cambio para que la auditoría no vuelque basura. */
+ *  de tiempo técnicas, rutas de storage e IDs internos). */
 const CAMPOS_OMITIR = new Set([
   'items', 'historial', 'datos', 'meta', 'pago_legs', 'seriales_billetes', 'renglones',
   'created_at', 'updated_at', 'oc_creada', 'oc_creada_en', 'aprobada_en', 'ejecutada_en',
   'pagada_en', 'pagada_at', 'recepcionada_en', 'confirmada_en', 'finalizada_en',
+  'factura_path', 'adjuntos', 'fotos', 'orden_id', 'proveedor_id', 'empresa_id', 'user_id',
 ]);
+
+function esCampoTecnico(k: string, par: [unknown, unknown]): boolean {
+  if (CAMPOS_OMITIR.has(k)) return true;
+  if (k.endsWith('_id') || k.endsWith('_path') || k.endsWith('_uuid')) return true;
+  if (typeof par[0] === 'string' && UUID_RE.test(par[0].trim())) return true;
+  if (typeof par[1] === 'string' && UUID_RE.test(par[1].trim())) return true;
+  return false;
+}
 
 /** Valor legible corto para un cambio. Objetos/arreglos NO se muestran como "[object
  *  Object]": se resumen (cantidad de elementos o "datos"). */
-function valLegible(v: unknown): string {
-  if (v === null || v === undefined) return '(vacío)';
+function valLegible(v: unknown, campo?: string): string {
+  if (v === null || v === undefined || v === '') return '(vacío)';
   if (typeof v === 'boolean') return v ? 'sí' : 'no';
   if (typeof v === 'number') return v.toLocaleString('es-VE', { maximumFractionDigits: 2 });
   if (Array.isArray(v)) return v.length ? `(${v.length} ${v.length === 1 ? 'elemento' : 'elementos'})` : '(vacío)';
   if (typeof v === 'object') return '(datos)';
-  const s = String(v);
-  if (s.length > 40) return s.slice(0, 40) + '…';
+  const s = String(v).trim();
+  if (campo === 'estado' && ESTADO_LEGIBLE[s]) return ESTADO_LEGIBLE[s];
+  if (ISO_TS_RE.test(s)) {
+    const dt = new Date(s);
+    if (!Number.isNaN(dt.getTime())) {
+      return dt.toLocaleString('es-VE', {
+        timeZone: 'America/Caracas',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+  }
+  if (s.length > 48) return s.slice(0, 48) + '…';
   return s;
 }
 
@@ -185,9 +234,15 @@ export function describirEvento(e: AuditoriaEvento): EventoDescrito {
   if (e.accion === 'update' && e.cambios) {
     for (const [k, par] of Object.entries(e.cambios)) {
       if (k === 'estado' && e.tabla === 'solicitudes_salida') continue; // ya en el título
-      if (CAMPOS_OMITIR.has(k)) continue;          // ruido interno (items, historial, timestamps…)
+      if (esCampoTecnico(k, par)) continue;        // ruido interno (IDs, rutas, timestamps técnicos…)
       if (cambioEstructural(par)) continue;        // objeto→objeto: no aporta como texto
-      detalle.push(`${campoLabel(k)}: ${valLegible(par[0])} → ${valLegible(par[1])}`);
+      const antes = valLegible(par[0], k);
+      const despues = valLegible(par[1], k);
+      if (antes === '(vacío)' && despues !== '(vacío)') {
+        detalle.push(`${campoLabel(k)}: ${despues}`);
+      } else {
+        detalle.push(`${campoLabel(k)}: ${antes} → ${despues}`);
+      }
     }
   }
   return { icono, modulo, titulo, detalle, referencia };

@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
+import { previewArchivo } from '@/shared/lib/reportePreview';
 import type { AdminRepo, EnvioTesoreria, Gestion } from './admin.repository';
 import { saldoGestion, disponibleParaEnviar, estadoGestion, puedeReversarEnvio } from './administracionHonorarios';
 
@@ -102,7 +103,7 @@ export function PagoGestionModal({ repo, gestion, profesionalNombre, puedeEscrib
   async function verComprobante(env: EnvioTesoreria) {
     try {
       const url = await repo.urlAdjuntoEnvio(env);
-      if (url) window.open(url, '_blank', 'noopener');
+      if (url) previewArchivo(url, `Comprobante · ${gestion.concepto}`);
       else toast('Este pago todavía no tiene comprobante adjunto en Tesorería.', 'info', { silent: true });
     } catch { toast('No se pudo abrir el comprobante.', 'error'); }
   }

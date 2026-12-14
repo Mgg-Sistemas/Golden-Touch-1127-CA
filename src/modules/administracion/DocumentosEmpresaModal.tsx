@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
 import { EmptyState } from '@/shared/ui/EmptyState';
+import { previewArchivo } from '@/shared/lib/reportePreview';
 import { TIPO_DOCUMENTO_LABEL, type AdminRepo, type DocumentoEmpresa, type Empresa, type TipoDocumento } from './admin.repository';
 import { mensajeErrorSubidaAdmin } from './adminErrores';
 
@@ -61,7 +62,8 @@ export function DocumentosEmpresaModal({ repo, empresa, puedeEscribir = true, on
     try {
       const url = await repo.urlDocumento(d.path);
       if (!url) { toast('No hay vista previa para este documento.', 'info'); return; }
-      window.open(url, '_blank', 'noopener,noreferrer');
+      const nombre = d.nombre && /\.[a-z0-9]{2,5}$/i.test(d.nombre) ? d.nombre : (d.path.split('/').pop() || d.nombre || 'Documento.pdf');
+      previewArchivo(url, nombre);
     } catch (e) {
       toast(`No se pudo abrir: ${e instanceof Error ? e.message : 'error'}`, 'error');
     }
