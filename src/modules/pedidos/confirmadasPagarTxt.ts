@@ -424,6 +424,17 @@ export function textoOrdenAprobacion(
     }
   }
 
+  const metodos = Array.isArray(o.metodo_pago) ? o.metodo_pago : [];
+  if (metodos.length && !o.anticipo_por_pagar) {
+    const partido = metodos.length > 1;
+    L.push('');
+    for (const m of metodos) {
+      const importe = partido ? montoPata(m, totalOrden) : '';
+      L.push(`💳 *${labelMetodoPago(m.metodo)}:*${importe ? ` ${importe}` : ''}`);
+      L.push(...lineasDatosPago(m.metodo, m.datos, proveedor?.rif));
+    }
+  }
+
   L.push('', '🏢 GOLDEN TOUCH 1127 C.A.');
   return L.join('\n');
 }

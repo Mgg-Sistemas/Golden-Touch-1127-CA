@@ -280,6 +280,16 @@ describe('textoOrdenAprobacion (aviso al Gerente General)', () => {
     } as unknown as Orden, proveedor);
     expect(soloAnticipo).toContain('💵 *Anticipo a pagar:* $1.400,00');
     expect(soloAnticipo).toContain('🧾 *Saldo restante (posterior al anticipo):* $600,00');
+
+    const conMetodo = textoOrdenAprobacion({
+      ...pendiente,
+      tipo: 'servicio',
+      total: 2000,
+      anticipo_monto: 1400,
+      anticipo_moneda: 'USD',
+      metodo_pago: [{ metodo: 'transferencia', monto: 2000, moneda: 'USD', datos: {} }],
+    } as unknown as Orden, proveedor);
+    expect(conMetodo).toContain('💳 *Transferencia');
   });
 });
 
