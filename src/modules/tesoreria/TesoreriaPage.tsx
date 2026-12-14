@@ -50,7 +50,7 @@ import { retencionRegistradaDeOrden, type RetencionRegistrada } from './retencio
 import { saldosDeCaja, ingresarDivisa, listLotes, listSaldos, trasladoEntreCajasMulti, convertirDivisa, listConversiones, type ConversionCaja } from './cajaSaldos.repository';
 import {
   crearTransferenciaSaliente, confirmarTransferenciaEntrante, reintentarTransferencia,
-  listTransferenciasInter, rechazarEntrante,
+  listTransferenciasInter, rechazarEntrante, marcarSalienteRecibida,
 } from './transferenciasInter.repository';
 import type { TransferenciaInter, TransferLeg } from '@/shared/lib/types';
 import { listMonedas, addMoneda } from './monedas';
@@ -61,7 +61,7 @@ import {
   registrarGasto, disponibilidadFinanciera, listLibroMayor, ultimoCorrelativo,
   type Disponibilidad,
 } from './tesoreria.repository';
-import { esMovimientoEditable, editarMovimientoCajaManual, editarFechaMovimiento } from '@/modules/salidas/cajas.repository';
+import { esMovimientoEditable, editarMovimientoCajaManual, editarFechaMovimiento, asegurarCentroExternoMgg } from '@/modules/salidas/cajas.repository';
 import { esAsientoDeReverso, puedeRevertirMovimiento, revertirMovimiento } from './papeleraTesoreria';
 import { PapeleraTesoreriaModal } from './PapeleraTesoreriaModal';
 import {
@@ -2222,18 +2222,40 @@ function TrasladoModal({ cajas, actor, actorName, onClose, onSaved }: {
 }) {
   const [origenId, setOrigenId] = useState(cajas[0]?.id ?? '');
   const [destinoId, setDestinoId] = useState('');
+  // Destino: un Centro de costo (incluyendo puente externo a MGG) o, en modo interno, OTRA
+  // caja de Tesorería (ej. Bs jurídica → Bs personal): solo mueve dinero, sin CxC.
+  const [tipoDestino, setTipoDestino] = useState<'centro' | 'caja'>('centro');
   const [centros, setCentros] = useState<Caja[]>([]);
   const [saldos, setSaldos] = useState<CajaSaldo[]>([]);
+  const [todosSaldos, setTodosSaldos] = useState<CajaSaldo[]>([]);
+  const saldoHomeDe = (c: Caja) =>
+    todosSaldos.filter((s) => s.caja_id === c.id && s.moneda === c.moneda).reduce((a, s) => a + (Number(s.saldo) || 0), 0);
   const [montos, setMontos] = useState<Record<string, string>>({}); // key = saldo.id
   const [motivo, setMotivo] = useState('');
   const [loadingSaldos, setLoadingSaldos] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Traslado interno (caja↔caja / cuenta↔cuenta, misma moneda): un solo movimiento.
+  const [intSaldoId, setIntSaldoId] = useState('');
+  const [intMonto, setIntMonto] = useState('');
+  const [intDestCuenta, setIntDestCuenta] = useState<CuentaCaja>('general');
 
   const origen = cajas.find((c) => c.id === origenId) ?? null;
-  const destino = centros.find((c) => c.id === destinoId) ?? null;
+  const destino = (tipoDestino === 'centro' ? centros : cajas).find((c) => c.id === destinoId) ?? null;
 
-  useEffect(() => { listCentrosAcopio().then(setCentros).catch(() => setCentros([])); }, []);
+  useEffect(() => {
+    asegurarCentroExternoMgg(actor)
+      .then(setCentros)
+      .catch(() => listCentrosAcopio().then(setCentros).catch(() => setCentros([])));
+  }, [actor]);
+  useEffect(() => { listSaldos().then(setTodosSaldos).catch(() => setTodosSaldos([])); }, []);
+  useEffect(() => {
+    if (!destino) return;
+    if (tipoDestino === 'caja') setMotivo(`Traslado interno · ${origen?.nombre ?? ''} → ${destino.nombre}`);
+    else if (destino.externo) { if (origen) setMotivo(`${origen.nombre} / ${destino.nombre}`); }
+    else setMotivo(`CAJA MULTIMONEDAS GT / CAJA ${destino.nombre.toUpperCase()}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [origenId, destinoId, tipoDestino]);
   useEffect(() => {
     if (!origenId) { setSaldos([]); return; }
     setLoadingSaldos(true);
@@ -2244,12 +2266,44 @@ function TrasladoModal({ cajas, actor, actorName, onClose, onSaved }: {
     setMontos({});
   }, [origenId]);
 
-  const cuentaLabel = (c: string) => c === 'general' ? '' : c === 'juridica' ? ' · Jurídica' : ' · Personal';
+  const cuentaLabel = (c: string) => c === 'general' ? '' : c === 'juridica' ? ' · Jurídica' : c === 'personal' ? ' · Personal' : ` · ${c}`;
+  const labelCuentaCajaLocal = (c: string) => c === 'general' ? 'General' : c === 'juridica' ? 'Jurídica' : c === 'personal' ? 'Personal' : c;
+
+  const cuentasDestino = useMemo(() => {
+    const set = new Set<string>(['general']);
+    todosSaldos.filter((s) => s.caja_id === destinoId).forEach((s) => set.add(s.cuenta));
+    return Array.from(set);
+  }, [todosSaldos, destinoId]);
+  useEffect(() => {
+    if (!cuentasDestino.includes(intDestCuenta)) setIntDestCuenta((cuentasDestino[0] ?? 'general') as CuentaCaja);
+  }, [cuentasDestino, intDestCuenta]);
 
   async function submit(e: FormEvent) {
     e.preventDefault(); setError(null);
-    if (!origenId || !destinoId) { setError('Elige la caja origen y el centro de acopio.'); return; }
+    if (!origenId || !destinoId) { setError(tipoDestino === 'caja' ? 'Elige la caja origen y la caja destino.' : 'Elige la caja origen y el centro de costo / destino.'); return; }
     if (!motivo.trim()) { setError('El motivo es obligatorio.'); return; }
+
+    // Traslado INTERNO (entre cajas/cuentas locales, misma moneda).
+    if (tipoDestino === 'caja') {
+      const s = saldos.find((x) => x.id === intSaldoId);
+      if (!s) { setError('Elige qué saldo (moneda y cuenta) trasladar.'); return; }
+      const m = round2(Number(intMonto) || 0);
+      if (m <= 0) { setError('Indica el monto a trasladar.'); return; }
+      if (m > (Number(s.saldo) || 0)) { setError(`Saldo insuficiente: disponible ${monto(s.saldo, s.moneda)}.`); return; }
+      if (origenId === destinoId && s.cuenta === intDestCuenta) { setError('El origen y el destino son el mismo saldo: elige otra caja o cuenta.'); return; }
+      setSaving(true);
+      try {
+        await convertirDivisa({
+          origenCajaId: origenId, origenCuenta: s.cuenta, monedaDe: s.moneda,
+          destinoCajaId: destinoId, destinoCuenta: intDestCuenta, monedaA: s.moneda,
+          montoDe: m, tasa: 1, motivo: motivo.trim(), actor, actorName,
+        });
+        notify(`Traslado interno · ${monto(m, s.moneda)} → ${destino?.nombre ?? 'caja'}`, 'success', { link: '#/app/tesoreria' });
+        onSaved();
+      } catch (err) { setError(err instanceof Error ? err.message : 'No se pudo trasladar.'); setSaving(false); }
+      return;
+    }
+
     const legs = saldos
       .map((s) => ({ cuenta: s.cuenta, moneda: s.moneda, monto: Number(montos[s.id]) || 0 }))
       .filter((l) => l.monto > 0);
@@ -2260,8 +2314,7 @@ function TrasladoModal({ cajas, actor, actorName, onClose, onSaved }: {
         origenId, destinoId, legs, motivo: motivo.trim(),
         origenNombre: origen?.nombre, destinoNombre: destino?.nombre, actor, actorName,
       });
-      // Centro de acopio EXTERNO (otro sistema/Supabase): además del traslado local,
-      // replicar la transferencia al otro sistema vía el puente inter-sistema.
+      // Centro de acopio / empresa EXTERNA (ej. MGG): replicar la transferencia vía el puente inter-sistema.
       if (destino?.externo && destino.empresa_codigo) {
         const transferLegs: TransferLeg[] = saldos
           .map((s) => ({ cuenta: s.cuenta, moneda: s.moneda, monto: Number(montos[s.id]) || 0, tasa_bs: s.tasa_prom ?? null }))
@@ -2270,7 +2323,7 @@ function TrasladoModal({ cajas, actor, actorName, onClose, onSaved }: {
           empresaDestino: destino.empresa_codigo, cajaId: destinoId, cajaNombre: destino.nombre,
           legs: transferLegs, motivo: motivo.trim(), actor, actorName,
         });
-        notify(`Traslado a ${destino.nombre} registrado y enviado al otro sistema`, 'success', { link: '#/app/tesoreria' });
+        notify(`Traslado a ${destino.nombre} registrado y enviado por el puente inter-sistema`, 'success', { link: '#/app/tesoreria' });
       } else {
         notify('Traslado a centro de acopio registrado', 'success', { link: '#/app/tesoreria' });
       }
@@ -2289,40 +2342,84 @@ function TrasladoModal({ cajas, actor, actorName, onClose, onSaved }: {
           <div className="form-row">
             <label>Desde</label>
             <SearchSelect value={origenId} onChange={(v) => { setOrigenId(v); setDestinoId(destinoId); }} placeholder="🔍 Buscar caja…"
-              options={cajas.map((c) => ({ value: c.id, label: `${c.nombre} · ${monto(c.saldo, c.moneda)}` }))} />
+              options={cajas.map((c) => ({ value: c.id, label: `${c.nombre} · ${monto(saldoHomeDe(c), c.moneda)}` }))} />
           </div>
           <div className="form-row">
-            <label>Hacia (Centro de Acopio)</label>
-            <SearchSelect value={destinoId} onChange={setDestinoId} placeholder="🔍 Buscar centro…"
-              options={centros.map((c) => ({ value: c.id, label: `${c.nombre}${c.externo ? ' · sistema externo' : ''}` }))} />
-            {destino?.externo && (
-              <small className="muted">🔗 Centro de acopio en otro sistema: el traslado se replica automáticamente y queda “por confirmar” del otro lado.</small>
+            <label>Hacia</label>
+            <div style={{ display: 'flex', gap: '.3rem', marginBottom: '.35rem' }}>
+              <button type="button" className={tipoDestino === 'centro' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-ghost'}
+                onClick={() => { setTipoDestino('centro'); setDestinoId(''); }}>🏗 Centro / MGG (puente)</button>
+              <button type="button" className={tipoDestino === 'caja' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-ghost'}
+                onClick={() => { setTipoDestino('caja'); setDestinoId(''); }}>🏦 Otra caja (interno)</button>
+            </div>
+            {tipoDestino === 'centro' ? (
+              <SearchSelect value={destinoId} onChange={setDestinoId} placeholder="🔍 Buscar centro o MGG…"
+                options={centros.map((c) => ({ value: c.id, label: `${c.nombre}${c.externo ? ' · sistema externo' : ''}` }))} />
+            ) : (
+              <SearchSelect value={destinoId} onChange={setDestinoId} placeholder="🔍 Buscar caja destino…"
+                options={cajas.map((c) => ({ value: c.id, label: `${c.nombre} · ${monto(saldoHomeDe(c), c.moneda)}${c.id === origenId ? ' (misma · cambia cuenta)' : ''}` }))} />
+            )}
+            {tipoDestino === 'caja' && destinoId && (
+              <div style={{ marginTop: '.4rem' }}>
+                <label style={{ fontSize: '.72rem' }}>Billetera / cuenta destino</label>
+                <select className="select" value={intDestCuenta} onChange={(e) => setIntDestCuenta(e.target.value as CuentaCaja)}>
+                  {cuentasDestino.map((c) => <option key={c} value={c}>{labelCuentaCajaLocal(c)}</option>)}
+                </select>
+                <small className="hint muted">Entra a <strong>{destino?.nombre ?? 'la caja'}</strong> · cuenta <strong>{labelCuentaCajaLocal(intDestCuenta)}</strong>.</small>
+              </div>
+            )}
+            {tipoDestino === 'centro' && destino?.externo && (
+              <small className="muted">🔗 Puente inter-sistema: el traslado se envía automáticamente a {destino.empresa_codigo === 'mineral-group' ? 'MGG' : destino.nombre} y queda “por confirmar” del otro lado.</small>
+            )}
+            {tipoDestino === 'caja' && (
+              <small className="hint muted">↔ Solo mueve dinero entre tus cajas (ej. Bs jurídica → Bs personal).</small>
             )}
           </div>
         </div>
 
-        {/* Montos a sacar de cada moneda registrada en la caja origen */}
+        {/* Montos a trasladar de la caja origen */}
         <div className="card" style={{ margin: '.4rem 0', padding: '.5rem .7rem' }}>
-          <div className="muted" style={{ fontSize: '.74rem', marginBottom: '.35rem' }}>¿Cuánto trasladar de cada moneda registrada en la caja?</div>
           {loadingSaldos ? <div className="muted" style={{ fontSize: '.85rem' }}>Cargando saldos…</div>
             : !saldos.length ? <div className="muted" style={{ fontSize: '.85rem' }}>Esta caja no tiene saldos.</div>
-            : (
-              <div style={{ display: 'grid', gap: '.4rem' }}>
-                {saldos.map((s) => (
-                  <div key={s.id} style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}>
-                    <span style={{ flex: '1 1 auto', fontSize: '.85rem' }}>
-                      <span className="badge">{s.moneda}</span>{cuentaLabel(s.cuenta)} <span className="muted">· disp. {monto(s.saldo, s.moneda)}</span>
-                    </span>
-                    <input className="input mono" type="number" name={`tras-monto-${s.id}`} min={0} max={Number(s.saldo) || 0} step="any" placeholder="0,00"
-                      defaultValue={montos[s.id] ?? ''} onChange={(e) => { const v = dosDecimales(e.target.value); e.target.value = v; setMontos((m) => ({ ...m, [s.id]: v })); }}
-                      style={{ width: 140 }} />
+            : tipoDestino === 'caja' ? (
+              <>
+                <div className="muted" style={{ fontSize: '.74rem', marginBottom: '.35rem' }}>
+                  Mueves un saldo (moneda + cuenta) → entra a <strong>{destino?.nombre ?? 'la caja'}</strong> · cuenta <strong>{labelCuentaCajaLocal(intDestCuenta)}</strong>. La moneda no cambia.
+                </div>
+                <div className="form-grid">
+                  <div className="form-row">
+                    <label>Saldo a trasladar</label>
+                    <select className="select" value={intSaldoId} onChange={(e) => setIntSaldoId(e.target.value)}>
+                      <option value="">— elegir —</option>
+                      {saldos.map((s) => <option key={s.id} value={s.id}>{s.moneda}{cuentaLabel(s.cuenta)} · disp. {monto(s.saldo, s.moneda)}</option>)}
+                    </select>
                   </div>
-                ))}
-              </div>
+                  <div className="form-row">
+                    <label>Monto</label>
+                    <input className="input mono" type="number" min={0} step="any" placeholder="0,00" value={intMonto} onChange={(e) => setIntMonto(dosDecimales(e.target.value))} />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="muted" style={{ fontSize: '.74rem', marginBottom: '.35rem' }}>¿Cuánto trasladar de cada moneda registrada en la caja?</div>
+                <div style={{ display: 'grid', gap: '.4rem' }}>
+                  {saldos.map((s) => (
+                    <div key={s.id} style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}>
+                      <span style={{ flex: '1 1 auto', fontSize: '.85rem' }}>
+                        <span className="badge">{s.moneda}</span>{cuentaLabel(s.cuenta)} <span className="muted">· disp. {monto(s.saldo, s.moneda)}</span>
+                      </span>
+                      <input className="input mono" type="number" name={`tras-monto-${s.id}`} min={0} max={Number(s.saldo) || 0} step="any" placeholder="0,00"
+                        defaultValue={montos[s.id] ?? ''} onChange={(e) => { const v = dosDecimales(e.target.value); e.target.value = v; setMontos((m) => ({ ...m, [s.id]: v })); }}
+                        style={{ width: 140 }} />
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
         </div>
 
-        <div className="form-row"><label>Motivo *</label><input className="input" name="tras-motivo" defaultValue={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Obligatorio" required /></div>
+        <div className="form-row"><label>Motivo *</label><input className="input" name="tras-motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Obligatorio" required /></div>
       </form>
     </Modal>
   );
@@ -2410,6 +2507,16 @@ function TransferenciasInterPanel({ transfers, cajas, canWrite, actor, actorName
     finally { setBusy(null); setARechazar(null); }
   }
 
+  async function conciliar(t: TransferenciaInter) {
+    setBusy(t.id);
+    try {
+      await marcarSalienteRecibida(t);
+      toast('Transferencia conciliada como recibida', 'success');
+      await onChanged();
+    } catch (e) { toast(e instanceof Error ? e.message : 'No se pudo conciliar', 'error'); }
+    finally { setBusy(null); }
+  }
+
   return (
     <div className="card" style={{ marginBottom: '1rem', borderColor: entrantes.length ? 'var(--brand, #ff8a00)' : undefined }}>
       <div className="card-title" style={{ marginBottom: '.5rem' }}>
@@ -2464,11 +2571,18 @@ function TransferenciasInterPanel({ transfers, cajas, canWrite, actor, actorName
                     <strong>→ {t.empresa_destino}</strong> · <span className="mono">{t.resumen}</span>
                     <div style={{ fontSize: '.72rem', color: est.color }}>{est.label}{t.mensaje_error ? ` · ${t.mensaje_error}` : ''}</div>
                   </div>
-                  {canWrite && t.estado === 'error' && (
-                    <button className="btn btn-sm btn-ghost" disabled={busy === t.id} onClick={() => reintentar(t)}>
-                      {busy === t.id ? 'Reintentando…' : '⟳ Reintentar'}
-                    </button>
-                  )}
+                  <div style={{ display: 'flex', gap: '.4rem' }}>
+                    {canWrite && t.estado === 'error' && (
+                      <button className="btn btn-sm btn-ghost" disabled={busy === t.id} onClick={() => reintentar(t)}>
+                        {busy === t.id ? 'Reintentando…' : '⟳ Reintentar'}
+                      </button>
+                    )}
+                    {canWrite && (
+                      <button className="btn btn-sm btn-ghost" disabled={busy === t.id} onClick={() => conciliar(t)} title="Si ya se confirmó del otro lado pero el ACK no llegó">
+                        {busy === t.id ? 'Conciliando…' : '✓ Conciliar'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}

@@ -64,6 +64,32 @@ export async function listCentrosAcopio(): Promise<Caja[]> {
   return (data ?? []) as Caja[];
 }
 
+/** Garantiza que exista la caja espejo externa de MGG (Mineral Group Guayana) para el puente GT → MGG. */
+export async function asegurarCentroExternoMgg(actorEmail?: string): Promise<Caja[]> {
+  const actuales = await listCentrosAcopio();
+  if (actuales.some((c) => c.externo && c.empresa_codigo === 'mineral-group')) {
+    return actuales;
+  }
+  try {
+    const { data, error } = await supabase
+      .from(TABLE)
+      .insert({
+        nombre: 'MGG · Mineral Group Guayana',
+        moneda: 'USD',
+        saldo: 0,
+        tipo: 'centro_acopio',
+        externo: true,
+        empresa_codigo: 'mineral-group',
+        estado: 'activo',
+        created_by: actorEmail ?? null,
+      })
+      .select('*')
+      .single();
+    if (!error && data) return [...actuales, data as Caja].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  } catch { /* si falla por permisos o duplicado, devolvemos los existentes */ }
+  return listCentrosAcopio().catch(() => actuales);
+}
+
 export async function crearCaja(input: { nombre: string; moneda: Moneda | MonedaCaja; saldoInicial?: number }, actorEmail?: string): Promise<Caja> {
   const nombre = input.nombre.trim();
   if (!nombre) throw new Error('El nombre de la caja es obligatorio');

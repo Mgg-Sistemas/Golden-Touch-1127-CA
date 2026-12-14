@@ -20,7 +20,7 @@ import type { TransferLeg, TransferenciaInter, CuentaCaja } from '@/shared/lib/t
 import { ingresarDivisa } from './cajaSaldos.repository';
 
 const TABLE = 'transferencias_inter';
-const EMPRESA = (import.meta.env.VITE_EMPRESA_CODIGO as string | undefined)?.trim() || 'mineral-group';
+const EMPRESA = (import.meta.env.VITE_EMPRESA_CODIGO as string | undefined)?.trim() || 'golden-touch';
 
 /** Código de la empresa/sistema propio (este Supabase). */
 export function empresaPropia(): string { return EMPRESA; }
@@ -84,6 +84,23 @@ async function completarSiAmbosAceptaron(id: string): Promise<void> {
       body: { tipo: 'ack', transf_id: r.transf_id, callback_base: r.callback_base },
     }).catch(() => { /* ACK best-effort */ });
   }
+}
+
+/**
+ * Concilia manualmente una SALIENTE que quedó "En tránsito" porque el ACK del otro
+ * sistema no llegó (aunque allá SÍ se aceptó). Marca la saliente como 'recibida' en
+ * este sistema sin mover saldos.
+ */
+export async function marcarSalienteRecibida(row: TransferenciaInter): Promise<void> {
+  if (row.direccion !== 'saliente') throw new Error('Solo aplica a transferencias salientes.');
+  if (row.estado === 'recibida') return;
+  const { error } = await supabase.from(TABLE).update({
+    estado: 'recibida',
+    aceptado_tesoreria: true,
+    aceptado_acopio: true,
+    confirmada_at: new Date().toISOString(),
+  }).eq('id', row.id).eq('direccion', 'saliente');
+  if (error) throw error;
 }
 
 /* ───────── Saliente (este sistema envía a otro) ───────── */
