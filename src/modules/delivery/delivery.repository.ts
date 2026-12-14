@@ -364,7 +364,7 @@ export interface FilaHistorialCruda {
 
 export async function listHistorialDelivery(desde: string, hasta: string, canal: CanalDelivery = 'delivery'): Promise<FilaHistorialCruda[]> {
   const { data, error } = await supabase.from('delivery_pedidos')
-    .select('id, orden_id, tipo, flota, estado, repartidor_id, repartidor_nombre, repartidor_email, aceptado_en, en_ruta_en, entregado_en, cancelado_en, motivo_cancel, almacen_entrega, nota_entrega, fotos_recibo, fotos_factura, fotos_entrega, orden:ordenes(oc_codigo, codigo, total, moneda, proveedor_id, solicitante, recibida_en, entrega_modalidad, items)')
+    .select('id, orden_id, tipo, flota, estado, repartidor_id, repartidor_nombre, repartidor_email, aceptado_en, en_ruta_en, entregado_en, cancelado_en, motivo_cancel, almacen_entrega, nota_entrega, fotos_recibo, fotos_factura, fotos_entrega, orden:ordenes(oc_codigo, codigo, total, moneda:total_moneda, proveedor_id, solicitante, recibida_en, entrega_modalidad, items)')
     .gte('aceptado_en', `${desde}T00:00:00-04:00`).lte('aceptado_en', `${hasta}T23:59:59.999-04:00`)
     .order('aceptado_en', { ascending: false });
   if (error) throw err(error, 'No se pudo leer el histórico.');
@@ -397,7 +397,7 @@ export interface ComprobantePagoDelivery {
 export async function comprobantePagoDelivery(ordenId: string): Promise<ComprobantePagoDelivery> {
   const { data: orden, error } = await supabase
     .from('ordenes')
-    .select('id, oc_codigo, estado, pagada_en, total, moneda, metodo_pago, historial, factura_path, factura_nombre')
+    .select('id, oc_codigo, estado, pagada_en, total, moneda:total_moneda, metodo_pago, historial, factura_path, factura_nombre')
     .eq('id', ordenId)
     .single();
   if (error || !orden) throw err(error, 'No se pudo leer la orden.');
