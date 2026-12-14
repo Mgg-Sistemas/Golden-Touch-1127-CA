@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PedidoDelivery } from './delivery';
 import {
-  calcularRuta, claveRuta, distanciaTxt, duracionTxt, entregaEnLosPinos, masCercano, ordenarDisponibles, ordenarPorCercania,
-  paradasRuta, parsearOsrm, puntoLugar, puntoRecogida, rutaRecta, siguienteParada, urlGoogleMapsRuta, urlOsrm, urlWaze, yaRecogido,
+  calcularRuta, calcularMejorRuta, tiempoRutaTxt, claveRuta, desviadoDeRuta, distanciaTxt, duracionTxt, entregaEnLosPinos, masCercano,
+  ordenarDisponibles, ordenarPorCercania, paradasRuta, parsearOsrm, pasoActivo, puntoLugar, puntoRecogida,
+  rutaRecta, siguienteParada, traducirManiobraOsrm, urlGoogleMapsRuta, urlOsrm, urlWaze, yaRecogido,
   type UbicacionesProveedores,
 } from './deliveryRutas';
 
@@ -66,9 +67,9 @@ describe('Delivery rutas · paradas', () => {
     expect(paradasRuta(P({ origen: 'almacen' }), yo, provs, null).map((x) => x.tipo)).toEqual(['yo']);
   });
 
-  it('sin GPS no hay «yo»; proveedor sin punto se salta', () => {
+  it('sin GPS no hay «yo»; una recogida sin coordenadas no se salta', () => {
     expect(paradasRuta(P({}), null, provs, pinos).map((x) => x.tipo)).toEqual(['recogida', 'entrega']);
-    expect(paradasRuta(P({ proveedor_id: 'Z' }), yo, provs, pinos).map((x) => x.tipo)).toEqual(['yo', 'entrega']);
+    expect(paradasRuta(P({ proveedor_id: 'Z' }), yo, provs, pinos).map((x) => x.tipo)).toEqual(['yo']);
   });
 
   it('proveedor en el mismo sitio que Los Pinos: una sola parada', () => {
@@ -180,4 +181,87 @@ describe('Delivery rutas · Waze y siguiente parada (10/11/2026)', () => {
     expect(recogido?.tipo).toBe('entrega');
     expect(siguienteParada(P({ proveedor_id: 'Z' }), provs, null)).toBeNull();
   });
+});
+
+describe('Delivery · modo conducción giro a giro', () => {
+  it('traduce maniobras de OSRM a español con icono', () => {
+    expect(traducirManiobraOsrm('turn', 'right', 'Av. Guayana')).toEqual({
+      icono: '➡️',
+      instruccion: 'Gira a la derecha hacia Av. Guayana',
+    });
+    expect(traducirManiobraOsrm('arrive', undefined, 'Los Pinos')).toEqual({
+      icono: '🏁',
+      instruccion: 'Llegaste a Los Pinos',
+    });
+    expect(traducirManiobraOsrm('roundabout', 'right', 'Redoma')).toEqual({
+      icono: '🔄',
+      instruccion: 'En la rotonda, toma la salida hacia Redoma',
+    });
+  });
+
+  it('parsearOsrm extrae pasos giro a giro y pasoActivo avanza al acercarse', () => {
+    const json = {
+      code: 'Ok',
+      routes: [{
+        distance: 1200,
+        duration: 180,
+        geometry: { coordinates: [[-62.7467, 8.2869], [-62.7467, 8.2969]] },
+        legs: [{
+          steps: [
+            { distance: 150, duration: 20, name: 'Calle 1', maneuver: { type: 'depart', location: [-62.7467, 8.2869] } },
+            { distance: 900, duration: 120, name: 'Av. Las Américas', maneuver: { type: 'turn', modifier: 'left', location: [-62.7467, 8.2900] } },
+            { distance: 0, duration: 0, name: 'Destino', maneuver: { type: 'arrive', location: [-62.7467, 8.2969] } },
+          ],
+        }],
+      }],
+    };
+    const r = parsearOsrm(json);
+    expect(r?.pasos).toHaveLength(3);
+    expect(r?.pasos?.[1].instruccion).toContain('izquierda');
+    const activo = pasoActivo(r?.pasos, yo);
+    expect(activo?.indice).toBe(1);
+    expect(activo?.siguiente?.tipo).toBe('arrive');
+  });
+
+  it('desviadoDeRuta detecta cuando el conductor se aleja de la traza', () => {
+    const linea: Array<[number, number]> = [[8.2869, -62.7467], [8.2969, -62.7467]];
+    expect(desviadoDeRuta({ lat: 8.2869, lng: -62.7467 }, linea)).toBe(false);
+    expect(desviadoDeRuta({ lat: 8.2869, lng: -62.7400 }, linea)).toBe(true);
+  });
+
+  it('parsearOsrm elige la ruta más rápida entre alternativas y extrae la vía principal', () => {
+    const json = {
+      code: 'Ok',
+      routes: [
+        { distance: 3200, duration: 480, geometry: { coordinates: [[-62.7467, 8.2869], [-62.7467, 8.2969]] }, legs: [{ summary: 'Av. Lenta' }] },
+        { distance: 3500, duration: 290, geometry: { coordinates: [[-62.7467, 8.2869], [-62.7467, 8.2969]] }, legs: [{ summary: 'Av. Guayana' }] },
+      ],
+    };
+    const r = parsearOsrm(json);
+    expect(r?.segundos).toBe(290);
+    expect(r?.resumenVia).toBe('Av. Guayana');
+    expect(r?.alternativasEvaluadas).toBe(2);
+  });
+});
+
+it('no recalcula por estar entre vértices distantes de una calle recta', () => {
+  const linea: Array<[number, number]> = [[8.28, -62.75], [8.30, -62.75]];
+  expect(desviadoDeRuta({ lat: 8.29, lng: -62.75 }, linea)).toBe(false);
+  expect(desviadoDeRuta({ lat: 8.29, lng: -62.748 }, linea)).toBe(true);
+  expect(desviadoDeRuta({ lat: 8.31, lng: -62.75 }, linea)).toBe(true);
+});
+
+it('separa la estimación vial y explicita el supuesto de tráfico', () => {
+  expect(tiempoRutaTxt(420)).toBe('Sin tráfico: ≈ 7 min · Con tráfico: ≈ 11 min*');
+  expect(tiempoRutaTxt(null)).toBe('');
+  expect(tiempoRutaTxt(-1)).toBe('');
+});
+it('Recalcula vuelve a consultar aunque el origen siga en la misma celda de caché', async () => {
+  const puntos = [{ lat: 8.31, lng: -62.71 }, { lat: 8.32, lng: -62.72 }];
+  const f = vi.fn(async () => new Response(JSON.stringify({ code: 'Ok', routes: [{ distance: 2000, duration: 300, geometry: { coordinates: [[-62.71, 8.31], [-62.72, 8.32]] } }] })));
+  await calcularMejorRuta(puntos, f as typeof fetch);
+  await calcularMejorRuta(puntos, f as typeof fetch);
+  expect(f).toHaveBeenCalledTimes(1);
+  await calcularMejorRuta(puntos, f as typeof fetch, true);
+  expect(f).toHaveBeenCalledTimes(2);
 });

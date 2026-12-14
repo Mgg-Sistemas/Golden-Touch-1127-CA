@@ -1,5 +1,5 @@
 /* ============================================================
-   GOLDEN TOUCH · DELIVERY MÓVIL ESTILO YUMMY / RIDERY
+   MGG · DELIVERY MÓVIL ESTILO YUMMY / RIDERY
    Diseñado para motorizados y choferes de carga pesada.
    Ergonomía a un pulgar, mapa como lienzo total y máxima
    legibilidad bajo luz solar directa o conducción.
@@ -952,3 +952,225 @@
   box-shadow: 0 2px 8px rgba(37, 99, 235, 0.4);
 }
 
+
+/* ───────────── Modo Conducción / Navegación giro a giro ───────────── */
+.dlv-drive-top {
+  position: fixed;
+  z-index: 40;
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+  left: 10px;
+  right: 10px;
+  border-radius: 16px;
+  padding: .85rem 1rem;
+  background: linear-gradient(155deg, rgba(19, 24, 32, .96), rgba(13, 16, 20, .98));
+  border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--border));
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .75);
+  backdrop-filter: blur(14px);
+}
+.dlv-drive-turn {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+}
+.dlv-drive-ico {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-size: 1.9rem;
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--primary) 42%, transparent);
+}
+.dlv-drive-txt {
+  min-width: 0;
+  flex: 1;
+}
+.dlv-drive-dist {
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--primary-2);
+  line-height: 1.1;
+}
+.dlv-drive-instr {
+  font-size: .98rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-top: 2px;
+  line-height: 1.25;
+}
+.dlv-drive-next {
+  font-size: .76rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dlv-drive-bottom {
+  position: fixed;
+  z-index: 40;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  left: 10px;
+  right: 10px;
+  border-radius: 16px;
+  padding: .75rem .9rem;
+  background: rgba(13, 16, 20, .96);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .75);
+  backdrop-filter: blur(14px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  flex-wrap: wrap;
+}
+.dlv-drive-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.dlv-drive-meta strong {
+  font-size: .88rem;
+  color: var(--text);
+}
+.dlv-drive-meta span {
+  font-size: .82rem;
+  font-weight: 700;
+  color: var(--success);
+}
+.dlv-drive-actions {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  margin-left: auto;
+}
+.dlv-drive-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 11px;
+  padding: .5rem .75rem;
+  font: inherit;
+  font-size: .82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dlv-drive-btn.on {
+  border-color: color-mix(in srgb, var(--success) 55%, transparent);
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, var(--surface-2));
+}
+.dlv-drive-btn.salir {
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface-2));
+}
+
+/* Conductor adaptable: panel operativo lateral y mapa libre en tablet/PC. */
+.dlv-sheet-body { min-height: 0; overscroll-behavior: contain; }
+.dlv-app-viewport button:focus-visible { outline: 3px solid #38bdf8; outline-offset: 3px; }
+@media (min-width: 900px) {
+  .dlv-app-viewport { --dlv-panel: clamp(330px, 30vw, 430px); }
+  .dlv-app-viewport .dlv-topbar-glass {
+    left: 12px !important; right: 12px; max-width: none; transform: none;
+  }
+  .dlv-app-viewport .dlv-map-stage {
+    inset: 76px 12px 12px calc(var(--dlv-panel) + 24px);
+    width: auto; height: auto; border-radius: 18px; overflow: hidden;
+  }
+  .dlv-app-viewport .dlv-bottom-sheet {
+    top: 76px; bottom: 12px; left: 12px !important; right: auto !important;
+    width: var(--dlv-panel); max-width: none; max-height: none;
+    transform: none; border: 1px solid #263648; border-radius: 18px;
+  }
+  .dlv-app-viewport .dlv-bottom-sheet.snap-peek { top: auto; height: 82px; }
+  .dlv-app-viewport .dlv-mapa-flotantes { right: 12px !important; top: 72px; }
+  .dlv-app-viewport .leaflet-top.leaflet-right { top: 12px !important; }
+  .dlv-app-viewport .dlv-nav-hud-top,
+  .dlv-app-viewport .dlv-drive-top {
+    left: calc(var(--dlv-panel) + 36px); right: 76px; top: 88px;
+    max-width: 650px;
+  }
+  .dlv-app-viewport .dlv-drive-bottom {
+    left: calc(var(--dlv-panel) + 36px); right: 24px; bottom: 24px;
+  }
+}
+@media (max-width: 899px) {
+  .dlv-app-viewport .dlv-topbar-glass,
+  .dlv-app-viewport .dlv-bottom-sheet {
+    left: 0 !important; right: 0 !important; max-width: none; transform: none;
+  }
+  .dlv-app-viewport .dlv-topbar-glass { margin: 0 8px; }
+  .dlv-app-viewport .dlv-mapa-flotantes { right: 12px !important; top: 190px; }
+  .dlv-app-viewport .dlv-nav-hud-top { right: 68px; }
+  .dlv-bottom-sheet.snap-full { max-height: calc(100dvh - 76px - env(safe-area-inset-top, 0px)); }
+  .dlv-tab-btn { min-height: 44px; }
+}
+@media (max-width: 400px) {
+  .dlv-sheet-body { padding-inline: 10px; }
+  .dlv-sheet-subbar { flex-wrap: wrap; }
+  .dlv-conductor-flota { font-size: .62rem; }
+}
+
+.dlv-oferta-ruta { padding: .6rem; margin-bottom: .7rem; border-radius: 10px; background: #102b38; color: #7dd3fc; font-size: .78rem; }
+.dlv-chat-oferta { min-height: 48px; align-self: flex-start; padding: .6rem .9rem; margin-bottom: 20px; border: 1px solid #28516a; border-radius: 12px; background: #102332; color: #7dd3fc; font: inherit; font-size: .85rem; font-weight: 700; }
+.dlv-trip-card .dlv-btn-tomar-viaje { margin-top: 20px; }
+@media (min-width: 900px) {
+  .dlv-app-viewport.solo-mapa .dlv-map-stage { left: 12px; }
+  .dlv-app-viewport.solo-mapa .dlv-bottom-sheet.snap-peek { width: min(340px, calc(100vw - 48px)); left: 24px !important; bottom: 24px; height: auto; }
+  .dlv-app-viewport.solo-mapa .dlv-nav-hud-top,
+  .dlv-app-viewport.solo-mapa .dlv-conductor-atenciones { left: 24px; }
+}
+@media (min-width: 900px) {
+  .dlv-app-viewport.conduciendo .dlv-map-stage { left: 12px; }
+  .dlv-app-viewport.conduciendo .dlv-drive-top { left: 24px; }
+  .dlv-app-viewport.conduciendo .dlv-drive-bottom { left: 24px; }
+}
+
+.dlv-conductor-atenciones { position: fixed; top: 174px; left: 10px; right: 68px; z-index: 980; border: 1px solid #b7791f; border-radius: 12px; background: #211a10; color: #ffe3a3; padding: .65rem; box-shadow: 0 4px 16px #0005; }
+.dlv-conductor-atenciones summary { cursor: pointer; font-size: .8rem; font-weight: 700; min-height: 28px; }
+@media (min-width: 900px) {
+  .dlv-conductor-atenciones { left: calc(var(--dlv-panel) + 36px); right: auto; width: 360px; top: 200px; }
+  .conduciendo .dlv-conductor-atenciones { left: 24px; }
+}
+.dlv-drive-estado { margin-top: .5rem; color: #b6c3d4; font-size: .72rem; }
+.dlv-drive-comandos { width: 100%; display: grid; gap: .5rem; }
+.dlv-drive-comandos small { color: #aab8ca; font-size: .7rem; }
+.dlv-drive-ayuda { grid-column: 1 / -1; font-size: .8rem; }
+.dlv-drive-ayuda summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; color: #7dd3fc; }
+.dlv-drive-ayuda dl { margin: 0 0 .4rem; display: grid; gap: .4rem; }
+.dlv-drive-ayuda dl div { display: grid; grid-template-columns: 80px 1fr; gap: .5rem; }
+.dlv-drive-ayuda dt { font-weight: 700; }
+.dlv-drive-ayuda dd { margin: 0; color: #cbd5e1; }
+.dlv-drive-hecho { margin-top: .3rem; font-size: .72rem; color: #8ca99a; }
+.dlv-drive-hecho.reciente { color: #6ee7b7; animation: dlv-hecho .4s ease-out; }
+.dlv-drive-microfono { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.dlv-btn-icon-top.dlv-nav-toggle-activo { color: #ffb020; border-color: #ffb020; background: #422b0b; }
+@keyframes dlv-hecho { from { opacity: .3; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .dlv-drive-hecho.reciente { animation: none; } }
+.dlv-drive-command-buttons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; }
+.dlv-drive-command-buttons button { padding: .6rem .25rem; min-height: 44px; }
+.dlv-drive-completada .dlv-drive-ico { color: #5ee6b2; border-color: #34d399; background: #064e3b; animation: dlv-check .5s ease-out; }
+@keyframes dlv-check { 0% { transform: scale(.65); opacity: .2; } 65% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dlv-drive-completada .dlv-drive-ico { animation: none; } }
+@media (min-width: 900px) { .dlv-drive-comandos { grid-template-columns: auto 1fr; align-items: center; } .dlv-drive-comandos small { grid-column: 1 / -1; } }
+
+.dlv-drive-tiempos { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; position: relative; }
+.dlv-drive-tiempos > small { grid-column: 1; color: var(--muted); font-size: .72rem; }
+.dlv-drive-tiempos > strong { grid-column: 1; font-size: 1.08rem; line-height: 1.3; color: var(--text); }
+.dlv-drive-tiempos details { grid-column: 2; grid-row: 1 / 4; align-self: center; }
+.dlv-drive-tiempos summary { cursor: pointer; min-width: 44px; min-height: 44px; display: grid; place-items: center; font-size: 1.25rem; }
+.dlv-drive-tiempos summary::-webkit-details-marker { display: none; }
+.dlv-drive-ayuda summary { gap: .35rem; }
+.dlv-drive-tiempos details p { position: absolute; bottom: 100%; left: 0; right: 0; margin: 0 0 8px; padding: 12px; background: #17212d; border: 1px solid #53677d; border-radius: 12px; font-size: .85rem; color: #fff; }
+
+.dlv-plan-abrir { width: 100%; min-height: 48px; margin-bottom: .8rem; }
+.dlv-plan-selector, .dlv-planificar { display: grid; gap: .8rem; margin-bottom: .8rem; }
+.dlv-plan-opcion { display: flex; align-items: center; gap: .8rem; padding: .7rem; border: 1px solid var(--border); border-radius: 10px; min-height: 48px; }
+.dlv-plan-opcion input { width: 22px; height: 22px; flex-shrink: 0; }
+.dlv-planificar small { display: block; color: var(--text-muted); margin: .25rem 0; }
+.dlv-planificar li { margin-bottom: .65rem; }
+.dlv-planificar > .btn-primary { min-height: 48px; font-size: .95rem; white-space: normal; }

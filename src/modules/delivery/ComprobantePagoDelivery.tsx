@@ -1,9 +1,8 @@
 /* ============================================================
-   Golden Touch · Delivery · Comprobante de pago de Tesorería (31/10/2026)
+   MGG · Delivery · Comprobante de pago de Tesorería (31/10/2026)
    El motorizado (teléfono) y la PC verifican que la OC de verdad se pagó:
    fecha, montos por método y los comprobantes que adjuntó Tesorería (PDF o
-   imagen, enlace firmado de 10 min). Igual que en MGG; en GT los archivos
-   salen de la OC (comprobantes_pago / factura_path).
+   imagen, enlace firmado de 10 min).
    ============================================================ */
 import { useEffect, useState } from 'react';
 import { previewArchivo } from '@/shared/lib/reportePreview';

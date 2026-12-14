@@ -1,5 +1,5 @@
 /* ============================================================
-   Golden Touch · Delivery (31/10/2026 · igual que MGG)
+   MGG · Delivery (31/10/2026)
 
    La OC de productos que Compras cotizó y Tesorería pagó pasa a Delivery:
    el motorizado la TOMA (solo uno), va EN RUTA donde el proveedor y la
@@ -7,7 +7,7 @@
    puede buscarla, la CANCELA con motivo y la OC queda libre para otro.
    Cada paso deja su mensaje de WhatsApp. Está construido pero
    DESCONECTADO hasta que la administración lo active (interruptor
-   `compras_delivery` en sistema_interruptores). Solo entran las OC creadas
+   `compras_delivery` o config compras.delivery). Solo entran las OC creadas
    desde que se encendió, y entran apenas quedan pagadas (sin esperar la
    retención).
 
@@ -18,19 +18,21 @@
    02/11/2026 · RETIRO EN ALMACÉN LOS PINOS: cuando la revisión de Almacén
    de una Solicitud de Pedido marca existencias en Los Pinos, ese retiro
    también llega a Delivery (origen 'almacen'): el motorizado lo retira en
-   el Almacén Los Pinos y lo entrega A la unidad / persona que lo pidió. La
-   misma SP puede tener su retiro y, después, su OC pagada (origen
-   'compra'). Ver supabase/2026-11-02-delivery-retiro-almacen.sql.
+   el Almacén Los Pinos y lo entrega A la unidad / persona que lo pidió.
    ============================================================ */
 import { etiquetaSedeEntrega } from '@/shared/lib/types';
+import type { TipoFotoDeliveryRuta } from './rutaFotosDelivery';
 
-/** Clave del interruptor en `sistema_interruptores` (GT; en MGG es config compras.delivery). */
+/** Clave del interruptor en `sistema_interruptores` / config. */
 export const INTERRUPTOR_DELIVERY = 'compras_delivery';
 
 export type EstadoDelivery = 'por_tomar' | 'aceptado' | 'en_ruta' | 'entregado' | 'cancelado';
 
 /** 02/11/2026: de dónde sale el pedido: la OC pagada (proveedor) o el retiro en Almacén Los Pinos. */
 export type OrigenDelivery = 'compra' | 'almacen';
+
+/** Compatibilidad MGG: 'oc' = 'compra', 'retiro_almacen' = 'almacen'. */
+export type TipoDelivery = 'oc' | 'retiro_almacen';
 
 /** Nombre visible del almacén de donde se retira (va en vez del proveedor). */
 export const ALMACEN_RETIRO = 'Almacén Los Pinos';
@@ -41,7 +43,10 @@ export interface EventoDelivery { at: string; evento: string; actor?: string | n
 
 /** Una fila de `delivery_pedidos_listado`: la OC con su toma (si la hay). */
 export interface PedidoDelivery {
+  evidencia_registrada_en?: string | null;
   orden_id: string;
+  /** Compatibilidad MGG */
+  tipo?: TipoDelivery;
   oc_codigo: string | null;
   codigo: string;
   total: number;
@@ -89,6 +94,15 @@ export interface PedidoDelivery {
   solicitante_telefono?: string | null;
   /** Cuándo Almacén revisó la SP (el «listo» de un retiro, como pagada_en en la OC). */
   revisada_en?: string | null;
+  // vehículo actual (catálogo propio de Delivery)
+  vehiculo_id?: string | null;
+  vehiculo_etiqueta?: string | null;
+  vehiculo_placa?: string | null;
+  vehiculo_icono?: string | null;
+  vehiculo_color?: string | null;
+  tipo_vehiculo_nombre?: string | null;
+  tipo_requerido_id?: string | null;
+  tipo_requerido_nombre?: string | null;
 }
 
 /** Ubicación del motorizado (una por motorizado). */
@@ -159,9 +173,12 @@ export function ocDe(p: Pick<PedidoDelivery, 'oc_codigo' | 'codigo'>): string {
 /* ───────────── 02/11/2026 · Origen (OC pagada / retiro en Almacén) ───────────── */
 
 /** ¿Es un retiro en Almacén Los Pinos? (sin origen = OC, como antes) */
-export function esRetiroAlmacen(p: Pick<PedidoDelivery, 'origen'>): boolean {
-  return p.origen === 'almacen';
+export function esRetiroAlmacen(p: { origen?: OrigenDelivery; tipo?: TipoDelivery }): boolean {
+  return p.origen === 'almacen' || p.tipo === 'retiro_almacen';
 }
+
+/** Alias para compatibilidad */
+export const esRetiro = esRetiroAlmacen;
 
 export const ORIGEN_DELIVERY: Record<OrigenDelivery, { label: string; emoji: string; corto: string }> = {
   compra: { label: 'OC pagada (proveedor)', emoji: '🏭', corto: 'Compras' },
@@ -227,7 +244,11 @@ export function almacenVisible(a: string | null | undefined): string {
 
 /** Cómo se rotulan las fotos: «al recibir» del proveedor o «al retirar en Almacén». */
 /** 11/11/2026: 'factura' = fotos de la factura del proveedor que sube el delivery. */
-export type TipoFotoDelivery = 'recibo' | 'entrega' | 'factura';
+export type TipoFotoDelivery = TipoFotoDeliveryRuta;
+
+// 23/11/2026: se reexporta para los componentes y se prueba sin imports en `rutaFotosDelivery.ts`.
+export type { RutaFotosDelivery } from './rutaFotosDelivery';
+export { rutaGuardadoFotos } from './rutaFotosDelivery';
 
 export function rotuloFotos(origen: OrigenDelivery | null | undefined, tipo: TipoFotoDelivery): string {
   if (tipo === 'factura') return 'Factura del proveedor';
@@ -271,7 +292,7 @@ function lineasItems(p: PedidoDelivery): string[] {
     .map((i) => `• ${i.nombre} — ${(Number(i.cantidad) || 0).toLocaleString('es-VE', { maximumFractionDigits: 3 })}${i.unidad ? ` ${i.unidad}` : ''}`);
 }
 
-/** Pie de todos los mensajes (GT). */
+/** Pie de todos los mensajes (Golden Touch). */
 export const PIE_DELIVERY = '🏢 *GOLDEN TOUCH 1127 C.A.* · Delivery';
 
 function pie(): string[] {
@@ -435,15 +456,4 @@ export function tituloPantallaCanal(canal: CanalDelivery): string {
 export function esDelCanal(modalidad: string | null | undefined, canal: CanalDelivery): boolean {
   const m = modalidad === 'carga_pesada' || modalidad === 'proveedor' ? modalidad : 'delivery';
   return canal === 'carga_pesada' ? m === 'carga_pesada' : m !== 'carga_pesada';
-}
-
-/**
- * RPC de base de datos que corresponde según el estado actual del pedido:
- * · En curso (`aceptado` / `en_ruta`) → `delivery_fotos` (carga operativa del motorizado).
- * · Ya entregado (`entregado` o sin estado explícito desde el historial) → `delivery_editar_fotos`
- *   (deja rastro de auditoría `fotos_editadas` en `historial`).
- */
-export function rpcFotosParaEstado(estado?: string | null): 'delivery_fotos' | 'delivery_editar_fotos' {
-  if (estado === 'aceptado' || estado === 'en_ruta') return 'delivery_fotos';
-  return 'delivery_editar_fotos';
 }

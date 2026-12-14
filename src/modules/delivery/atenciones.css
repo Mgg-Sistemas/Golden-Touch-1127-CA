@@ -1,0 +1,15 @@
+.dlv-atenciones { display: grid; gap: .5rem; max-height: 180px; overflow-y: auto; margin: .4rem 0; }
+.dlv-atencion { border: 1px solid #b7791f; border-left: 4px solid #f59e0b; border-radius: 10px; padding: .65rem; background: #241e13; color: #fff3d6; font-size: .8rem; }
+.dlv-atencion p { margin: .3rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dlv-atencion small { display: block; color: #d3bd95; }
+.dlv-atencion button { min-height: 40px; margin: .4rem .3rem 0 0; }
+.dlv-mapa-shell { position: relative; }
+.dlv-mapa-shell > .dlv-atenciones { position: absolute; z-index: 600; bottom: 40px; left: 20px; width: min(320px, calc(100% - 40px)); max-height: 160px; margin: 0; box-shadow: 0 4px 16px #0005; }
+.dlv-atencion-rapida { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.dlv-atencion-rapida .input { flex: 1 1 200px; width: auto; }
+.dlv-atencion-rapida .select { width: auto; }
+.dlv-atencion-rapida small { flex-basis: 100%; }
+.dlv-proveedores-sin-gps { display: block; padding: .3rem .6rem; color: var(--text-muted); }
+.dlv-atencion-pulso { display: inline-block; animation: dlv-aviso-pulso .7s ease-out 3; }
+@keyframes dlv-aviso-pulso { 50% { transform: scale(1.25); filter: brightness(1.5); } }
+@media (prefers-reduced-motion: reduce) { .dlv-atencion-pulso { animation: none; } }

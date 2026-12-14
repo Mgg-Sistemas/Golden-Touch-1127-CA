@@ -1,5 +1,5 @@
 /* ============================================================
-   Golden Touch · Delivery · Reportes (31/10/2026)
+   MGG · Delivery · Reportes (31/10/2026)
 
    Pedido de la usuaria: sacar los reportes de Delivery en PDF (vista
    previa) y como mensaje de WhatsApp, en la PC y en el teléfono.

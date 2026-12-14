@@ -1,5 +1,5 @@
 /* ============================================================
-   Golden Touch · Delivery · Identificadores y Diferenciadores de Flota
+   MGG · Delivery · Identificadores y Diferenciadores de Flota
    Permite distinguir a cada repartidor con un código único (M-01, M-02... o C-01...),
    color distintivo permanente e ícono, evitando solapamientos y nombres incompletos.
    El despachador/controlador puede asignar un alias o unidad personalizada.
@@ -15,7 +15,7 @@ export interface DiferenciadorRepartidor {
   nombreVisible: string;// Nombre corto o alias prioritario
 }
 
-const STORAGE_KEY = 'gt_delivery_repartidores_aliases_v1';
+const STORAGE_KEY = 'mgg_delivery_repartidores_aliases_v1';
 
 export const PALETA_FLOTA = [
   '#2563eb', // Azul eléctrico

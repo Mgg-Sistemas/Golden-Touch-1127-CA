@@ -1,5 +1,5 @@
 /* ============================================================
-   Golden Touch · Delivery · ayudantes del panel de escritorio (31/10/2026)
+   MGG · Delivery · ayudantes del panel de escritorio (31/10/2026)
 
    Lo que el panel central (Tablero, Mapa, Histórico, Por delivery) calcula
    sin tocar la base: atajos de fechas, conteos por estado, filas del
@@ -73,14 +73,18 @@ export function mensajeDelPedido(p: PedidoDelivery): { titulo: string; texto: st
   }
 }
 
-/** Duración legible: «45 min», «1 h 05 min», «—». */
+/** Duración transcurrida con dos unidades; un mes de duración equivale a 30 días. */
 export function duracionTxt(min: number | null | undefined): string {
-  if (min == null || !Number.isFinite(min)) return '—';
-  if (min < 60) return `${min} min`;
-  const h = Math.floor(min / 60);
-  return `${h} h ${String(min % 60).padStart(2, '0')} min`;
+  if (min == null || !Number.isFinite(min) || min < 0) return '—';
+  const minutos = Math.floor(min);
+  if (minutos < 60) return `${minutos} min`;
+  if (minutos < 1440) return `${Math.floor(minutos / 60)} h ${String(minutos % 60).padStart(2, '0')} min`;
+  const dias = Math.floor(minutos / 1440);
+  const dia = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
+  if (dias < 30) return `${dia(dias)} ${Math.floor((minutos % 1440) / 60)} h`;
+  const meses = Math.floor(dias / 30);
+  return `${meses} ${meses === 1 ? 'mes' : 'meses'} ${dia(dias % 30)}`;
 }
-
 /* ───────────── Mapa ───────────── */
 
 /** ¿La última ubicación es tan vieja que el motorizado está «sin señal reciente»? */
@@ -99,6 +103,8 @@ export function escaparHtml(s: string | null | undefined): string {
 type FilaCruda = FilaHistorialCruda;
 
 export interface FilaHistorialDelivery {
+  repartidor_id?: string | null;
+  evidencias?: { recibo: import('./delivery').FotoDelivery[]; factura: import('./delivery').FotoDelivery[]; entrega: import('./delivery').FotoDelivery[] };
   id: string;
   orden_id: string;
   /** 02/11/2026: la OC (compra) o el retiro en Almacén Los Pinos. */
@@ -123,6 +129,8 @@ export interface FilaHistorialDelivery {
   moneda: string;
   /** Minutos desde que lo tomó hasta que lo entregó (solo entregados). */
   minutos: number | null;
+  /** Nombres de los productos de la orden (para búsqueda en historial). */
+  productos?: string;
 }
 
 /** Las filas del histórico con el nombre del proveedor y el tiempo de entrega. */
@@ -143,6 +151,8 @@ export function armarFilasHistorial(rows: FilaCruda[], proveedores: Map<string, 
       oc: o ? (retiro ? o.codigo : (o.oc_codigo || o.codigo)) : '—',
       proveedor: retiro ? ALMACEN_RETIRO : ((o?.proveedor_id && proveedores.get(o.proveedor_id)) || '—'),
       repartidor: r.repartidor_nombre || r.repartidor_email || '—',
+      repartidor_id: r.repartidor_id ?? null,
+      evidencias: { recibo: r.fotos_recibo ?? [], factura: r.fotos_factura ?? [], entrega: r.fotos_entrega ?? [] },
       estado,
       en_ruta_en: r.en_ruta_en,
       entregado_en: r.entregado_en,
@@ -150,11 +160,14 @@ export function armarFilasHistorial(rows: FilaCruda[], proveedores: Map<string, 
       motivo_cancel: recibidaPorAlmacen ? MOTIVO_RECIBIDA_ALMACEN : r.motivo_cancel,
       almacen_entrega: r.almacen_entrega,
       nota_entrega: r.nota_entrega ?? null,
-      fotos: (Array.isArray(r.fotos_recibo) ? r.fotos_recibo.length : 0) + (Array.isArray(r.fotos_entrega) ? r.fotos_entrega.length : 0),
+      fotos: (Array.isArray(r.fotos_recibo) ? r.fotos_recibo.length : 0) + (Array.isArray(r.fotos_entrega) ? r.fotos_entrega.length : 0) + (Array.isArray(r.fotos_factura) ? r.fotos_factura.length : 0),
       // Un retiro de Almacén no tiene monto (no se paga nada).
       total: retiro ? 0 : (Number(o?.total) || 0),
       moneda: o?.moneda || 'USD',
       minutos: estado === 'entregado' ? minutosEntre(r.aceptado_en, r.entregado_en) : null,
+      productos: Array.isArray((o as { items?: Array<{ nombre?: string }> } | null)?.items)
+        ? ((o as { items?: Array<{ nombre?: string }> }).items ?? []).map((it) => (it?.nombre ?? '').trim()).filter(Boolean).join(', ')
+        : undefined,
     };
   });
 }

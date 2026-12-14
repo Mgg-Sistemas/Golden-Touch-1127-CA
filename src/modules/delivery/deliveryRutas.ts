@@ -1,5 +1,5 @@
 /* ============================================================
-   Golden Touch · Delivery · rutas y cercanía (03/11/2026)
+   MGG · Delivery · rutas y cercanía (03/11/2026)
 
    Pedido de la usuaria (estilo Yummy / Ridery): el motorizado ve en el
    teléfono su ubicación, el proveedor más cercano entre lo que está «Por
@@ -20,8 +20,6 @@ export type { PuntoMapa };
 
 /** Clave del Almacén Los Pinos en `delivery_lugares`. */
 export const LUGAR_LOS_PINOS = 'los_pinos';
-/** Coordenadas predeterminadas de Almacén Los Pinos (Zona Industrial Los Pinos, Puerto Ordaz). */
-export const LOS_PINOS_DEFECTO: PuntoMapa = { lat: 8.2869, lng: -62.7467 };
 
 /** Un punto fijo de la ruta (`delivery_lugares`). */
 export interface LugarDelivery {
@@ -40,13 +38,6 @@ export type UbicacionesProveedores = Map<string, PuntoMapa>;
 export function puntoLugar(lugares: LugarDelivery[], clave: string): PuntoMapa | null {
   const l = lugares.find((x) => x.clave === clave);
   return l ? puntoValido(l.lat, l.lng) : null;
-}
-
-/** El punto de un lugar fijo con fallback predeterminado para Los Pinos. */
-export function puntoLugarConDefecto(lugares: LugarDelivery[], clave: string): PuntoMapa | null {
-  const p = puntoLugar(lugares, clave);
-  if (!p && clave === LUGAR_LOS_PINOS) return LOS_PINOS_DEFECTO;
-  return p;
 }
 
 /* ── Textos ── */
@@ -97,7 +88,6 @@ export function puntoEntrega(p: Pick<PedidoDelivery, 'origen' | 'almacen_destino
 export interface ParadaRuta {
   tipo: 'yo' | 'recogida' | 'entrega';
   nombre: string;
-  direccion?: string | null;
   punto: PuntoMapa;
 }
 
@@ -115,20 +105,14 @@ export function paradasRuta(
   const out: ParadaRuta[] = [];
   if (yo) out.push({ tipo: 'yo', nombre: 'Tú', punto: yo });
   const recogida = yaRecogido(p) ? null : puntoRecogida(p, provs, losPinos);
+  // No enviar al almacén saltándose una recogida pendiente sin coordenadas.
+  if (!yaRecogido(p) && !recogida) return out;
   if (recogida) {
-    const dir = 'proveedor_direccion' in p && typeof (p as { proveedor_direccion?: string | null }).proveedor_direccion === 'string'
-      ? (p as { proveedor_direccion?: string | null }).proveedor_direccion
-      : null;
-    out.push({
-      tipo: 'recogida',
-      nombre: esRetiroAlmacen(p) ? ALMACEN_RETIRO : (p.proveedor_nombre?.trim() || 'Proveedor'),
-      direccion: esRetiroAlmacen(p) ? 'Zona Industrial Los Pinos' : dir,
-      punto: recogida,
-    });
+    out.push({ tipo: 'recogida', nombre: esRetiroAlmacen(p) ? ALMACEN_RETIRO : (p.proveedor_nombre?.trim() || 'Proveedor'), punto: recogida });
   }
   const entrega = puntoEntrega(p, losPinos);
   if (entrega && !(recogida && distanciaMetros(recogida, entrega) < MISMO_LUGAR_M)) {
-    out.push({ tipo: 'entrega', nombre: ALMACEN_RETIRO, direccion: 'Zona Industrial Los Pinos', punto: entrega });
+    out.push({ tipo: 'entrega', nombre: ALMACEN_RETIRO, punto: entrega });
   }
   return out;
 }
@@ -205,25 +189,14 @@ export function urlWaze(p: PuntoMapa | null | undefined): string | null {
   return `https://waze.com/ul?ll=${ll(p)}&navigate=yes`;
 }
 
-/** Navegación directa paso a paso hacia un destino en Google Maps (aprovecha GPS actual como origen si existe y soporta texto si no hay coordenadas). */
-export function urlNavegacionDestino(
-  destino: PuntoMapa | null | undefined,
-  yo: PuntoMapa | null | undefined,
-  direccionTexto?: string | null,
-): string | null {
-  const q = new URLSearchParams({ api: '1', travelmode: 'driving' });
+/** Navegación directa paso a paso hacia un destino en Google Maps (aprovecha GPS actual como origen si existe). */
+export function urlNavegacionDestino(destino: PuntoMapa | null | undefined, yo: PuntoMapa | null | undefined): string | null {
+  if (!destino || !puntoValido(destino.lat, destino.lng)) return null;
+  const q = new URLSearchParams({ api: '1', destination: ll(destino), travelmode: 'driving' });
   if (yo && puntoValido(yo.lat, yo.lng)) {
     q.set('origin', ll(yo));
   }
-  if (destino && puntoValido(destino.lat, destino.lng)) {
-    q.set('destination', ll(destino));
-    return `https://www.google.com/maps/dir/?${q.toString()}`;
-  }
-  if (direccionTexto?.trim()) {
-    q.set('destination', `${direccionTexto.trim()}, Puerto Ordaz, Venezuela`);
-    return `https://www.google.com/maps/dir/?${q.toString()}`;
-  }
-  return null;
+  return `https://www.google.com/maps/dir/?${q.toString()}`;
 }
 
 /** 10/11/2026: la próxima parada del pedido (buscar donde el proveedor / Los Pinos, o entregar). */
@@ -239,10 +212,27 @@ export function siguienteParada(
 export const OSRM_BASE = 'https://router.project-osrm.org';
 
 /** URL de la ruta en auto por esos puntos (OSRM pide lng,lat). */
-export function urlOsrm(puntos: PuntoMapa[], base = OSRM_BASE): string | null {
+export function urlOsrm(
+  puntos: PuntoMapa[],
+  base = OSRM_BASE,
+  conPasos = false,
+  conAlternativas = false,
+): string | null {
   if (puntos.length < 2) return null;
   const coords = puntos.map((p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
-  return `${base}/route/v1/driving/${coords}?overview=full&geometries=geojson&alternatives=false&steps=false`;
+  return `${base}/route/v1/driving/${coords}?overview=full&geometries=geojson&alternatives=${conAlternativas ? 'true' : 'false'}&steps=${conPasos ? 'true' : 'false'}`;
+}
+
+export interface PasoNavegacion {
+  instruccion: string;
+  icono: string;
+  calle: string;
+  distanciaM: number;
+  duracionS: number;
+  punto: PuntoMapa;
+  tipo: string;
+  giro?: string;
+  salida?: PuntoMapa;
 }
 
 export interface RutaCalculada {
@@ -252,13 +242,65 @@ export interface RutaCalculada {
   /** [lat, lng] para dibujar en Leaflet. */
   linea: Array<[number, number]>;
   fuente: 'osrm' | 'recta';
+  /** Instrucciones giro a giro (solo cuando se piden pasos). */
+  pasos?: PasoNavegacion[];
+  /** Nombre de la vía principal sugerida (si OSRM lo devuelve). */
+  resumenVia?: string;
+  /** Cuántas rutas evaluó OSRM para elegir la mejor. */
+  alternativasEvaluadas?: number;
 }
 
-/** Lee la respuesta de OSRM. null si no trae una ruta usable. */
+/** Convierte una maniobra de OSRM en icono + instrucción clara en español. */
+export function traducirManiobraOsrm(
+  tipo: string,
+  giro?: string,
+  calle?: string,
+): { icono: string; instruccion: string } {
+  const c = (calle ?? '').trim();
+  const hacia = c ? ` hacia ${c}` : '';
+  if (tipo === 'arrive') return { icono: '🏁', instruccion: c ? `Llegaste a ${c}` : 'Llegaste a tu destino' };
+  if (tipo === 'depart') return { icono: '🚀', instruccion: c ? `Sal por ${c}` : 'Inicia el recorrido' };
+  if (tipo === 'roundabout' || tipo === 'rotary') {
+    return { icono: '🔄', instruccion: c ? `En la rotonda, toma la salida${hacia}` : 'Toma la salida en la rotonda' };
+  }
+  switch (giro) {
+    case 'left': return { icono: '⬅️', instruccion: `Gira a la izquierda${hacia}` };
+    case 'right': return { icono: '➡️', instruccion: `Gira a la derecha${hacia}` };
+    case 'slight left': return { icono: '↖️', instruccion: `Mantente a la izquierda${hacia}` };
+    case 'slight right': return { icono: '↗️', instruccion: `Mantente a la derecha${hacia}` };
+    case 'sharp left': return { icono: '↙️', instruccion: `Giro cerrado a la izquierda${hacia}` };
+    case 'sharp right': return { icono: '↘️', instruccion: `Giro cerrado a la derecha${hacia}` };
+    case 'uturn': return { icono: '↩️', instruccion: `Da vuelta en U${hacia}` };
+    default: return { icono: '⬆️', instruccion: c ? `Continúa por ${c}` : 'Continúa recto' };
+  }
+}
+
+/** Lee la respuesta de OSRM y elige la mejor ruta (menor tiempo, luego menor distancia). */
 export function parsearOsrm(json: unknown): RutaCalculada | null {
-  const j = json as { code?: string; routes?: Array<{ distance?: number; duration?: number; geometry?: { coordinates?: unknown } }> } | null;
+  const j = json as {
+    code?: string;
+    routes?: Array<{
+      distance?: number;
+      duration?: number;
+      geometry?: { coordinates?: unknown };
+      legs?: Array<{
+        summary?: string;
+        steps?: Array<{
+          distance?: number;
+          duration?: number;
+          name?: string;
+          geometry?: { coordinates?: unknown };
+          maneuver?: { type?: string; modifier?: string; location?: unknown };
+        }>;
+      }>;
+    }>;
+  } | null;
   if (!j || j.code !== 'Ok' || !Array.isArray(j.routes) || !j.routes.length) return null;
-  const r = j.routes[0];
+  const candidatas = j.routes
+    .filter((rt) => Array.isArray(rt.geometry?.coordinates) && (rt.geometry?.coordinates as unknown[]).length >= 2 && Number.isFinite(Number(rt.distance)))
+    .sort((a, b) => (Number(a.duration) || Infinity) - (Number(b.duration) || Infinity) || (Number(a.distance) || Infinity) - (Number(b.distance) || Infinity));
+  if (!candidatas.length) return null;
+  const r = candidatas[0];
   const coords = Array.isArray(r.geometry?.coordinates) ? (r.geometry?.coordinates as unknown[]) : [];
   const linea: Array<[number, number]> = [];
   for (const c of coords) {
@@ -269,7 +311,48 @@ export function parsearOsrm(json: unknown): RutaCalculada | null {
   const metros = Number(r.distance);
   if (linea.length < 2 || !Number.isFinite(metros)) return null;
   const s = Number(r.duration);
-  return { metros, segundos: Number.isFinite(s) ? s : null, linea, fuente: 'osrm' };
+
+  const pasos: PasoNavegacion[] = [];
+  const resumenes: string[] = [];
+  if (Array.isArray(r.legs)) {
+    for (const leg of r.legs) {
+      if (leg.summary?.trim()) resumenes.push(leg.summary.trim());
+      for (const st of leg.steps ?? []) {
+        const loc = Array.isArray(st.maneuver?.location) ? st.maneuver?.location : null;
+        const pt = loc && loc.length >= 2 ? puntoValido(loc[1], loc[0]) : null;
+        if (!pt) continue;
+        const tipo = st.maneuver?.type ?? 'continue';
+        const giro = st.maneuver?.modifier;
+        const calle = (st.name ?? '').trim();
+        const tr = traducirManiobraOsrm(tipo, giro, calle);
+        pasos.push({
+          icono: tr.icono,
+          instruccion: tr.instruccion,
+          calle,
+          distanciaM: Math.max(0, Math.round(Number(st.distance) || 0)),
+          duracionS: Math.max(0, Math.round(Number(st.duration) || 0)),
+          punto: pt,
+          tipo,
+          giro,
+          salida: Array.isArray(st.geometry?.coordinates) ? st.geometry.coordinates
+            .map((c: unknown) => Array.isArray(c) ? puntoValido(c[1], c[0]) : null)
+            .find((p: PuntoMapa | null) => p && distanciaMetros(pt, p) >= 25) ?? undefined : undefined,
+        });
+      }
+    }
+  }
+  const viaMasLarga = pasos.slice().sort((a, b) => b.distanciaM - a.distanciaM).find((x) => x.calle)?.calle;
+  const resumenVia = resumenes.join(' → ') || viaMasLarga || undefined;
+
+  return {
+    metros,
+    segundos: Number.isFinite(s) ? s : null,
+    linea,
+    fuente: 'osrm',
+    ...(pasos.length ? { pasos } : {}),
+    ...(resumenVia ? { resumenVia } : {}),
+    ...(candidatas.length > 1 ? { alternativasEvaluadas: candidatas.length } : {}),
+  };
 }
 
 /** Plan B: línea recta entre las paradas (con su distancia). */
@@ -284,9 +367,9 @@ export function claveRuta(puntos: PuntoMapa[]): string {
   return puntos.map((p) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`).join(';');
 }
 
-/** OSRM público: como máximo una consulta por segundo y timeout rápido a línea recta para no trabar el teléfono. */
+/** OSRM público: como máximo una consulta por segundo. */
 const OSRM_MIN_MS = 1_100;
-const OSRM_TIMEOUT_MS = 2_500;
+const OSRM_TIMEOUT_MS = 8_000;
 const CACHE_MAX = 40;
 const cache = new Map<string, RutaCalculada>();
 let cola: Promise<unknown> = Promise.resolve();
@@ -296,15 +379,21 @@ let ultimaOsrm = 0;
  * La ruta en auto por esas paradas (OSRM). Si el servicio no responde, no hay
  * internet o tarda más de 8 s, devuelve la línea recta (nunca falla).
  */
-export function calcularRuta(puntos: PuntoMapa[], fetcher: typeof fetch = fetch): Promise<RutaCalculada> {
+export function calcularRuta(
+  puntos: PuntoMapa[],
+  fetcher: typeof fetch = fetch,
+  conPasos = false,
+  conAlternativas = false,
+  forzar = false,
+): Promise<RutaCalculada> {
   if (puntos.length < 2) return Promise.resolve(rutaRecta(puntos));
-  const k = claveRuta(puntos);
+  const k = `${claveRuta(puntos)}${conPasos ? ':steps' : ''}${conAlternativas ? ':alt' : ''}`;
   const hit = cache.get(k);
-  if (hit) return Promise.resolve(hit);
-  const url = urlOsrm(puntos);
+  if (hit && !forzar) return Promise.resolve(hit);
+  const url = urlOsrm(puntos, OSRM_BASE, conPasos, conAlternativas);
   const tarea = cola.then(async (): Promise<RutaCalculada> => {
     const otra = cache.get(k);
-    if (otra) return otra;
+    if (otra && !forzar) return otra;
     const espera = OSRM_MIN_MS - (Date.now() - ultimaOsrm);
     if (espera > 0) await new Promise((r) => setTimeout(r, espera));
     ultimaOsrm = Date.now();
@@ -327,5 +416,74 @@ export function calcularRuta(puntos: PuntoMapa[], fetcher: typeof fetch = fetch)
   return tarea;
 }
 
+/** Calcula la mejor ruta origen → destino evaluando alternativas e incluyendo pasos giro a giro. */
+export function calcularMejorRuta(puntos: PuntoMapa[], fetcher: typeof fetch = fetch, forzar = false): Promise<RutaCalculada> {
+  return calcularRuta(puntos, fetcher, true, true, forzar);
+}
+
 /** Moverse más que esto vuelve a pedir la ruta (para no consultar OSRM a cada paso). */
 export const RECALCULAR_RUTA_M = 400;
+
+/** Umbral para detectar desvío de la ruta trazada en modo conducción. */
+export const DESVIO_RUTA_M = 65;
+
+/** True si la posición actual está más lejos que `umbralM` de todos los segmentos de la ruta. */
+export function desviadoDeRuta(yo: PuntoMapa | null, linea: Array<[number, number]>, umbralM = DESVIO_RUTA_M): boolean {
+  if (!yo || linea.length < 2) return false;
+  // Distancia a cada segmento, no solo a los vértices: una avenida recta
+  // puede tener kilómetros entre puntos sin que el conductor se haya desviado.
+  const escalaY = 111_320;
+  const escalaX = escalaY * Math.cos(yo.lat * Math.PI / 180);
+  for (let i = 1; i < linea.length; i++) {
+    const ax = (linea[i - 1][1] - yo.lng) * escalaX;
+    const ay = (linea[i - 1][0] - yo.lat) * escalaY;
+    const bx = (linea[i][1] - yo.lng) * escalaX;
+    const by = (linea[i][0] - yo.lat) * escalaY;
+    const dx = bx - ax, dy = by - ay;
+    const largo2 = dx * dx + dy * dy;
+    const t = largo2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / largo2)) : 0;
+    if (Math.hypot(ax + t * dx, ay + t * dy) <= umbralM) return false;
+  }
+  return true;
+}
+
+/** Determina el paso giro a giro actual según la ubicación del conductor. */
+export function pasoActivo(
+  pasos: PasoNavegacion[] | undefined,
+  yo: PuntoMapa | null,
+): { actual: PasoNavegacion; siguiente: PasoNavegacion | null; metrosHastaManiobra: number | null; indice: number } | null {
+  if (!pasos?.length) return null;
+  if (!yo) {
+    return {
+      actual: pasos[0],
+      siguiente: pasos[1] ?? null,
+      metrosHastaManiobra: pasos[0].distanciaM,
+      indice: 0,
+    };
+  }
+  // Busca el primer paso que no sea 'depart' cuyo punto aún esté por delante (> 25 m), o el último.
+  let idx = 0;
+  for (let i = 0; i < pasos.length; i++) {
+    const d = distanciaMetros(yo, pasos[i].punto);
+    if (i === 0 && pasos[i].tipo === 'depart' && pasos.length > 1 && d < 60) {
+      idx = 1;
+      continue;
+    }
+    idx = i;
+    if (d > 28 || i === pasos.length - 1) break;
+  }
+  const actual = pasos[idx];
+  const siguiente = pasos[idx + 1] ?? null;
+  return {
+    actual,
+    siguiente,
+    metrosHastaManiobra: Math.round(distanciaMetros(yo, actual.punto)),
+    indice: idx,
+  };
+}
+
+/** Tiempo vial, separado de los cronómetros operativos del pedido. */
+export function tiempoRutaTxt(segundos: number | null | undefined): string {
+  const tiempo = duracionTxt(segundos);
+  return tiempo ? 'Sin tráfico: ' + tiempo + ' · Con tráfico: ' + duracionTxt((segundos as number) * 1.5) + '*' : '';
+}

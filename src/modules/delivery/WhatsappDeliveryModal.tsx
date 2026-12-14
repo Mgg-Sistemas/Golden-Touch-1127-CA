@@ -1,5 +1,5 @@
 /* ============================================================
-   Golden Touch · Delivery · ventana «Avisar por WhatsApp» (31/10/2026)
+   MGG · Delivery · ventana «Avisar por WhatsApp» (31/10/2026)
    Equivale al MensajeWhatsappModal de MGG (que GT no tiene): el mensaje a
    la vista con «Enviar por WhatsApp» y «Copiar» (CompartirWhatsapp de GT).
    Nada se envía solo.
