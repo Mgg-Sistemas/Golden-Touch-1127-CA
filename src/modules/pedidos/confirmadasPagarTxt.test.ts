@@ -257,7 +257,7 @@ describe('textoOrdenAprobacion (aviso al Gerente General)', () => {
     expect(txt).not.toContain('\uFE0F');
   });
 
-  it('muestra anticipo / abonado y saldo restante cuando la orden lleva pago anticipado', () => {
+  it('muestra anticipo a pagar y saldo restante posterior al anticipo sin darlo por abonado', () => {
     const conAbono = textoOrdenAprobacion({
       ...pendiente,
       tipo: 'servicio',
@@ -267,8 +267,9 @@ describe('textoOrdenAprobacion (aviso al Gerente General)', () => {
       anticipo_moneda: 'USD',
     } as unknown as Orden, proveedor);
     expect(conAbono).toContain('💵 *Total:* $2.000,00');
-    expect(conAbono).toContain('💰 *Anticipo / abonado:* $1.400,00');
-    expect(conAbono).toContain('🧾 *Saldo restante:* $600,00');
+    expect(conAbono).toContain('💵 *Anticipo a pagar:* $1.400,00');
+    expect(conAbono).toContain('🧾 *Saldo restante (posterior al anticipo):* $600,00');
+    expect(conAbono).not.toContain('abonado');
 
     const soloAnticipo = textoOrdenAprobacion({
       ...pendiente,
@@ -277,8 +278,8 @@ describe('textoOrdenAprobacion (aviso al Gerente General)', () => {
       anticipo_monto: 1400,
       anticipo_moneda: 'USD',
     } as unknown as Orden, proveedor);
-    expect(soloAnticipo).toContain('💵 *Anticipo:* $1.400,00');
-    expect(soloAnticipo).toContain('🧾 *Saldo restante:* $600,00');
+    expect(soloAnticipo).toContain('💵 *Anticipo a pagar:* $1.400,00');
+    expect(soloAnticipo).toContain('🧾 *Saldo restante (posterior al anticipo):* $600,00');
   });
 });
 

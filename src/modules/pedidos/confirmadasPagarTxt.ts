@@ -412,17 +412,15 @@ export function textoOrdenAprobacion(
   const abonado = Number(o.abonado_total) || 0;
   const anticipoReg = Number(o.anticipo_monto) || 0;
   const saldoActual = Math.max(0, Math.round((totalOrden - abonado) * 100) / 100);
-  if (abonado > 0) {
-    L.push(`💰 *Anticipo / abonado:* ${monto(abonado, moneda)}`);
-    L.push(`🧾 *Saldo restante:* ${monto(saldoActual, moneda)}`);
-  } else if (o.anticipo_por_pagar) {
+  if (o.anticipo_por_pagar) {
     L.push(...lineasAnticipoWhatsapp(o.anticipo_por_pagar, abonado, saldoActual));
-  } else if (anticipoReg > 0) {
-    const monAnt = o.anticipo_moneda === 'Bs' ? 'Bs' : 'USD';
-    L.push(`💵 *Anticipo:* ${monto(anticipoReg, monAnt)}`);
+  } else if (abonado > 0 || anticipoReg > 0) {
+    const montoAnt = anticipoReg > 0 ? anticipoReg : abonado;
+    const monAnt = o.anticipo_moneda === 'Bs' ? 'Bs' : (moneda.toUpperCase() === 'BS' ? 'Bs' : 'USD');
+    L.push(`💵 *Anticipo a pagar:* ${monto(montoAnt, monAnt)}`);
     if (monAnt === (moneda.toUpperCase() === 'BS' ? 'Bs' : 'USD')) {
-      const rest = Math.max(0, Math.round((totalOrden - anticipoReg) * 100) / 100);
-      L.push(`🧾 *Saldo restante:* ${monto(rest, moneda)}`);
+      const rest = Math.max(0, Math.round((totalOrden - montoAnt) * 100) / 100);
+      L.push(`🧾 *Saldo restante (posterior al anticipo):* ${monto(rest, moneda)}`);
     }
   }
 
