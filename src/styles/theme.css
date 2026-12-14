@@ -490,19 +490,31 @@ button.tira:focus-visible { outline: 2px solid var(--primary); outline-offset: 2
   display: flex; align-items: center; justify-content: center;
   animation: fadeIn .15s ease;
 }
-/* Modales a PANTALLA COMPLETA: ocupan todo el viewport; el cuerpo se desplaza y
-   el encabezado/pie quedan fijos. (Aplica a todos los tamaños). */
+/* Modales centrados por defecto (compact / modal-en-ventana); `modal-fullscreen`
+   ocupa todo el viewport cuando el módulo lo solicita explícitamente. */
 .modal {
   background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  width: min(720px, calc(100vw - 1.5rem));
+  max-width: calc(100vw - 1.5rem);
+  height: auto;
+  max-height: calc(100vh - 3rem);
+  max-height: calc(100dvh - 3rem);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .5);
+}
+.modal-lg { width: min(1000px, calc(100vw - 1.5rem)); max-width: calc(100vw - 1.5rem); }
+.modal-xl { width: min(1280px, calc(100vw - 1.5rem)); max-width: calc(100vw - 1.5rem); }
+.modal.modal-fullscreen {
   border: none;
   border-radius: 0;
   width: 100vw; max-width: 100vw;
   height: 100vh; height: 100dvh; max-height: 100vh; max-height: 100dvh;
-  display: flex; flex-direction: column;
-  overflow: hidden;
   box-shadow: none;
 }
-.modal-lg, .modal-xl { width: 100vw; max-width: 100vw; }
+.modal.modal-fullscreen .modal-body { flex: 1 1 auto; }
 
 /* Modal COMPACTO: confirmaciones / “aceptar algo”. Pequeño y centrado (no full-screen). */
 .modal.modal-compact {
@@ -530,13 +542,22 @@ button.tira:focus-visible { outline: 2px solid var(--primary); outline-offset: 2
 .modal-header {
   padding: 1.1rem 1.25rem;
   border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: space-between;
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
 }
-.modal-body { padding: 1.25rem; flex: 1 1 auto; overflow: auto; }
+.modal-header h3 { min-width: 0; overflow-wrap: anywhere; }
+.modal-body { padding: 1.25rem; flex: 0 1 auto; overflow: auto; overflow-wrap: break-word; }
+.modal-body > *,
+.modal-body [style*="grid-template-columns"] > *,
+.modal-body [style*="flex"] > * { min-width: 0; }
+.modal-body .input,
+.modal-body .select,
+.modal-body .textarea { max-width: 100%; box-sizing: border-box; }
+.modal-body > table.table,
+.modal-body > table.items-table { display: block; overflow-x: auto; max-width: 100%; }
 .modal-footer {
   padding: .9rem 1.25rem;
   border-top: 1px solid var(--border);
-  display: flex; justify-content: flex-end; gap: .5rem;
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem;
   background: var(--bg-2);
 }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -563,7 +584,7 @@ button.tira:focus-visible { outline: 2px solid var(--primary); outline-offset: 2
 .dock-min-cerrar:hover { color: var(--danger) !important; }
 /* Mientras la barra está a la vista, las ventanas a pantalla completa dejan libre su pie. */
 body.dock-activo .modal-backdrop { padding-bottom: 52px; }
-body.dock-activo .modal:not(.modal-compact) { height: calc(100vh - 52px); height: calc(100dvh - 52px); max-height: calc(100vh - 52px); max-height: calc(100dvh - 52px); }
+body.dock-activo .modal.modal-fullscreen { height: calc(100vh - 52px); height: calc(100dvh - 52px); max-height: calc(100vh - 52px); max-height: calc(100dvh - 52px); }
 
 /* Alerta: banner que reclama atención (p. ej. DINERO POR ENTRAR) */
 .alert-presione {

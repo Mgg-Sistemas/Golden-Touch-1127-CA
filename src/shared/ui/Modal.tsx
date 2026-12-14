@@ -15,9 +15,10 @@ export function ModalesEnVentana({ children }: { children: ReactNode }) {
 interface ModalProps {
   title?: string;
   size?: 'md' | 'lg' | 'xl';
-  /** Modal pequeño y centrado (confirmaciones / “aceptar algo”). Los formularios
-   *  van a pantalla completa (compact=false, por defecto). */
+  /** Modal pequeño y centrado (confirmaciones / “aceptar algo”). */
   compact?: boolean;
+  /** Pantalla completa explícita (visores, calculadora, formularios muy densos). */
+  fullscreen?: boolean;
   /** Clase CSS adicional para el contenedor de la ventana modal y su fondo. */
   className?: string;
   style?: React.CSSProperties;
@@ -31,8 +32,8 @@ interface ModalProps {
   footer?: ReactNode;
 }
 
-export function Modal({ title, size = 'md', compact = false, className, style, onClose, onMinimizar, minimizable, children, footer }: ModalProps) {
-  const enVentana = useContext(VentanasContext);
+export function Modal({ title, size = 'md', compact = false, fullscreen = false, className, style, onClose, onMinimizar, minimizable, children, footer }: ModalProps) {
+  useContext(VentanasContext);
   // Minimizar en TODOS los módulos (21/10/2026): salvo que la página traiga su propio onMinimizar o sea un
   // modal pequeño de confirmación, la ventana se oculta sin desmontarse y deja su pestaña en la barra de
   // abajo (hasta MAX_MINIMIZADAS, solo dentro del módulo). Al restaurarla vuelve tal como estaba.
@@ -84,7 +85,7 @@ export function Modal({ title, size = 'md', compact = false, className, style, o
   return createPortal(
     <div className={`modal-backdrop ${className ? `${className}-backdrop` : ''}`.trim()} style={oculto ? { display: 'none' } : undefined}>
       <div
-        className={`modal ${compact ? 'modal-compact' : enVentana ? 'modal-en-ventana' : ''} ${size === 'lg' ? 'modal-lg' : size === 'xl' ? 'modal-xl' : ''} ${className ?? ''}`.trim()}
+        className={`modal ${compact ? 'modal-compact' : fullscreen ? 'modal-fullscreen' : 'modal-en-ventana'} ${size === 'lg' ? 'modal-lg' : size === 'xl' ? 'modal-xl' : ''} ${className ?? ''}`.trim()}
         style={style}
       >
         <div className="modal-header">

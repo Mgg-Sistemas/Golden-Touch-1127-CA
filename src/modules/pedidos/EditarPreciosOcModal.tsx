@@ -203,7 +203,7 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
   }
 
   return (
-    <Modal title={`✏️ Editar precios y cantidades · ${o.oc_codigo ?? o.codigo}`} size="lg" onClose={() => !saving && onClose()} footer={
+    <Modal title={`✏️ Editar precios y cantidades · ${o.oc_codigo ?? o.codigo}`} size="lg" fullscreen onClose={() => !saving && onClose()} footer={
       <>
         <button className="btn btn-ghost" onClick={onClose} disabled={saving}>Cancelar</button>
         <button className="btn btn-primary" onClick={() => void guardar()} disabled={saving}>{saving ? 'Guardando…' : 'Guardar cambios'}</button>

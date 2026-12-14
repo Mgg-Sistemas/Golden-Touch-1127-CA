@@ -310,7 +310,7 @@ export function CalculadoraModal({ actor, onClose }: { actor: string; onClose: (
   }
 
   return (
-    <Modal title="Calculadora" size="md" onClose={onClose} footer={
+    <Modal title="Calculadora" size="md" fullscreen onClose={onClose} footer={
       <>
         <button className="btn btn-ghost" onClick={onClose}>Cerrar</button>
         <button className="btn btn-primary" onClick={exportarPdf} disabled={exporting || !history.length}>

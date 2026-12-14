@@ -530,7 +530,7 @@ export function PermutaForm({ venta, onSaved, onCancel }: PermutaFormProps) {
   );
 
   return (
-    <Modal title={esEdicion ? `Editar permuta ${venta?.venta.codigo ?? ''}` : 'Nueva permuta'} size="xl"
+    <Modal title={esEdicion ? `Editar permuta ${venta?.venta.codigo ?? ''}` : 'Nueva permuta'} size="xl" fullscreen
       onClose={onCancel} footer={footer}>
       <form id="permuta-form" onSubmit={handleSubmit}>
         {error && (

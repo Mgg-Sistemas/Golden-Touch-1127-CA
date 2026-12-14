@@ -307,7 +307,7 @@ export function VentaForm({ venta, onSaved, onCancel }: VentaFormProps) {
   );
 
   return (
-    <Modal title={esEdicion ? `Editar ${venta?.venta.codigo ?? ''}` : 'Nueva cotización'} size="xl"
+    <Modal title={esEdicion ? `Editar ${venta?.venta.codigo ?? ''}` : 'Nueva cotización'} size="xl" fullscreen
       onClose={onCancel} footer={footer}>
       <form id="venta-form" onSubmit={handleSubmit}>
         {error && (

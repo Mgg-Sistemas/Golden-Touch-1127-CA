@@ -7,19 +7,22 @@ import { Modal, ModalesEnVentana } from './Modal';
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('ventanas de Retenciones', () => {
-  it('aplica el tamaño de ventana al modal dentro del contexto y conserva minimizar', () => {
+describe('ventanas de Modal', () => {
+  it('aplica ventana centrada por defecto y conserva minimizar', () => {
     vi.stubGlobal('document', { body: {} });
-    const html = renderToStaticMarkup(<ModalesEnVentana><Modal size="lg" title="Formulario" onClose={() => {}}>Datos</Modal></ModalesEnVentana>);
+    const html = renderToStaticMarkup(<Modal size="lg" title="Formulario" onClose={() => {}}>Datos</Modal>);
     expect(html).toContain('modal-en-ventana');
     expect(html).toContain('modal-lg');
     expect(html).toContain('aria-label="Minimizar"');
   });
-  it('no cambia las ventanas de otros módulos ni las confirmaciones compactas', () => {
+  it('respeta compact, fullscreen y ModalesEnVentana', () => {
     vi.stubGlobal('document', { body: {} });
-    const otros = renderToStaticMarkup(<Modal onClose={() => {}}>Otro módulo</Modal>);
+    const full = renderToStaticMarkup(<Modal fullscreen onClose={() => {}}>Visor</Modal>);
+    const env = renderToStaticMarkup(<ModalesEnVentana><Modal onClose={() => {}}>Retenciones</Modal></ModalesEnVentana>);
     const confirmacion = renderToStaticMarkup(<ModalesEnVentana><Modal compact onClose={() => {}}>Confirmar</Modal></ModalesEnVentana>);
-    expect(otros).not.toContain('modal-en-ventana');
+    expect(full).toContain('modal-fullscreen');
+    expect(full).not.toContain('modal-en-ventana');
+    expect(env).toContain('modal-en-ventana');
     expect(confirmacion).toContain('modal-compact');
     expect(confirmacion).not.toContain('modal-en-ventana');
   });
