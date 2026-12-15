@@ -10,6 +10,8 @@ import type { EmpresaRrhh, Personal, RrhhEvento } from '@/shared/lib/types';
 import { listPersonal } from './personal.repository';
 import { listEventos, crearEvento, eliminarEvento, type EventoInput } from './eventos.repository';
 import { SolicitudPermisoModal } from './SolicitudPermisoModal';
+import { inicialSolicitudPermiso } from './permisoLaboral';
+import { verSolicitudPermisoPdf } from './solicitudPermisoPdf';
 
 const TIPOS: { key: RrhhEvento['tipo']; label: string; conMonto?: boolean; conDias?: boolean }[] = [
   { key: 'vacacion', label: 'Vacaciones', conDias: true },
@@ -45,6 +47,11 @@ export function AdministrativoTab({ empresa, canWrite, actor, actorName }: { emp
   const [fDesde, setFDesde] = useState('');
   const [fHasta, setFHasta] = useState('');
   const [modalPermiso, setModalPermiso] = useState<RrhhEvento | 'nuevo' | null>(null);
+
+  const verPdfPermiso = (e: RrhhEvento) => {
+    const formPerm = inicialSolicitudPermiso(personal, '', empresa, e);
+    void verSolicitudPermisoPdf(formPerm, formPerm.empresa);
+  };
 
   const recargar = useCallback(async () => {
     setLoading(true);
@@ -233,7 +240,17 @@ export function AdministrativoTab({ empresa, canWrite, actor, actorName }: { emp
                 <td className="mono" style={{ textAlign: 'right' }}>{e.dias != null ? e.dias : '—'}</td>
                 <td className="mono" style={{ textAlign: 'right' }}>{e.monto != null ? money(e.monto) : '—'}</td>
                 <td className="muted">{e.descripcion || '—'}</td>
-                {canWrite && <td style={{ textAlign: 'center' }}><button className="btn btn-sm btn-ghost" onClick={() => setPorBorrar(e)} title="Eliminar" style={{ color: 'var(--danger)' }}>🗑</button></td>}
+                <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                  {e.tipo === 'permiso' && (
+                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => verPdfPermiso(e)} title="Ver constancia de permiso (PDF)">📄</button>
+                  )}
+                  {canWrite && e.tipo === 'permiso' && (
+                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => setModalPermiso(e)} title="Editar permiso">✏</button>
+                  )}
+                  {canWrite && (
+                    <button className="btn btn-sm btn-ghost" onClick={() => setPorBorrar(e)} title="Eliminar" style={{ color: 'var(--danger)' }}>🗑</button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

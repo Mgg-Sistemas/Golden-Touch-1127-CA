@@ -20,7 +20,21 @@ const iconoAdjunto = (a: { filename?: string; type?: string | null } | string) =
   return /pdf/i.test(s) ? '📄' : '🖼';
 };
 const pesoAdjunto = (n?: number | null) => (n ? `${Math.round(n / 1024)} KB` : '');
-const validarTandaAdjuntos = (_actual: unknown[], _nuevos: unknown[]): string | null => null;
+const validarTandaAdjuntos = (nuevos: unknown[], existentes: unknown[]): string | null => {
+  const todos = [...existentes, ...nuevos];
+  let imgs = 0;
+  let pdfs = 0;
+  for (const item of todos) {
+    const nombre = typeof item === 'object' && item !== null
+      ? String((item as { name?: string; filename?: string; type?: string }).type || (item as { name?: string; filename?: string }).name || (item as { filename?: string }).filename || '')
+      : '';
+    if (/pdf/i.test(nombre)) pdfs++;
+    else imgs++;
+  }
+  if (imgs > 6) return 'Máximo 6 imágenes por solicitud de permiso.';
+  if (pdfs > 3) return 'Máximo 3 archivos PDF por solicitud de permiso.';
+  return null;
+};
 import {
   COMPROMISO_TRABAJADOR,
   datosJefeDe,
@@ -32,6 +46,7 @@ import {
   type SolicitudPermisoForm,
 } from './permisoLaboral';
 import {
+  agregarAdjuntosPermiso,
   guardarSolicitudPermiso,
   urlArchivoPermiso,
 } from './permisoLaboral.repository';
@@ -150,6 +165,10 @@ export function SolicitudPermisoModal({ personal, personalId, empresa, actor, ac
           actor,
           actorName,
         });
+        if (nuevos.length) {
+          const todos = await agregarAdjuntosPermiso(evento.id, nuevos, adjuntos);
+          setAdjuntos(todos);
+        }
         setNuevos([]);
         toast('Solicitud actualizada', 'success');
         if (cambioFirma) void verSolicitudPermisoPdf(form, form.empresa);
@@ -161,7 +180,10 @@ export function SolicitudPermisoModal({ personal, personalId, empresa, actor, ac
           actor,
           actorName,
         });
-        setAdjuntos(creado.adjuntos ?? []); setNuevos([]);
+        const todos = nuevos.length
+          ? await agregarAdjuntosPermiso(creado.id, nuevos, [])
+          : (creado.adjuntos ?? []);
+        setAdjuntos(todos); setNuevos([]);
         toast('Solicitud guardada con su PDF', 'success');
         void verSolicitudPermisoPdf(form, form.empresa);
       }
