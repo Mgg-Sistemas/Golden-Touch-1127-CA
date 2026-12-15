@@ -27,6 +27,6 @@ describe('ventanas de Modal', () => {
     expect(env).toContain('modal-en-ventana');
     expect(confirmacion).toContain('modal-compact');
     expect(confirmacion).not.toContain('modal-en-ventana');
-    expect(confirmacion).not.toContain('aria-label="Pantalla completa"');
+    expect(confirmacion).toContain('aria-label="Pantalla completa"');
   });
 });

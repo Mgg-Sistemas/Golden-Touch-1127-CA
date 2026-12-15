@@ -284,23 +284,6 @@ export function ReporteDinamicoAuditoriaModal({
             Mostrando {previewFilas.length} de {filas.length} fila(s) · {resumen.total} acción(es) en el filtro
           </span>
           <div style={{ display: 'flex', gap: '.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ display: 'inline-flex', gap: '.25rem', alignItems: 'center', marginRight: '.25rem' }}>
-              {([
-                { id: 'combinado', label: 'Combinado' },
-                { id: 'tabla', label: 'Tabla' },
-                { id: 'fichas', label: 'Fichas' },
-              ] as const).map((fmt) => (
-                <button
-                  key={fmt.id}
-                  type="button"
-                  className={`btn btn-sm ${formatoPdf === fmt.id ? 'btn-primary' : 'btn-ghost'}`}
-                  onClick={() => setFormatoPdf(fmt.id)}
-                  title={`Formato PDF: ${fmt.label}`}
-                >
-                  {fmt.label}
-                </button>
-              ))}
-            </div>
             <button type="button" className="btn btn-ghost" onClick={onClose} disabled={exportando}>
               Cerrar
             </button>
@@ -318,26 +301,59 @@ export function ReporteDinamicoAuditoriaModal({
       }
     >
       <div style={{ display: 'grid', gap: '.85rem' }}>
-        {/* Modos de agrupación / consulta */}
-        <div>
-          <div className="aud-periodo-label" style={{ marginBottom: '.35rem' }}>
-            Modo de consulta ({rangoLabel})
+        {/* Modos de agrupación / consulta y formato de presentación */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '.75rem' }}>
+          <div style={{ flex: '1 1 420px', minWidth: 0 }}>
+            <div className="aud-periodo-label" style={{ marginBottom: '.35rem' }}>
+              Modo de consulta ({rangoLabel})
+            </div>
+            <div style={{ display: 'flex', gap: '.4rem', flexWrap: 'wrap' }}>
+              {MODOS_REPORTE_AUDITORIA.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`btn btn-sm ${modo === m.id ? 'btn-primary' : ''}`}
+                  aria-pressed={modo === m.id}
+                  onClick={() => setModo(m.id)}
+                  title={m.desc}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <p className="muted" style={{ fontSize: '.76rem', margin: '.3rem 0 0' }}>{modoObj.desc}</p>
           </div>
-          <div style={{ display: 'flex', gap: '.4rem', flexWrap: 'wrap' }}>
-            {MODOS_REPORTE_AUDITORIA.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                className={`btn btn-sm ${modo === m.id ? 'btn-primary' : ''}`}
-                aria-pressed={modo === m.id}
-                onClick={() => setModo(m.id)}
-                title={m.desc}
-              >
-                {m.label}
-              </button>
-            ))}
+
+          <div style={{ flex: '0 1 auto', minWidth: 0 }}>
+            <div className="aud-periodo-label" style={{ marginBottom: '.35rem' }}>
+              Formato de presentación (Vista e Impresión PDF)
+            </div>
+            <div style={{ display: 'flex', gap: '.4rem', flexWrap: 'wrap' }}>
+              {([
+                { id: 'combinado', label: '🧩 Combinado', desc: 'Resumen visual KPI + resumen por módulo + tabla' },
+                { id: 'tabla', label: '📋 Tabla', desc: 'Resumen visual KPI + tabla detallada' },
+                { id: 'fichas', label: '🗂 Fichas', desc: 'Resumen visual KPI + tarjetas individuales (2 por fila)' },
+              ] as const).map((fmt) => (
+                <button
+                  key={fmt.id}
+                  type="button"
+                  className={`btn btn-sm ${formatoPdf === fmt.id ? 'btn-primary' : ''}`}
+                  aria-pressed={formatoPdf === fmt.id}
+                  onClick={() => setFormatoPdf(fmt.id)}
+                  title={fmt.desc}
+                >
+                  {fmt.label}
+                </button>
+              ))}
+            </div>
+            <p className="muted" style={{ fontSize: '.76rem', margin: '.3rem 0 0' }}>
+              {formatoPdf === 'combinado'
+                ? 'Resumen visual KPI + resumen por módulo + tabla de detalle.'
+                : formatoPdf === 'fichas'
+                  ? 'Resumen visual KPI + fichas individuales en 2 columnas.'
+                  : 'Resumen visual KPI + tabla compacta.'}
+            </p>
           </div>
-          <p className="muted" style={{ fontSize: '.76rem', margin: '.3rem 0 0' }}>{modoObj.desc}</p>
         </div>
 
         {/* Filtros combinados */}
@@ -446,37 +462,58 @@ export function ReporteDinamicoAuditoriaModal({
           )}
         </div>
 
-        {/* Tabla vista previa */}
-        <div className="table-wrap" style={{ maxHeight: '360px', overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--r-md)' }}>
-          <table className="table" style={{ fontSize: '.8rem', width: '100%' }}>
-            <thead style={{ position: 'sticky', top: 0, background: 'var(--surface-2)', zIndex: 1 }}>
-              <tr>
-                {columnasVisibles.map((c) => (
-                  <th key={c.key} style={c.align ? { textAlign: c.align } : undefined}>{c.label}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {previewFilas.length === 0 ? (
+        {/* Vista previa acorde al formato elegido (Combinado / Tabla / Fichas) */}
+        {formatoPdf === 'fichas' ? (
+          <div style={{ maxHeight: '360px', overflowY: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '.6rem', paddingRight: '.2rem' }}>
+            {previewFilas.length === 0 ? (
+              <div className="card muted" style={{ margin: 0, textAlign: 'center', padding: '1rem' }}>
+                Ningún registro coincide con los filtros actuales.
+              </div>
+            ) : (
+              previewFilas.map((f, idx) => (
+                <div key={idx} className="card" style={{ margin: 0, padding: '.7rem .85rem', fontSize: '.78rem', display: 'grid', gap: '.25rem', background: 'var(--bg-2)' }}>
+                  {columnasVisibles.map((c) => (
+                    <div key={c.key} style={{ display: 'flex', justifyContent: 'space-between', gap: '.5rem', overflowWrap: 'anywhere' }}>
+                      <span className="muted" style={{ fontWeight: 600, flexShrink: 0 }}>{c.label}:</span>
+                      <span style={{ textAlign: 'right' }}>{String(f[c.key] ?? '—')}</span>
+                    </div>
+                  ))}
+                </div>
+              ))
+            )}
+          </div>
+        ) : (
+          <div className="table-wrap" style={{ maxHeight: '360px', overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--r-md)' }}>
+            <table className="table" style={{ fontSize: '.8rem', width: '100%' }}>
+              <thead style={{ position: 'sticky', top: 0, background: 'var(--surface-2)', zIndex: 1 }}>
                 <tr>
-                  <td colSpan={columnasVisibles.length} className="muted" style={{ textAlign: 'center', padding: '1rem' }}>
-                    Ningún registro coincide con los filtros actuales.
-                  </td>
+                  {columnasVisibles.map((c) => (
+                    <th key={c.key} style={c.align ? { textAlign: c.align } : undefined}>{c.label}</th>
+                  ))}
                 </tr>
-              ) : (
-                previewFilas.map((f, idx) => (
-                  <tr key={idx}>
-                    {columnasVisibles.map((c) => (
-                      <td key={c.key} style={c.align ? { textAlign: c.align } : undefined}>
-                        {String(f[c.key] ?? '—')}
-                      </td>
-                    ))}
+              </thead>
+              <tbody>
+                {previewFilas.length === 0 ? (
+                  <tr>
+                    <td colSpan={columnasVisibles.length} className="muted" style={{ textAlign: 'center', padding: '1rem' }}>
+                      Ningún registro coincide con los filtros actuales.
+                    </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ) : (
+                  previewFilas.map((f, idx) => (
+                    <tr key={idx}>
+                      {columnasVisibles.map((c) => (
+                        <td key={c.key} style={c.align ? { textAlign: c.align } : undefined}>
+                          {String(f[c.key] ?? '—')}
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </Modal>
   );
