@@ -36,30 +36,8 @@ function appVersion(): string {
 }
 const APP_VERSION = appVersion();
 
-// Plugin que escribe dist/version.json al construir (lo sirve nginx).
-const versionJsonPlugin = {
-  name: 'gt-version-json',
-  generateBundle() {
-    // @ts-expect-error this.emitFile existe en el contexto de Rollup
-    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: APP_VERSION }) });
-  },
-};
-
-// Precompresión: junto a cada JS/CSS/HTML/JSON/SVG del build deja su `.gz` al
-// máximo nivel. nginx con `gzip_static on` (deploy/nginx-rendimiento.conf) lo
-// entrega tal cual: el navegador baja ~3 veces menos y el servidor no comprime
-// en cada pedido. Sin esa línea en nginx los `.gz` se ignoran y no rompen nada.
-//
-// SE COMPRIME EN `writeBundle`, NUNCA EN `generateBundle`. Motivo (incidente del
-// 17/09/2026, el sistema entero en pantalla negra): Vite reemplaza el marcador
-// `__VITE_PRELOAD__` —la lista de dependencias de cada `import()` dinámico— en SU
-// PROPIO `generateBundle`, que corre DESPUÉS del de los plugins del usuario.
-// Comprimiendo ahí, el `.gz` se llevaba el marcador SIN reemplazar mientras el
-// `.js` de al lado quedaba correcto. Como nginx sirve el `.gz` a todo navegador
-// (todos mandan `Accept-Encoding: gzip`), al abrir cualquier módulo saltaba
-// «__VITE_PRELOAD__ is not defined»; sin ErrorBoundary, React desmontaba el árbol
-// y quedaba el fondo oscuro: pantalla negra. `writeBundle` corre al final, con el
-// build ya escrito en disco, así que comprime exactamente lo que se publica.
+// `version.json` dejó de emitirse públicamente por seguridad (15/12/2026):
+// la detección de despliegue compara la huella del bundle en index.html.
 const precomprimirPlugin = {
   name: 'gt-precomprimir-gzip',
   writeBundle(opts: { dir?: string }, bundle: Record<string, unknown>) {
@@ -82,7 +60,7 @@ export default defineConfig(({ command }) => ({
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(APP_VERSION),
   },
-  plugins: [react(), versionJsonPlugin, precomprimirPlugin],
+  plugins: [react(), precomprimirPlugin],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
