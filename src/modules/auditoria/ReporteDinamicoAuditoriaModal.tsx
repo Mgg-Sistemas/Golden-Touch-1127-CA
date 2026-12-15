@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { SearchMultiSelect } from '@/shared/ui/SearchMultiSelect';
 import { toast } from '@/shared/ui/Toast';
@@ -52,14 +52,21 @@ export function ReporteDinamicoAuditoriaModal({
     ...COLUMNAS_DEFECTO_POR_MODO,
   }));
   const [exportando, setExportando] = useState(false);
+  const [formatoPdf, setFormatoPdf] = useState<'combinado' | 'tabla' | 'fichas'>('combinado');
 
-  const { opcionesUsuarios, labelPorUsuario, usuarioPorLabel } = useMemo(() => {
+  const { opcionesUsuarios, labelPorUsuario, usuarioPorLabel, idsUsuariosValidos } = useMemo(() => {
     const map = new Map<string, string>();
-    for (const s of sesiones) {
-      const lbl = s.email ? `${s.nombre || s.email} (${s.email})` : (s.nombre || 'Usuario');
-      map.set(s.user_id, lbl);
+    const sinFiltroOtro = !modulosSel.length && !tablasSel.length && !accionesSel.length && !texto.trim();
+    const base = sinFiltroOtro
+      ? eventos
+      : filtrarEventosAuditoria(eventos, { modulos: modulosSel, acciones: accionesSel, tablas: tablasSel, texto });
+    if (sinFiltroOtro) {
+      for (const s of sesiones) {
+        const lbl = s.email ? `${s.nombre || s.email} (${s.email})` : (s.nombre || 'Usuario');
+        map.set(s.user_id, lbl);
+      }
     }
-    for (const e of eventos) {
+    for (const e of base) {
       const k = e.user_id ?? '—sistema—';
       if (!map.has(k)) {
         const nom = e.nombre || e.email || 'Sistema';
@@ -72,20 +79,46 @@ export function ReporteDinamicoAuditoriaModal({
       opcionesUsuarios: Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'es')),
       labelPorUsuario: map,
       usuarioPorLabel: rev,
+      idsUsuariosValidos: new Set(map.keys()),
     };
-  }, [eventos, sesiones]);
+  }, [eventos, sesiones, modulosSel, tablasSel, accionesSel, texto]);
 
   const opcionesModulos = useMemo<string[]>(() => {
+    const base = filtrarEventosAuditoria(eventos, { usuarios: usuariosSel, acciones: accionesSel, tablas: tablasSel, texto });
     const set = new Set<string>();
-    for (const e of eventos) set.add(moduloDe(e.tabla).modulo);
+    for (const e of base) set.add(moduloDe(e.tabla).modulo);
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
-  }, [eventos]);
+  }, [eventos, usuariosSel, accionesSel, tablasSel, texto]);
 
   const opcionesTablas = useMemo<string[]>(() => {
+    const base = filtrarEventosAuditoria(eventos, { usuarios: usuariosSel, modulos: modulosSel, acciones: accionesSel, texto });
     const set = new Set<string>();
-    for (const e of eventos) set.add(e.tabla);
+    for (const e of base) set.add(e.tabla);
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [eventos]);
+  }, [eventos, usuariosSel, modulosSel, accionesSel, texto]);
+
+  useEffect(() => {
+    setUsuariosSel((prev) => {
+      const next = prev.filter((id) => idsUsuariosValidos.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [idsUsuariosValidos]);
+
+  useEffect(() => {
+    const valid = new Set(opcionesModulos);
+    setModulosSel((prev) => {
+      const next = prev.filter((m) => valid.has(m));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [opcionesModulos]);
+
+  useEffect(() => {
+    const valid = new Set(opcionesTablas);
+    setTablasSel((prev) => {
+      const next = prev.filter((t) => valid.has(t));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [opcionesTablas]);
 
   const eventosFiltrados = useMemo(
     () =>
@@ -202,10 +235,29 @@ export function ReporteDinamicoAuditoriaModal({
     if (!filas.length) { toast('No hay registros para exportar.', 'warning'); return; }
     setExportando(true);
     try {
+      const modMap = new Map<string, { modulo: string; total: number; creaciones: number; ediciones: number; eliminaciones: number }>();
+      for (const e of eventosFiltrados) {
+        const mod = moduloDe(e.tabla).modulo;
+        const cur = modMap.get(mod) ?? { modulo: mod, total: 0, creaciones: 0, ediciones: 0, eliminaciones: 0 };
+        cur.total += 1;
+        if (e.accion === 'insert') cur.creaciones += 1;
+        else if (e.accion === 'update') cur.ediciones += 1;
+        else if (e.accion === 'delete') cur.eliminaciones += 1;
+        modMap.set(mod, cur);
+      }
+      const resumenModulos = Array.from(modMap.values()).sort((a, b) => b.total - a.total);
       await descargarAuditoriaDinamicaPdf({
         titulo: `REPORTE DE AUDITORÍA · ${modoObj.label.toUpperCase()}`,
         rango: rangoLabel,
         filtrosResumen,
+        formato: formatoPdf,
+        kpis: [
+          { titulo: 'Acciones', valor: String(resumen.total), nota: `Creó ${resumen.creaciones} · Editó ${resumen.ediciones} · Eliminó ${resumen.eliminaciones}` },
+          { titulo: 'Usuarios', valor: String(resumen.usuariosDistintos), nota: `${resumen.modulosDistintos} módulo(s)` },
+          { titulo: resumen.usuariosDistintos > 1 ? `Tiempo (${resumen.usuariosDistintos} u.)` : 'Tiempo conectado', valor: fmtDuracion(tiempoFiltradoMin), nota: 'En el rango' },
+          { titulo: 'Registros', valor: String(filas.length), nota: modoObj.label },
+        ],
+        resumenModulos,
         kpisTexto: `Registros: ${filas.length}  ·  Acciones: ${resumen.total} (Creó ${resumen.creaciones} / Editó ${resumen.ediciones} / Eliminó ${resumen.eliminaciones})  ·  Usuarios: ${resumen.usuariosDistintos}  ·  ${resumen.usuariosDistintos > 1 ? `Tiempo acumulado (${resumen.usuariosDistintos} usuarios)` : 'Tiempo conectado'}: ${fmtDuracion(tiempoFiltradoMin)}`,
         columnas: columnasVisibles,
         filas,
@@ -224,7 +276,6 @@ export function ReporteDinamicoAuditoriaModal({
     <Modal
       title="📊 Reporte dinámico de Auditoría"
       size="xl"
-      compact
       style={{ width: 'min(1080px, 95vw)', maxWidth: 'min(1080px, 95vw)' }}
       onClose={onClose}
       footer={
@@ -232,7 +283,24 @@ export function ReporteDinamicoAuditoriaModal({
           <span className="muted" style={{ fontSize: '.78rem' }}>
             Mostrando {previewFilas.length} de {filas.length} fila(s) · {resumen.total} acción(es) en el filtro
           </span>
-          <div style={{ display: 'flex', gap: '.45rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'inline-flex', gap: '.25rem', alignItems: 'center', marginRight: '.25rem' }}>
+              {([
+                { id: 'combinado', label: 'Combinado' },
+                { id: 'tabla', label: 'Tabla' },
+                { id: 'fichas', label: 'Fichas' },
+              ] as const).map((fmt) => (
+                <button
+                  key={fmt.id}
+                  type="button"
+                  className={`btn btn-sm ${formatoPdf === fmt.id ? 'btn-primary' : 'btn-ghost'}`}
+                  onClick={() => setFormatoPdf(fmt.id)}
+                  title={`Formato PDF: ${fmt.label}`}
+                >
+                  {fmt.label}
+                </button>
+              ))}
+            </div>
             <button type="button" className="btn btn-ghost" onClick={onClose} disabled={exportando}>
               Cerrar
             </button>

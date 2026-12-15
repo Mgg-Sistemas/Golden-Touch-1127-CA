@@ -168,6 +168,9 @@ export interface AuditoriaDinamicaPdfInput {
   rango: string;
   filtrosResumen: string;
   kpisTexto: string;
+  formato?: 'combinado' | 'tabla' | 'fichas';
+  kpis?: Array<{ titulo: string; valor: string; nota?: string }>;
+  resumenModulos?: Array<{ modulo: string; total: number; creaciones: number; ediciones: number; eliminaciones: number }>;
   columnas: { key: string; label: string; align?: 'left' | 'right' | 'center' }[];
   filas: Record<string, string | number>[];
   nombreArchivo: string;
@@ -175,35 +178,134 @@ export interface AuditoriaDinamicaPdfInput {
 
 export async function descargarAuditoriaDinamicaPdf(input: AuditoriaDinamicaPdfInput): Promise<void> {
   const fecha = new Date().toISOString().slice(0, 10);
+  const formato = input.formato ?? 'combinado';
   const { doc, autoTable, MARGIN, y } = await nuevoDoc(
     'landscape',
     pdfSafe(input.titulo),
     `GOLDEN TOUCH 1127 C.A. · ${pdfSafe(input.rango)} · Generado ${fecha}`,
   );
 
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
-  doc.text(pdfSafe(input.kpisTexto), MARGIN, y + 6);
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const utilW = pageW - MARGIN * 2;
+  let curY = y;
+
+  // Línea de filtros bajo el membrete
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
   doc.setTextColor(95, 95, 95);
-  doc.text(pdfSafe(`Filtros: ${input.filtrosResumen}`), MARGIN, y + 19, { maxWidth: 680 });
+  const filtrosLines = doc.splitTextToSize(pdfSafe(`Filtros: ${input.filtrosResumen}`), utilW) as string[];
+  doc.text(filtrosLines, MARGIN, curY + 4);
+  curY += 6 + filtrosLines.length * 10;
   doc.setTextColor(0, 0, 0);
 
-  const columnStyles: Record<number, { halign?: 'left' | 'right' | 'center' }> = {};
-  input.columnas.forEach((c, idx) => {
-    if (c.align) columnStyles[idx] = { halign: c.align };
-  });
+  // Resumen visual inicial (fichas KPI siempre al inicio, estándar reportes dinámicos)
+  if (input.kpis?.length) {
+    const gap = 8;
+    const n = input.kpis.length;
+    const cardW = (utilW - gap * (n - 1)) / n;
+    const cardH = 42;
+    input.kpis.forEach((k, idx) => {
+      const x = MARGIN + idx * (cardW + gap);
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(214, 220, 228);
+      doc.roundedRect(x, curY, cardW, cardH, 4, 4, 'FD');
+      // Acento superior naranja institucional en la primera ficha
+      if (idx === 0) {
+        doc.setFillColor(255, 138, 0);
+        doc.rect(x, curY, cardW, 2.5, 'F');
+      }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(7);
+      doc.setTextColor(100, 116, 139);
+      doc.text(pdfSafe(k.titulo.toUpperCase()), x + 8, curY + 12, { maxWidth: cardW - 16 });
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(13);
+      doc.setTextColor(15, 23, 42);
+      doc.text(pdfSafe(k.valor), x + 8, curY + 26, { maxWidth: cardW - 16 });
+      if (k.nota) {
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.8);
+        doc.setTextColor(100, 116, 139);
+        doc.text(pdfSafe(k.nota), x + 8, curY + 36, { maxWidth: cardW - 16 });
+      }
+    });
+    doc.setTextColor(0, 0, 0);
+    curY += cardH + 12;
+  } else {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
+    doc.text(pdfSafe(input.kpisTexto), MARGIN, curY + 6);
+    curY += 18;
+  }
 
-  autoTable(doc, {
-    startY: y + 32,
-    head: [input.columnas.map((c) => pdfSafe(c.label.toUpperCase()))],
-    body: input.filas.length
-      ? input.filas.map((f) => input.columnas.map((c) => pdfSafe(String(f[c.key] ?? '—'))))
-      : [['Sin registros que coincidan con los filtros aplicados']],
-    styles: { fontSize: 7.5, cellPadding: 3.5, valign: 'top', overflow: 'linebreak' },
-    headStyles: HEAD_STYLE,
-    columnStyles,
-    margin: MARGIN,
-  });
+  // En modo Combinado, incluir tabla resumen visual por módulo cuando hay varios módulos
+  if (formato === 'combinado' && input.resumenModulos && input.resumenModulos.length > 1) {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
+    doc.setTextColor(51, 65, 85);
+    doc.text(pdfSafe('RESUMEN POR MÓDULO'), MARGIN, curY);
+    curY += 5;
+    autoTable(doc, {
+      startY: curY,
+      head: [['MÓDULO', 'TOTAL', 'CREÓ', 'EDITÓ', 'ELIMINÓ']],
+      body: input.resumenModulos.slice(0, 10).map((m) => [
+        pdfSafe(m.modulo), String(m.total), String(m.creaciones), String(m.ediciones), String(m.eliminaciones),
+      ]),
+      styles: { fontSize: 7.2, cellPadding: 3 },
+      headStyles: HEAD_STYLE,
+      columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } },
+      margin: MARGIN,
+    });
+    curY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? curY) + 12;
+  }
+
+  if (formato === 'fichas') {
+    const colGap = 10;
+    const fichaW = (utilW - colGap) / 2;
+    let colIdx = 0;
+    let rowMaxH = 0;
+    const filas = input.filas;
+    if (!filas.length) {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+      doc.text('Sin registros que coincidan con los filtros aplicados.', MARGIN, curY + 12);
+    } else {
+      for (const f of filas) {
+        const lineas = input.columnas.map((c) => `${pdfSafe(c.label)}: ${pdfSafe(String(f[c.key] ?? '—'))}`);
+        const envueltas = lineas.flatMap((ln) => doc.splitTextToSize(ln, fichaW - 14) as string[]);
+        const h = Math.max(46, 14 + envueltas.length * 9.5);
+        if (colIdx === 0 && curY + h > pageH - MARGIN) {
+          doc.addPage();
+          curY = MARGIN;
+        }
+        const x = MARGIN + colIdx * (fichaW + colGap);
+        doc.setFillColor(250, 251, 252);
+        doc.setDrawColor(218, 223, 230);
+        doc.roundedRect(x, curY, fichaW, h, 3, 3, 'FD');
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2);
+        doc.setTextColor(15, 23, 42);
+        doc.text(envueltas, x + 7, curY + 12);
+        rowMaxH = Math.max(rowMaxH, h);
+        colIdx += 1;
+        if (colIdx >= 2) {
+          colIdx = 0;
+          curY += rowMaxH + 8;
+          rowMaxH = 0;
+        }
+      }
+    }
+  } else {
+    const columnStyles: Record<number, { halign?: 'left' | 'right' | 'center' }> = {};
+    input.columnas.forEach((c, idx) => {
+      if (c.align) columnStyles[idx] = { halign: c.align };
+    });
+
+    autoTable(doc, {
+      startY: curY,
+      head: [input.columnas.map((c) => pdfSafe(c.label.toUpperCase()))],
+      body: input.filas.length
+        ? input.filas.map((f) => input.columnas.map((c) => pdfSafe(String(f[c.key] ?? '—'))))
+        : [['Sin registros que coincidan con los filtros aplicados']],
+      styles: { fontSize: 7.5, cellPadding: 3.5, valign: 'top', overflow: 'linebreak' },
+      headStyles: HEAD_STYLE,
+      columnStyles,
+      margin: MARGIN,
+    });
+  }
 
   previewPdf(doc, input.nombreArchivo.endsWith('.pdf') ? input.nombreArchivo : `${input.nombreArchivo}.pdf`);
 }

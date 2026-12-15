@@ -14,6 +14,7 @@ describe('ventanas de Modal', () => {
     expect(html).toContain('modal-en-ventana');
     expect(html).toContain('modal-lg');
     expect(html).toContain('aria-label="Minimizar"');
+    expect(html).toContain('aria-label="Pantalla completa"');
   });
   it('respeta compact, fullscreen y ModalesEnVentana', () => {
     vi.stubGlobal('document', { body: {} });
@@ -22,8 +23,10 @@ describe('ventanas de Modal', () => {
     const confirmacion = renderToStaticMarkup(<ModalesEnVentana><Modal compact onClose={() => {}}>Confirmar</Modal></ModalesEnVentana>);
     expect(full).toContain('modal-fullscreen');
     expect(full).not.toContain('modal-en-ventana');
+    expect(full).toContain('aria-label="Restaurar tamaño de ventana"');
     expect(env).toContain('modal-en-ventana');
     expect(confirmacion).toContain('modal-compact');
     expect(confirmacion).not.toContain('modal-en-ventana');
+    expect(confirmacion).not.toContain('aria-label="Pantalla completa"');
   });
 });
