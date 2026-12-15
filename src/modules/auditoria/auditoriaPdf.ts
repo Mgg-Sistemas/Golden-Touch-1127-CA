@@ -10,6 +10,7 @@
 import { previewPdf } from '@/shared/lib/reportePreview';
 import { pdfSafe } from '@/shared/lib/pdfSafe';
 import { dibujarLogoPdf } from '@/shared/lib/pdfLogo';
+import type { TarjetaUsuarioAuditoria } from './auditoriaReporte';
 
 export interface AuditoriaResumenPdfInput {
   rango: string;
@@ -171,6 +172,7 @@ export interface AuditoriaDinamicaPdfInput {
   formato?: 'combinado' | 'tabla' | 'fichas';
   kpis?: Array<{ titulo: string; valor: string; nota?: string }>;
   resumenModulos?: Array<{ modulo: string; total: number; creaciones: number; ediciones: number; eliminaciones: number }>;
+  tarjetasUsuarios?: TarjetaUsuarioAuditoria[];
   columnas: { key: string; label: string; align?: 'left' | 'right' | 'center' }[];
   filas: Record<string, string | number>[];
   nombreArchivo: string;
@@ -254,20 +256,23 @@ export async function descargarAuditoriaDinamicaPdf(input: AuditoriaDinamicaPdfI
     curY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? curY) + 12;
   }
 
-  if (formato === 'fichas') {
-    const colGap = 10;
-    const fichaW = (utilW - colGap) / 2;
-    let colIdx = 0;
-    let rowMaxH = 0;
-    const filas = input.filas;
-    if (!filas.length) {
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
-      doc.text('Sin registros que coincidan con los filtros aplicados.', MARGIN, curY + 12);
-    } else {
-      for (const f of filas) {
-        const lineas = input.columnas.map((c) => `${pdfSafe(c.label)}: ${pdfSafe(String(f[c.key] ?? '—'))}`);
-        const envueltas = lineas.flatMap((ln) => doc.splitTextToSize(ln, fichaW - 14) as string[]);
-        const h = Math.max(46, 14 + envueltas.length * 9.5);
+  if (formato === 'fichas' || formato === 'combinado') {
+    const tarjetas = input.tarjetasUsuarios ?? [];
+    if (tarjetas.length > 0) {
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
+      doc.setTextColor(51, 65, 85);
+      doc.text(pdfSafe(`RESUMEN POR USUARIO (${tarjetas.length})`), MARGIN, curY);
+      curY += 8;
+
+      const colGap = 10;
+      const fichaW = (utilW - colGap) / 2;
+      let colIdx = 0;
+      let rowMaxH = 0;
+
+      for (const t of tarjetas) {
+        const lineasMod = doc.splitTextToSize(pdfSafe(`Modulos: ${t.modulosResumen}`), fichaW - 18) as string[];
+        const lineasAct = t.accionesRecientes.flatMap((a) => doc.splitTextToSize(pdfSafe(`• ${a}`), fichaW - 18) as string[]);
+        const h = Math.max(64, 42 + lineasMod.length * 9 + Math.max(1, lineasAct.length) * 8.8);
         if (colIdx === 0 && curY + h > pageH - MARGIN) {
           doc.addPage();
           curY = MARGIN;
@@ -276,9 +281,34 @@ export async function descargarAuditoriaDinamicaPdf(input: AuditoriaDinamicaPdfI
         doc.setFillColor(250, 251, 252);
         doc.setDrawColor(218, 223, 230);
         doc.roundedRect(x, curY, fichaW, h, 3, 3, 'FD');
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2);
-        doc.setTextColor(15, 23, 42);
-        doc.text(envueltas, x + 7, curY + 12);
+        doc.setFillColor(255, 138, 0);
+        doc.rect(x, curY, 3, h, 'F');
+
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(15, 23, 42);
+        doc.text(pdfSafe(t.usuario), x + 9, curY + 12, { maxWidth: fichaW - 80 });
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(217, 119, 6);
+        doc.text(pdfSafe(`${t.acciones} acc.`), x + fichaW - 8, curY + 12, { align: 'right' });
+
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(71, 85, 105);
+        doc.text(
+          pdfSafe(`Creó: ${t.creaciones}  ·  Editó: ${t.ediciones}  ·  Eliminó: ${t.eliminaciones}  ·  Sesiones: ${t.sesiones} (${t.tiempo})`),
+          x + 9,
+          curY + 23,
+          { maxWidth: fichaW - 16 },
+        );
+
+        let ty = curY + 34;
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8); doc.setTextColor(51, 65, 85);
+        doc.text(lineasMod, x + 9, ty);
+        ty += lineasMod.length * 9 + 2;
+
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.8); doc.setTextColor(30, 41, 59);
+        if (lineasAct.length > 0) {
+          doc.text(lineasAct, x + 9, ty);
+        } else {
+          doc.text('Sin acciones registradas en el rango.', x + 9, ty);
+        }
+
         rowMaxH = Math.max(rowMaxH, h);
         colIdx += 1;
         if (colIdx >= 2) {
@@ -287,8 +317,15 @@ export async function descargarAuditoriaDinamicaPdf(input: AuditoriaDinamicaPdfI
           rowMaxH = 0;
         }
       }
+      if (colIdx > 0) curY += rowMaxH + 10;
+      doc.setTextColor(0, 0, 0);
+    } else if (formato === 'fichas') {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+      doc.text('Sin usuarios que coincidan con los filtros aplicados.', MARGIN, curY + 12);
     }
-  } else {
+  }
+
+  if (formato === 'tabla' || formato === 'combinado') {
     const columnStyles: Record<number, { halign?: 'left' | 'right' | 'center' }> = {};
     input.columnas.forEach((c, idx) => {
       if (c.align) columnStyles[idx] = { halign: c.align };
