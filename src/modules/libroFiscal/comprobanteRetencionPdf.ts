@@ -173,7 +173,7 @@ export function valoresDeColumnas(r: RetencionPracticada): Record<string, string
     alicuota: r.alicuota ? `${r.alicuota}%` : '—',
     iva: montoPdf(causadoMonto * signo, r.moneda),
     causado: montoPdf(causadoMonto * signo, r.moneda),
-    sustraendo: r.sustraendo ? montoPdf(r.sustraendo, r.moneda) : '0,00',
+    sustraendo: r.sustraendo ? montoPdf(r.sustraendo * signo, r.moneda) : '0,00',
     pct: `${r.porcentaje}%`,
     monto: montoPdf(r.montoRetenido * signo, r.moneda),
   };
@@ -872,7 +872,7 @@ export async function generarDocComprobanteRetencionPdf(
     if (c.campo === 'base') return montoPdf(r.baseImponible * signoTabla, r.moneda);
     if (c.campo === 'iva') return montoPdf(causadoTotales * signoTabla, r.moneda);
     if (c.campo === 'causado') return montoPdf(causadoTotales * signoTabla, r.moneda);
-    if (c.campo === 'sustraendo') return r.sustraendo ? montoPdf(r.sustraendo, r.moneda) : '0,00';
+    if (c.campo === 'sustraendo') return r.sustraendo ? montoPdf(r.sustraendo * signoTabla, r.moneda) : '0,00';
     if (c.campo === 'monto') return montoPdf(r.montoRetenido * signoTabla, r.moneda);
     if (i === idxRotuloTotal) return f.rotulos.total || 'TOTALES:';
     return '';
