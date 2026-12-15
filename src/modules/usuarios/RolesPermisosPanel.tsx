@@ -60,7 +60,19 @@ type ModalState =
   | { kind: 'gestionar' }
   | { kind: 'eliminar'; role: CustomRole };
 
-export function RolesPermisosPanel({ readOnly = false, onRolesChanged }: { readOnly?: boolean; onRolesChanged?: () => void } = {}) {
+export function RolesPermisosPanel({
+  readOnly = false,
+  onRolesChanged,
+  rolInicial = null,
+  onVolverDeRol,
+  volverLabel,
+}: {
+  readOnly?: boolean;
+  onRolesChanged?: () => void;
+  rolInicial?: RoleKey | null;
+  onVolverDeRol?: () => void;
+  volverLabel?: string;
+} = {}) {
   const { user } = useSession();
   const { isAdmin } = usePermissions(); // el rol admin solo lo edita el admin
   const [roles, setRoles] = useState<CustomRole[]>([]);
@@ -76,7 +88,7 @@ export function RolesPermisosPanel({ readOnly = false, onRolesChanged }: { readO
   const [buscarRol, setBuscarRol] = useState('');
   /* Galería → ficha. Se abre en la galería (capa de descubrimiento) y
      la matriz solo se monta para el rol que se va a editar. */
-  const [rolAbierto, setRolAbierto] = useState<RoleKey | null>(null);
+  const [rolAbierto, setRolAbierto] = useState<RoleKey | null>(rolInicial);
   // Guardados en curso. Mientras haya alguno, el eco de tiempo real de NUESTRO
   // propio guardado no se aplica (pisaría un clic hecho un instante después);
   // se refresca una sola vez al terminar el último.
@@ -291,6 +303,14 @@ export function RolesPermisosPanel({ readOnly = false, onRolesChanged }: { readO
 
   const rolSel = rolAbierto ? roles.find((r) => r.key === rolAbierto) ?? null : null;
 
+  if (rolInicial && loading && !rolSel) {
+    return (
+      <div className="card" style={{ padding: '1.25rem' }}>
+        <p className="muted" style={{ margin: 0 }}>Cargando permisos del rol…</p>
+      </div>
+    );
+  }
+
   /* La ficha del rol reemplaza la galería: la matriz se monta solo para
      el rol que se está editando, no para los seis a la vez. */
   if (rolSel) {
@@ -307,7 +327,8 @@ export function RolesPermisosPanel({ readOnly = false, onRolesChanged }: { readO
           readOnly={readOnly}
           bloqueado={rolSel.key === 'admin' && !isAdmin}
           autoEstado={autoEstado}
-          onVolver={() => setRolAbierto(null)}
+          volverLabel={volverLabel}
+          onVolver={() => (onVolverDeRol ? onVolverDeRol() : setRolAbierto(null))}
           onToggle={(mod, field) => togglePerm(rolSel.key, mod, field)}
           onTelefono={(cambio) => cambiarTelefono(rolSel.key, cambio)}
           onDeposito={(almacen, nivel) => cambiarDeposito(rolSel.key, almacen, nivel)}

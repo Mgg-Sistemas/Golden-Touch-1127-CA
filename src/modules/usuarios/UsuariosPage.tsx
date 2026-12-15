@@ -105,6 +105,7 @@ export function UsuariosPage() {
   const [vistaLista, setVistaLista] = useState<VistaLista>(leerVistaLista);
   const cambiarVistaLista = (v: VistaLista) => { setVistaLista(v); guardarVistaLista(v); };
   const [roleQuickModal, setRoleQuickModal] = useState<RoleQuickModal>('none');
+  const [rolPermisosDesdeUsuario, setRolPermisosDesdeUsuario] = useState<{ role: string; volverModal: ModalKind } | null>(null);
   const [conteoRoles, setConteoRoles] = useState<Record<string, number>>({});
   const [lastCreatedRoleKey, setLastCreatedRoleKey] = useState<string | null>(null);
   const [departamentos, setDepartamentos] = useState<string[]>([]);
@@ -475,6 +476,30 @@ export function UsuariosPage() {
         />
       )}
 
+      {rolPermisosDesdeUsuario && (
+        <Modal
+          title={`Permisos del rol · ${labelRol(rolPermisosDesdeUsuario.role)}`}
+          size="xl"
+          onClose={() => {
+            const volver = rolPermisosDesdeUsuario.volverModal;
+            setRolPermisosDesdeUsuario(null);
+            setModal(volver);
+          }}
+        >
+          <RolesPermisosPanel
+            rolInicial={rolPermisosDesdeUsuario.role}
+            volverLabel="← Volver al usuario"
+            onVolverDeRol={() => {
+              const volver = rolPermisosDesdeUsuario.volverModal;
+              setRolPermisosDesdeUsuario(null);
+              setModal(volver);
+            }}
+            readOnly={!canFull}
+            onRolesChanged={refresh}
+          />
+        </Modal>
+      )}
+
       {modal.kind === 'detail' && (
         <UsuarioDetailModal
           usuario={modal.usuario}
@@ -489,6 +514,11 @@ export function UsuariosPage() {
             })
           }
           onEdit={() => setModal({ kind: 'edit', usuario: modal.usuario })}
+          onEditarRol={() => {
+            setRolPermisosDesdeUsuario({ role: modal.usuario.role, volverModal: { kind: 'detail', usuario: modal.usuario } });
+            setModal({ kind: 'none' });
+          }}
+          puedeEditarRol={canFull}
           onArchivar={() => setModal({ kind: 'archivar-confirm', usuario: modal.usuario })}
           onRestaurar={() => setModal({ kind: 'restaurar-confirm', usuario: modal.usuario })}
         />
@@ -878,6 +908,7 @@ interface UsuarioEditModalProps {
   onRecienteConsumido?: () => void;
   onSolicitarNuevoRol: () => void;
   onSolicitarGestionRoles: () => void;
+  onSolicitarPermisosRol?: (rolKey: string) => void;
   onSolicitarGestionDeptos: () => void;
   onDeptoAgregado: (nombre: string) => Promise<void>;
   onClose: () => void;
@@ -891,6 +922,7 @@ function UsuarioEditModal({
   onRecienteConsumido,
   onSolicitarNuevoRol,
   onSolicitarGestionRoles,
+  onSolicitarPermisosRol,
   onSolicitarGestionDeptos,
   onDeptoAgregado,
   onClose,
@@ -1109,6 +1141,17 @@ function UsuarioEditModal({
             >
               ⚙
             </button>
+            {onSolicitarPermisosRol && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => onSolicitarPermisosRol(role)}
+                disabled={submitting || !role}
+                title="Ver o editar los permisos del rol seleccionado"
+              >
+                🛡 Permisos
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -1218,10 +1261,12 @@ interface UsuarioDetailModalProps {
   onDesbloquear: () => void;
   onToggleEstado: () => void;
   onEdit: () => void;
+  onEditarRol?: () => void;
+  puedeEditarRol?: boolean;
   onArchivar: () => void;
   onRestaurar: () => void;
 }
-function UsuarioDetailModal({ usuario, onClose, onResetClave, onDesbloquear, onToggleEstado, onEdit, onArchivar, onRestaurar }: UsuarioDetailModalProps) {
+function UsuarioDetailModal({ usuario, onClose, onResetClave, onDesbloquear, onToggleEstado, onEdit, onEditarRol, puedeEditarRol = false, onArchivar, onRestaurar }: UsuarioDetailModalProps) {
   const isActive = usuario.estado === 'activo';
   const archivado = estaArchivado(usuario);
   return (
@@ -1292,7 +1337,19 @@ function UsuarioDetailModal({ usuario, onClose, onResetClave, onDesbloquear, onT
       </div>
       <div className="detail-row">
         <div className="k">Rol</div>
-        <div className="v">{labelRol(usuario.role)}</div>
+        <div className="v" style={{ display: 'flex', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap' }}>
+          <span>{labelRol(usuario.role)}</span>
+          {onEditarRol && (
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={onEditarRol}
+              title={`${puedeEditarRol ? 'Editar' : 'Ver'} permisos del rol ${labelRol(usuario.role)}`}
+            >
+              {puedeEditarRol ? '🛡 Editar permisos del rol' : '🛡 Ver permisos del rol'}
+            </button>
+          )}
+        </div>
       </div>
       <div className="detail-row">
         <div className="k">Estado</div>

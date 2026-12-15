@@ -12,7 +12,8 @@
    Es presentación: cada casilla sigue llamando exactamente al
    mismo manejador de antes, con la misma clave de módulo.
    ============================================================ */
-import { useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
+import { norm } from '@/shared/lib/texto';
 import { VISTAS_TELEFONO } from '@/modules/auth/vistasTelefono';
 import { iconoDeposito } from '@/modules/inventario/depositos';
 import type { NivelEditor, PermisosAlmacenes } from '@/modules/auth/permisosAlmacen';
@@ -44,6 +45,7 @@ interface Props {
   /** El rol admin solo lo edita el admin (regla de siempre). */
   bloqueado: boolean;
   autoEstado: EstadoAutoguardado;
+  volverLabel?: string;
   onVolver: () => void;
   onToggle: (mod: ModuleKey, field: keyof ModulePermission) => void;
   onTelefono: (cambio: Partial<AccesoTelefonoRol>) => void;
@@ -61,19 +63,40 @@ const TEXTO_AUTO: Record<EstadoAutoguardado, string> = {
 
 export function RolFicha({
   rol, usuariosEnUso, permisos, telefono, almacenes, depositos,
-  readOnly, bloqueado, autoEstado,
+  readOnly, bloqueado, autoEstado, volverLabel = '← Roles',
   onVolver, onToggle, onTelefono, onDeposito, onReset, onEliminar,
 }: Props) {
   const [tema, setTema] = useState<Tema>('modulos');
   /* La ayuda de cada módulo duplicaba el alto de la tabla. Se repliega,
      y quien la necesita la abre para todo el rol de una vez. */
   const [verAyuda, setVerAyuda] = useState(false);
+  const [buscarModulo, setBuscarModulo] = useState('');
   /* Arranca con el primer grupo abierto: ni la pared de antes ni una
      pantalla de títulos sin contenido. */
   const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set(['mineral']));
   const grupos = gruposConTodos();
   const t = telefono ?? SIN_TELEFONO;
   const noEditable = readOnly || bloqueado;
+
+  const { gruposVisibles, totalModulosVisibles, buscandoModulo } = useMemo(() => {
+    const q = norm(buscarModulo);
+    if (!q) {
+      return { gruposVisibles: grupos, totalModulosVisibles: MODULES.length, buscandoModulo: false };
+    }
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const filtrados = grupos
+      .map((g) => {
+        const modulos = g.modulos.filter((k) => {
+          const info = INFO_MODULO.get(k);
+          const texto = norm(`${info?.label ?? ''} ${info?.ayuda ?? ''} ${k} ${g.label}`);
+          return tokens.every((tok) => texto.includes(tok));
+        });
+        return { ...g, modulos };
+      })
+      .filter((g) => g.modulos.length > 0);
+    const total = filtrados.reduce((acc, g) => acc + g.modulos.length, 0);
+    return { gruposVisibles: filtrados, totalModulosVisibles: total, buscandoModulo: true };
+  }, [buscarModulo, grupos]);
 
   const alternarGrupo = (key: string) => {
     setAbiertos((prev) => {
@@ -86,7 +109,7 @@ export function RolFicha({
   return (
     <div className="rol-ficha">
       <div className="rol-ficha-head">
-        <button type="button" className="btn btn-sm btn-ghost" onClick={onVolver}>← Roles</button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={onVolver}>{volverLabel}</button>
         <h2 className="rol-ficha-titulo" style={{ '--rol-color': rol.color } as CSSProperties}>
           <span className="rol-ficha-color" aria-hidden="true" />
           {rol.label}
@@ -132,19 +155,49 @@ export function RolFicha({
 
       {tema === 'modulos' && (
         <div>
-          <div className="perm-barra">
+          <div className="perm-barra" style={{ gap: '.5rem', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '.4rem', alignItems: 'center', flex: '1 1 260px', maxWidth: 420 }}>
+              <input
+                type="search"
+                className="input"
+                style={{ padding: '.36rem .65rem', fontSize: '.84rem', width: '100%' }}
+                value={buscarModulo}
+                onChange={(e) => setBuscarModulo(e.target.value)}
+                placeholder="🔍 Buscar módulo (ej. pedidos, auditoría, nómina)…"
+                aria-label="Buscar módulo dentro del rol"
+              />
+              {buscarModulo && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => setBuscarModulo('')}
+                  title="Limpiar búsqueda"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => setVerAyuda((v) => !v)} aria-expanded={verAyuda}>
               {verAyuda ? 'Ocultar la ayuda de cada módulo' : 'Mostrar la ayuda de cada módulo'}
             </button>
-            <span className="muted" style={{ fontSize: '.75rem' }}>{MODULES.length} módulos en {grupos.length} grupos</span>
+            <span className="muted" style={{ fontSize: '.75rem', marginLeft: 'auto' }}>
+              {buscandoModulo
+                ? `${totalModulosVisibles} de ${MODULES.length} módulos`
+                : `${MODULES.length} módulos en ${grupos.length} grupos`}
+            </span>
           </div>
           {/* Explica la columna: va antes de la matriz, no después. */}
           <p className="perm-nota" style={{ margin: '0 0 .75rem' }}>
             Full control incluye lectura y escritura: al marcarlo se marcan las dos.
           </p>
 
-          {grupos.map((g) => {
-            const abierto = abiertos.has(g.key);
+          {gruposVisibles.length === 0 ? (
+            <div className="card muted" style={{ padding: '1rem' }}>
+              Ningún módulo coincide con «{buscarModulo}».
+            </div>
+          ) : (
+            gruposVisibles.map((g) => {
+            const abierto = buscandoModulo || abiertos.has(g.key);
             const conAcceso = alcanceDeGrupo(permisos, g.modulos);
             return (
               <div className="perm-grupo" key={g.key}>
@@ -214,7 +267,8 @@ export function RolFicha({
                 )}
               </div>
             );
-          })}
+          })
+          )}
         </div>
       )}
 
