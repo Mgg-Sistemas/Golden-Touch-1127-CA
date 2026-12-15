@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TasaHoy } from '@/shared/lib/types';
-import { getTasaHoy, getTasasMercado, bustTasasCache, refrescarTasasSiVencido, type TasasMercado } from './tasas.repository';
+import { getTasaHoy, getTasasMercado, bustTasasCache, refrescarBinanceSiVencido, refrescarTasasSiVencido, type TasasMercado } from './tasas.repository';
 import { useRealtime } from '@/shared/lib/useRealtime';
 import { HistorialTasasModal } from './HistorialTasasModal';
 
@@ -33,14 +33,25 @@ export function TasaChip() {
 
   useEffect(() => cargar(), [cargar]);
 
-  // Actualización automática del navbar CADA HORA: intenta refrescar las tasas
-  // (BCV/Binance) si están vencidas y vuelve a leer para mostrar lo último.
+  // Al montar, al volver a la pestaña y cada 15 min: mantiene Binance P2P al día
+  // automáticamente sin esperar 11h ni recargar manualmente.
   useEffect(() => {
-    const id = setInterval(() => {
-      void refrescarTasasSiVencido().catch(() => { /* sin función / offline */ })
-        .finally(() => { bustTasasCache(); cargar(); });
-    }, 60 * 60 * 1000);
-    return () => clearInterval(id);
+    const revisar = () => {
+      void refrescarBinanceSiVencido(15)
+        .then((actualizo) => { if (actualizo) { bustTasasCache(); cargar(); } })
+        .catch(() => { /* sin función / offline */ });
+    };
+    revisar();
+    void refrescarTasasSiVencido(4)
+      .then(() => { bustTasasCache(); cargar(); })
+      .catch(() => { /* sin función / offline */ });
+
+    window.addEventListener('focus', revisar);
+    const id = setInterval(revisar, 15 * 60 * 1000);
+    return () => {
+      window.removeEventListener('focus', revisar);
+      clearInterval(id);
+    };
   }, [cargar]);
 
   // En vivo: cuando entra una tasa nueva (BCV/Binance/COP), el chip se refresca

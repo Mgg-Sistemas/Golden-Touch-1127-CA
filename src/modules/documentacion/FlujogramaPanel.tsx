@@ -250,18 +250,34 @@ export function FlujogramaPanel() {
       const dispW = pageW - margen * 2;
       const dispH = pageH - margen * 2;
 
-      // Dividir en páginas A4 verticales para mantener lectura nítida
+      // Dividir en páginas A4 respetando los límites de cada bloque (sin cortar tarjetas)
       const pxPorMm = canvas.width / dispW;
       const altoPaginaPx = Math.floor(dispH * pxPorMm);
+      const el = lienzoRef.current!;
+      const rootRect = el.getBoundingClientRect();
+      const scaleY = canvas.height / Math.max(el.scrollHeight, el.offsetHeight, 1);
+      const bloques = Array.from(el.querySelectorAll<HTMLElement>('[data-flujo-bloque]'));
+      const cortes = bloques
+        .map((b) => Math.round((b.getBoundingClientRect().bottom - rootRect.top) * scaleY))
+        .filter((y) => y > 0 && y <= canvas.height)
+        .sort((a, b) => a - b);
+
       let offsetY = 0;
       let pagina = 0;
 
-      while (offsetY < canvas.height) {
+      while (offsetY < canvas.height - 2) {
         if (pagina > 0) doc.addPage('a4', 'portrait');
         doc.setFillColor(11, 18, 32);
         doc.rect(0, 0, pageW, pageH, 'F');
 
-        const sliceH = Math.min(altoPaginaPx, canvas.height - offsetY);
+        const limite = offsetY + altoPaginaPx;
+        let siguienteY = Math.min(limite, canvas.height);
+        if (siguienteY < canvas.height) {
+          const mejorCorte = [...cortes].reverse().find((c) => c > offsetY + 40 && c <= limite);
+          if (mejorCorte) siguienteY = mejorCorte;
+        }
+
+        const sliceH = Math.max(1, siguienteY - offsetY);
         const sliceCanvas = document.createElement('canvas');
         sliceCanvas.width = canvas.width;
         sliceCanvas.height = sliceH;
@@ -275,7 +291,7 @@ export function FlujogramaPanel() {
         const sliceMmH = sliceH / pxPorMm;
         doc.addImage(sliceData, 'PNG', margen, margen, dispW, sliceMmH);
 
-        offsetY += sliceH;
+        offsetY = siguienteY;
         pagina++;
       }
 
@@ -323,6 +339,7 @@ export function FlujogramaPanel() {
         >
           {/* Encabezado oficial */}
           <div
+            data-flujo-bloque="header"
             style={{
               padding: '1.1rem 1.25rem',
               borderRadius: '12px',
@@ -368,7 +385,7 @@ export function FlujogramaPanel() {
               const st = ESTILO_TIPO[paso.tipo];
               const esUltimo = idx === PASOS.length - 1;
               return (
-                <div key={paso.etiqueta} style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <div key={paso.etiqueta} data-flujo-bloque={`paso-${idx}`} style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                   <div
                     style={{
                       width: '100%',
@@ -474,6 +491,7 @@ export function FlujogramaPanel() {
 
           {/* Síntesis de líneas de procesamiento */}
           <div
+            data-flujo-bloque="sintesis"
             style={{
               marginTop: '1.35rem',
               padding: '1rem 1.15rem',
@@ -515,6 +533,7 @@ export function FlujogramaPanel() {
 
           {/* Bloque de firmas */}
           <div
+            data-flujo-bloque="firmas"
             style={{
               marginTop: '1.35rem',
               display: 'grid',

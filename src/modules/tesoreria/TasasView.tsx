@@ -6,7 +6,7 @@ import { usePermissions } from '@/modules/auth/PermissionsContext';
 import type { TasaHoy } from '@/shared/lib/types';
 import {
   getTasaHoy, getBinance3, getTasasMercado, getCripto, getCriptoCache, getMetales, setMetalManual,
-  refrescarTasa, refrescarBinanceP2P, refrescarCop, refrescarMetales, nombreMetal,
+  refrescarTasa, refrescarBinanceP2P, refrescarBinanceSiVencido, refrescarCop, refrescarMetales, nombreMetal,
   type Binance3, type CriptoTasa, type MetalTasa, type TasasMercado,
 } from './tasas.repository';
 
@@ -80,7 +80,10 @@ export function TasasView() {
     }
   }, []);
 
-  useEffect(() => { void cargar(); }, [cargar]);
+  useEffect(() => {
+    void cargar();
+    void refrescarBinanceSiVencido(15).then((ok) => { if (ok) void cargar(); }).catch(() => {});
+  }, [cargar]);
   // En vivo (multiusuario): cambios de tasas/configuración se reflejan solos.
   useRealtime(['config', 'tasa_cambio', 'tasa_snapshot'], () => { void cargar(); });
 
