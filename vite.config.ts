@@ -36,6 +36,22 @@ function appVersion(): string {
 }
 const APP_VERSION = appVersion();
 
+function appGitInfo(): { autor: string; titulo: string; fecha: string } {
+  try {
+    const raw = execSync('git log -1 --format=%an%n%s%n%cI', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .split(/\r?\n/);
+    return {
+      autor: (raw[0] ?? '').trim(),
+      titulo: (raw[1] ?? '').trim(),
+      fecha: (raw[2] ?? '').trim(),
+    };
+  } catch {
+    return { autor: '', titulo: '', fecha: '' };
+  }
+}
+const GIT_INFO = appGitInfo();
+
 // `version.json` dejó de emitirse públicamente por seguridad (15/12/2026):
 // la detección de despliegue compara la huella del bundle en index.html.
 const precomprimirPlugin = {
@@ -59,6 +75,9 @@ export default defineConfig(({ command }) => ({
   base: command === 'build' ? (process.env.VITE_BASE_PATH ?? '/') : '/',
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(APP_VERSION),
+    'import.meta.env.VITE_APP_COMMIT_AUTHOR': JSON.stringify(GIT_INFO.autor),
+    'import.meta.env.VITE_APP_COMMIT_TITLE': JSON.stringify(GIT_INFO.titulo),
+    'import.meta.env.VITE_APP_COMMIT_DATE': JSON.stringify(GIT_INFO.fecha),
   },
   plugins: [react(), precomprimirPlugin],
   resolve: {

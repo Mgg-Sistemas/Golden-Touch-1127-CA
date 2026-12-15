@@ -41,9 +41,10 @@ function conexionPorDia(sesiones: SesionRow[]): { dia: string; min: number }[] {
 }
 
 export function AuditoriaPage() {
-  const { can } = usePermissions();
+  const { can, isAdmin } = usePermissions();
   // 11/11/2026: la entrada la decide el permiso «Auditoría» de la matriz (el admin pasa siempre por can()).
   const puedeVer = can('auditoria');
+  const puedeVerVersionGit = isAdmin || can('auditoria', 'full');
 
   const [rango, setRango] = useState<Rango>('7');
   const [desde, setDesde] = useState(restarDias(hoyISO(), 6));
@@ -342,6 +343,42 @@ export function AuditoriaPage() {
           <button className="btn btn-ghost" onClick={() => void pdfResumen()} disabled={loading}>🖨 Vista previa PDF</button>
         </div>
       </div>
+
+      {puedeVerVersionGit && (() => {
+        const env = import.meta.env as Record<string, string | undefined>;
+        const hash = (env.VITE_APP_VERSION ?? '').trim();
+        const autor = (env.VITE_APP_COMMIT_AUTHOR ?? '').trim();
+        const titulo = (env.VITE_APP_COMMIT_TITLE ?? '').trim();
+        const fechaIso = (env.VITE_APP_COMMIT_DATE ?? '').trim();
+        const fechaFmt = fechaIso ? dateTime(fechaIso) : '';
+        if (!hash && !titulo) return null;
+        return (
+          <div
+            className="card"
+            style={{
+              marginBottom: '.85rem',
+              padding: '.55rem .9rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '.65rem',
+              flexWrap: 'wrap',
+              fontSize: '.8rem',
+              background: 'var(--bg-2)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap', minWidth: 0 }}>
+              <span className="badge">🚀 Versión en vivo</span>
+              {hash && <code className="mono" style={{ fontWeight: 700, color: 'var(--primary-3, #fbbf24)' }}>{hash}</code>}
+              {titulo && <span style={{ fontWeight: 600 }}>{titulo}</span>}
+            </div>
+            <div className="muted" style={{ display: 'flex', alignItems: 'center', gap: '.65rem', flexWrap: 'wrap', fontSize: '.76rem' }}>
+              {autor && <span>👤 {autor}</span>}
+              {fechaFmt && <span>🕒 {fechaFmt}</span>}
+            </div>
+          </div>
+        );
+      })()}
 
       <RangoSelector rango={rango} setRango={setRango} desde={desde} hasta={hasta} setDesde={setDesde} setHasta={setHasta} />
 
