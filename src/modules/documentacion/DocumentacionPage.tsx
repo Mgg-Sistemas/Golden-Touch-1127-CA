@@ -10,9 +10,10 @@ import { useSession } from '@/modules/auth/authStore';
 import { usePermissions } from '@/modules/auth/PermissionsContext';
 import { DocumentosPanel } from './DocumentosPanel';
 import { NotasEnvioPanel } from './NotasEnvioPanel';
+import { FlujogramaPanel } from './FlujogramaPanel';
 import './documentacion.css';
 
-type Vista = 'documentos' | 'envios';
+type Vista = 'documentos' | 'envios' | 'flujograma';
 
 /* La vista se recuerda, como en Usuarios y Maquinaria. La primera vez abre
    en «envíos», que es el trabajo del día. */
@@ -21,7 +22,7 @@ const CLAVE_VISTA = 'gt.documentacion.v1.vista';
 function leerVista(): Vista {
   try {
     const v = localStorage.getItem(CLAVE_VISTA);
-    if (v === 'documentos' || v === 'envios') return v;
+    if (v === 'documentos' || v === 'envios' || v === 'flujograma') return v;
   } catch { /* navegador sin almacenamiento: se usa el valor por defecto */ }
   return 'envios';
 }
@@ -64,24 +65,37 @@ export function DocumentacionPage() {
           >
             🗂 Documentos
           </button>
+          <button
+            type="button" role="tab" aria-selected={vista === 'flujograma'}
+            className={vista === 'flujograma' ? 'active' : ''}
+            onClick={() => cambiarVista('flujograma')}
+          >
+            🔀 Flujograma del Proceso
+          </button>
         </div>
       </div>
 
       {/* Cada apartado se anuncia: antes solo se deducía del botón encendido. */}
       <div className="doc-apartado">
         <h2 className="doc-apartado-titulo">
-          {vista === 'envios' ? 'Notas de envío' : 'Documentos de la empresa'}
+          {vista === 'envios'
+            ? 'Notas de envío'
+            : vista === 'documentos'
+              ? 'Documentos de la empresa'
+              : 'FLUJOGRAMA DEL PROCESO DE LA ACTIVIDAD'}
         </h2>
         <p className="doc-apartado-nota">
           {vista === 'envios'
             ? 'Histórico con correlativo. Una nota nunca se borra: se anula.'
-            : 'Archivo de la empresa con su vencimiento. Se avisa 30 días antes.'}
+            : vista === 'documentos'
+              ? 'Archivo de la empresa con su vencimiento. Se avisa 30 días antes.'
+              : 'Explotación, beneficio y comercialización de Óxido de Estaño (Casiterita - SnO₂). Vista previa y descarga en PDF o Imagen.'}
         </p>
       </div>
 
-      {vista === 'documentos'
-        ? <DocumentosPanel canWrite={canWrite} actor={actor} />
-        : <NotasEnvioPanel canWrite={canWrite} actor={actor} />}
+      {vista === 'documentos' && <DocumentosPanel canWrite={canWrite} actor={actor} />}
+      {vista === 'envios' && <NotasEnvioPanel canWrite={canWrite} actor={actor} />}
+      {vista === 'flujograma' && <FlujogramaPanel />}
     </div>
   );
 }
