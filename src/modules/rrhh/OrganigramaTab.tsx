@@ -359,13 +359,13 @@ export function OrganigramaTab({ empresa, empresaNombre, canWrite, actor, actorN
   useEffect(() => {
     if (!focoNodoId) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !nodoEditando && !verHistorial && !previewUrl) {
+      if (e.key === 'Escape' && !nodoEditando && !verHistorial && !verVistaPrevia) {
         setFocoNodoId(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [focoNodoId, nodoEditando, verHistorial, previewUrl]);
+  }, [focoNodoId, nodoEditando, verHistorial, verVistaPrevia]);
 
   const toggleCompararModo = () => {
     setModoComparar((prev) => {
@@ -970,6 +970,10 @@ export function OrganigramaTab({ empresa, empresaNombre, canWrite, actor, actorN
                       nodo={raiz}
                       todos={data.nodos}
                       modoEdicion={false}
+                      mostrarEquipos={mostrarEquipos}
+                      focoNodoId={null}
+                      cadenaFocoIds={null}
+                      onToggleFoco={() => {}}
                       onEditar={() => {}}
                       onAgregarHijo={() => {}}
                       onMover={() => {}}
@@ -986,6 +990,10 @@ export function OrganigramaTab({ empresa, empresaNombre, canWrite, actor, actorN
                       todos={data.nodos}
                       profundidad={0}
                       modoEdicion={false}
+                      mostrarEquipos={mostrarEquipos}
+                      focoNodoId={null}
+                      cadenaFocoIds={null}
+                      onToggleFoco={() => {}}
                       onEditar={() => {}}
                       onAgregarHijo={() => {}}
                       onMover={() => {}}

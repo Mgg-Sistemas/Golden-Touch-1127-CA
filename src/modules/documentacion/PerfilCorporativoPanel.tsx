@@ -752,7 +752,7 @@ export function PerfilCorporativoPanel() {
         <Modal
           title={`Vista previa PNG · ${previewNombre}`}
           onClose={() => setPreviewUrl(null)}
-          wide
+          size="xl"
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '.85rem' }}>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '.5rem' }}>
