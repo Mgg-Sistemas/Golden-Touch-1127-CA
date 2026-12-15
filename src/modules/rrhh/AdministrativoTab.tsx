@@ -9,6 +9,7 @@ import { useRealtime } from '@/shared/lib/useRealtime';
 import type { EmpresaRrhh, Personal, RrhhEvento } from '@/shared/lib/types';
 import { listPersonal } from './personal.repository';
 import { listEventos, crearEvento, eliminarEvento, type EventoInput } from './eventos.repository';
+import { SolicitudPermisoModal } from './SolicitudPermisoModal';
 
 const TIPOS: { key: RrhhEvento['tipo']; label: string; conMonto?: boolean; conDias?: boolean }[] = [
   { key: 'vacacion', label: 'Vacaciones', conDias: true },
@@ -43,6 +44,7 @@ export function AdministrativoTab({ empresa, canWrite, actor, actorName }: { emp
   const [porBorrar, setPorBorrar] = useState<RrhhEvento | null>(null);
   const [fDesde, setFDesde] = useState('');
   const [fHasta, setFHasta] = useState('');
+  const [modalPermiso, setModalPermiso] = useState<RrhhEvento | 'nuevo' | null>(null);
 
   const recargar = useCallback(async () => {
     setLoading(true);
@@ -156,19 +158,40 @@ export function AdministrativoTab({ empresa, canWrite, actor, actorName }: { emp
                   {TIPOS.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                 </select>
               </div>
-              <div className="form-row"><label>Desde</label><input className="input" type="date" value={form.fecha_desde ?? ''} max={form.fecha_hasta || undefined} onChange={(e) => cambiarFecha('fecha_desde', e.target.value)} /></div>
-              <div className="form-row"><label>Hasta</label><input className="input" type="date" value={form.fecha_hasta ?? ''} min={form.fecha_desde || undefined} onChange={(e) => cambiarFecha('fecha_hasta', e.target.value)} /></div>
-              {/* Días: controlado a propósito — se autocompleta al cambiar las fechas (cambiarFecha), por eso necesita reflejar el estado en el DOM. */}
-              {tipoCfg?.conDias && <div className="form-row"><label>Días</label><input className="input mono" type="number" name="ev-dias" min={0} step="any" value={form.dias ?? ''} onChange={(e) => setForm((f) => ({ ...f, dias: e.target.value === '' ? null : Number(e.target.value) }))} /></div>}
-              {tipoCfg?.conMonto && <div className="form-row"><label>Monto (USD)</label><input className="input mono" type="number" name="ev-monto" min={0} step="any" defaultValue={form.monto ?? ''} onChange={(e) => setForm((f) => ({ ...f, monto: e.target.value === '' ? null : Number(e.target.value) }))} /></div>}
-              <div className="form-row" style={{ gridColumn: '1 / -1' }}><label>Descripción</label><input className="input" name="ev-descripcion" defaultValue={form.descripcion ?? ''} onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))} placeholder="Detalle del registro" /></div>
+              {form.tipo !== 'permiso' && (
+                <>
+                  <div className="form-row"><label>Desde</label><input className="input" type="date" value={form.fecha_desde ?? ''} max={form.fecha_hasta || undefined} onChange={(e) => cambiarFecha('fecha_desde', e.target.value)} /></div>
+                  <div className="form-row"><label>Hasta</label><input className="input" type="date" value={form.fecha_hasta ?? ''} min={form.fecha_desde || undefined} onChange={(e) => cambiarFecha('fecha_hasta', e.target.value)} /></div>
+                  {/* Días: controlado a propósito — se autocompleta al cambiar las fechas (cambiarFecha), por eso necesita reflejar el estado en el DOM. */}
+                  {tipoCfg?.conDias && <div className="form-row"><label>Días</label><input className="input mono" type="number" name="ev-dias" min={0} step="any" value={form.dias ?? ''} onChange={(e) => setForm((f) => ({ ...f, dias: e.target.value === '' ? null : Number(e.target.value) }))} /></div>}
+                  {tipoCfg?.conMonto && <div className="form-row"><label>Monto (USD)</label><input className="input mono" type="number" name="ev-monto" min={0} step="any" defaultValue={form.monto ?? ''} onChange={(e) => setForm((f) => ({ ...f, monto: e.target.value === '' ? null : Number(e.target.value) }))} /></div>}
+                  <div className="form-row" style={{ gridColumn: '1 / -1' }}><label>Descripción</label><input className="input" name="ev-descripcion" defaultValue={form.descripcion ?? ''} onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))} placeholder="Detalle del registro" /></div>
+                </>
+              )}
             </div>
-            {diasRango > 0 && (
+            {form.tipo !== 'permiso' && diasRango > 0 && (
               <div className="muted" style={{ marginTop: '.4rem', fontSize: '.84rem' }}>
                 📅 <strong>{diasRango}</strong> día(s) seleccionados en el rango.
               </div>
             )}
-            <div style={{ marginTop: '.5rem' }}><button type="submit" className="btn btn-primary" disabled={guardando}>{guardando ? 'Guardando…' : '+ Registrar'}</button></div>
+            <div style={{ marginTop: '.5rem' }}>
+              {form.tipo === 'permiso' ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ minHeight: 44 }}
+                  onClick={() => {
+                    if (!form.personal_id) { setError('Elige el trabajador.'); return; }
+                    setError(null);
+                    setModalPermiso('nuevo');
+                  }}
+                >
+                  Continuar → Permiso
+                </button>
+              ) : (
+                <button type="submit" className="btn btn-primary" disabled={guardando}>{guardando ? 'Guardando…' : '+ Registrar'}</button>
+              )}
+            </div>
           </div>
         </form>
       )}
@@ -239,6 +262,23 @@ export function AdministrativoTab({ empresa, canWrite, actor, actorName }: { emp
           }
           onConfirm={() => { void borrar(porBorrar); }}
           onCancel={() => setPorBorrar(null)}
+        />
+      )}
+      {modalPermiso && (
+        <SolicitudPermisoModal
+          personal={personal}
+          personalId={modalPermiso === 'nuevo' ? form.personal_id : modalPermiso.personal_id}
+          empresa={empresa}
+          evento={modalPermiso === 'nuevo' ? null : modalPermiso}
+          actor={actor}
+          actorName={actorName}
+          onClose={() => setModalPermiso(null)}
+          onGuardado={() => {
+            setModalPermiso(null);
+            setForm((f) => ({ ...VACIO, tipo: f.tipo }));
+            setFormKey((k) => k + 1);
+            void recargar();
+          }}
         />
       )}
     </div>

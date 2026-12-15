@@ -1807,9 +1807,49 @@ export interface NominaRenglon {
 }
 
 /** Evento administrativo de RRHH (Fase 3): vacaciones, permisos, utilidades, notas. */
+export interface DatosTrabajadorPermiso {
+  nombre: string;
+  apellido: string;
+  cedula: string;
+  cargo: string;
+  departamento: string;
+  telefono: string;
+}
+
+export interface DatosJefeDepartamentoPermiso {
+  personal_id?: string | null;
+  nombre: string;
+  apellido: string;
+  cedula?: string;
+  cargo?: string;
+  departamento?: string;
+}
+
+export interface AdjuntoPermisoLaboral {
+  path: string;
+  filename: string;
+  size?: number | null;
+  type?: string | null;
+}
+
+export interface SolicitudPermisoLaboral {
+  fecha_solicitud: string;
+  fecha_inicio: string;
+  fecha_fin: string;
+  tiempo_solicitado: string;
+  horario: string;
+  motivo: string;
+  compromiso: string;
+  trabajador: DatosTrabajadorPermiso;
+  empresa: string;
+  requiere_firma_jefe?: boolean;
+  jefe_departamento?: DatosJefeDepartamentoPermiso | null;
+}
+
 export interface RrhhEvento {
   id: string;
   personal_id: string;
+  empresa?: string | null;
   tipo: 'vacacion' | 'permiso' | 'utilidad' | 'nota';
   fecha_desde?: string | null;
   fecha_hasta?: string | null;
@@ -1821,6 +1861,8 @@ export interface RrhhEvento {
   nomina_renglon_id?: string | null;
   creado_por?: string | null;
   actor_name?: string | null;
+  solicitud?: SolicitudPermisoLaboral | null;
+  adjuntos?: AdjuntoPermisoLaboral[] | null;
   created_at: string;
 }
 
