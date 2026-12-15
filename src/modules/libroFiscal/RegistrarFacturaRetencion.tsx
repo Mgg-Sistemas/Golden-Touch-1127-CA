@@ -1077,9 +1077,17 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
   const tiposLineas = lineas.map((l) => l.tipo).join(',');
   useEffect(() => {
     let vivo = true;
-    configDeFecha(configBase, facturaFecha, tiposLineas ? (tiposLineas.split(',') as TipoImpuesto[]) : [])
+    const tieneFechaFactura = /^\d{4}-\d{2}-\d{2}$/.test(facturaFecha);
+    const fechaConsulta = tieneFechaFactura ? facturaFecha : new Date().toISOString().slice(0, 10);
+    configDeFecha(configBase, fechaConsulta, tiposLineas ? (tiposLineas.split(',') as TipoImpuesto[]) : [])
       .then((c) => { if (vivo) { setConfig(c); setAvisoFecha(null); } })
-      .catch((e) => { if (vivo) { setConfig(configBase); setAvisoFecha(e instanceof Error ? e.message : 'No se pudieron leer los valores de esa fecha.'); } });
+      .catch((e) => {
+        if (!vivo) return;
+        setConfig(configBase);
+        setAvisoFecha(tieneFechaFactura
+          ? (e instanceof Error ? e.message : 'No se pudieron leer los valores de esa fecha.')
+          : null);
+      });
     return () => { vivo = false; };
   }, [configBase, facturaFecha, tiposLineas]);
 
