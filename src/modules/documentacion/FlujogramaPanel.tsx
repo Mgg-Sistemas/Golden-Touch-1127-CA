@@ -1,22 +1,31 @@
 /* ============================================================
    Golden Touch · Documentación · Flujograma del Proceso de la Actividad
    Explotación, beneficio y comercialización de Óxido de Estaño
-   (Casiterita - SnO₂). Con vista previa y descarga en Imagen (PNG) y PDF.
+   (Casiterita - SnO₂). Flujograma visual e interactivo con vista
+   previa previa a descarga en Imagen (PNG) y PDF sin cortes.
    ============================================================ */
-import { useRef, useState } from 'react';
-import { toast } from '@/shared/ui/Toast';
+import { useMemo, useRef, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
+import { toast } from '@/shared/ui/Toast';
 import { previewPdf } from '@/shared/lib/reportePreview';
 
 type TipoPaso = 'inicio' | 'proceso' | 'decision' | 'documento' | 'fin';
+type MacroFase = 'todas' | 'exploracion' | 'planta' | 'separacion' | 'cierre';
 
 interface PasoFlujograma {
+  id: string;
+  numero: string;
+  macro: Exclude<MacroFase, 'todas'>;
+  icono: string;
   etiqueta: string;
   titulo: string;
   tipo: TipoPaso;
+  datosClave: string[];
   puntos: string[];
+  entrada?: string;
+  salida?: string;
   ramas?: {
-    ramaA: { titulo: string; detalle: string };
+    ramaA: { titulo: string; detalle: string; retorno: string };
     ramaB: { titulo: string; detalle: string; conector: string };
   };
 }
@@ -30,21 +39,43 @@ const FICHA_TECNICA = [
   { label: 'REP. LEGAL', valor: 'Orlando Simón Molina Chacón (V-13.847.053)' },
 ];
 
+const MACRO_FASES: { id: MacroFase; label: string; icono: string }[] = [
+  { id: 'todas', label: 'Proceso completo (10 etapas)', icono: '🗺' },
+  { id: 'exploracion', label: 'Exploración y Extracción', icono: '⛏' },
+  { id: 'planta', label: 'Planta y Gravimetría', icono: '⚙' },
+  { id: 'separacion', label: 'Separación y Control CVM', icono: '⚡' },
+  { id: 'cierre', label: 'Cierre Ambiental', icono: '🌱' },
+];
+
 const PASOS: PasoFlujograma[] = [
   {
+    id: 'p1',
+    numero: '01',
+    macro: 'exploracion',
+    icono: '🧭',
     etiqueta: 'INICIO · FASES 1 Y 2',
     titulo: 'EXPLORACIÓN GEOLÓGICA-GEOFÍSICA, TOPOGRAFÍA Y PERMISOLOGÍA AMBIENTAL',
     tipo: 'inicio',
+    datosClave: ['249,72 ha', '24 picas (25,11 km)', '82 perfiles ERT/IP', 'AOT / AARN MINEC'],
+    entrada: 'Poligonal Área Casiterita 002',
+    salida: 'Área delimitada y autorizada',
     puntos: [
       'Levantamiento topográfico (GNSS diferencial / Fotogrametría VANT en 249,72 ha) y red de 24 picas (25,11 km).',
-      'Prospección geoquímica por calicatas (1x1x1 m, malla 100x100 m) y 82 perfiles de Tomografía Eléctrica Dipolo-Dipolo (ERT/IP).',
+      'Prospección geoquímica por calicatas (1×1×1 m, malla 100×100 m) y 82 perfiles de Tomografía Eléctrica Dipolo-Dipolo (ERT/IP).',
       'Tramitación y cumplimiento de Autorizaciones Ambientales (AOT / AARN) ante el MINEC y Alianza Estratégica con la CVM.',
     ],
   },
   {
+    id: 'p2',
+    numero: '02',
+    macro: 'exploracion',
+    icono: '🚜',
     etiqueta: 'PROCESO 1 · FASE 3',
     titulo: 'ACONDICIONAMIENTO DEL ÁREA, VIALIDAD Y REMOCIÓN DE CAPA VEGETAL',
     tipo: 'proceso',
+    datosClave: ['Episuelo 20–50 cm', 'Vías 3,5 km + 1,4 km', 'Ancho 6 m'],
+    entrada: 'Terreno autorizado',
+    salida: 'Frentes habilitados y episuelo resguardado',
     puntos: [
       'Deforestación controlada y remoción de capa vegetal o episuelo (espesor de 20 a 50 cm) con resguardo en el Patio de Disposición de Episuelo y Restos Vegetales para posterior restauración ambiental.',
       'Acondicionamiento y patroleo de 2 vías de acceso y acarreo interno (3,5 km y 1,4 km; ancho 6 m) y cunetas de drenaje.',
@@ -52,9 +83,16 @@ const PASOS: PasoFlujograma[] = [
     ],
   },
   {
+    id: 'p3',
+    numero: '03',
+    macro: 'exploracion',
+    icono: '⛏',
     etiqueta: 'PROCESO 2 · FASES 4 Y 5',
     titulo: 'EXPLOTACIÓN (EXTRACCIÓN) Y ACARREO DE MATERIAL PRIMARIO DE CASITERITA',
     tipo: 'proceso',
+    datosClave: ['Cielo Abierto y Subterránea', 'Volvo 220/240 · Komatsu 220 · D9R'],
+    entrada: 'Frentes mineros activos',
+    salida: 'Material primario en Patio de Acopio',
     puntos: [
       'Explotación de Óxido de Estaño (Casiterita de aluvión y veta en pegmatitas/cuarzo-monzonita) mediante método de Mediana Minería a Cielo Abierto y Subterránea.',
       'Remoción y disposición de material estéril hacia el Área de Escombrera autorizada.',
@@ -62,27 +100,48 @@ const PASOS: PasoFlujograma[] = [
     ],
   },
   {
+    id: 'p4',
+    numero: '04',
+    macro: 'planta',
+    icono: '🪨',
     etiqueta: 'PROCESO 3 · FASE 6',
     titulo: 'ALIMENTACIÓN, TRITURACIÓN Y MOLIENDA PRIMARIA (ÁREA DE PLANTA: 1.600 m²)',
     tipo: 'proceso',
+    datosClave: ['Planta 1.600 m²', 'Trituración 540 m²', 'Roca ≥ 50 mm'],
+    entrada: 'Material primario (veta / aluvión)',
+    salida: 'Mineral liberado sin exceso de finos',
     puntos: [
       'Ingreso del material mineralizado en roca y piedras (>= 50 mm) al sector de Trituración y Molienda (540 m²).',
       'Reducción granulométrica en Trituradora y Molino de Mandíbula / Varillas para liberar los cristales de Casiterita (SnO₂), controlando la friabilidad del mineral para evitar el exceso de finos.',
     ],
   },
   {
+    id: 'p5',
+    numero: '05',
+    macro: 'planta',
+    icono: '🔎',
     etiqueta: 'PROCESO 4 · FASE 6',
     titulo: 'CRIBADO Y CLASIFICACIÓN GRANULOMÉTRICA',
     tipo: 'proceso',
+    datosClave: ['Mallas graduadas', 'Gruesos y Finos'],
+    entrada: 'Material triturado o aluvional directo',
+    salida: 'Fracciones homogéneas clasificadas',
     puntos: [
       'Paso del material triturado (o material aluvional directo) por cribadores con mallas de distinta abertura.',
       'Separación de partículas en fracciones de tamaño homogéneo (gruesos y finos) para optimizar la recuperación gravimétrica.',
     ],
   },
   {
+    id: 'p6',
+    numero: '06',
+    macro: 'planta',
+    icono: '💎',
     etiqueta: 'PROCESO 5 · FASE 6',
     titulo: 'CONCENTRACIÓN GRAVIMÉTRICA (SEPARADORES JIGS / LAVADORAS JIM Y MESAS VIBRADORAS)',
     tipo: 'proceso',
+    datosClave: ['100% Físico (sin químicos)', 'Mallas 2 mm', 'Jigs + Mesas Vibradoras'],
+    entrada: 'Fracciones clasificadas',
+    salida: 'Corrientes salientes del circuito gravimétrico',
     puntos: [
       'Separación física por diferencia de densidad (alta densidad de la Casiterita SnO₂ frente a la ganga), libre de sustancias químicas prohibidas.',
       'Lavadoras Jigs equipadas con mallas de 2 mm de abertura: producción de concentrado inferior (+1 mm a -2 mm) y lechos de cama (+2 a 6 mm, +6 a 12 mm, +12 a 18 mm y +18 a 25 mm).',
@@ -90,27 +149,40 @@ const PASOS: PasoFlujograma[] = [
     ],
   },
   {
+    id: 'p7',
+    numero: '07',
+    macro: 'separacion',
+    icono: '🔀',
     etiqueta: 'DECISIÓN · CONTROL DE FLUJO',
     titulo: '¿CLASIFICACIÓN DE CORRIENTES SALIENTES DEL CIRCUITO GRAVIMÉTRICO?',
     tipo: 'decision',
+    datosClave: ['Bifurcación de flujo', 'Recirculación de agua', 'Pre-concentrado'],
     puntos: [],
     ramas: {
       ramaA: {
         titulo: 'RAMA A — Lodos y fluidos (< 1 mm / -1 mm) / Colas',
         detalle:
-          'Se bombean directamente a la Tanquilla de Sedimentación y Drenaje 1 (369.650 E / 834.291 N) y a las Lagunas de Colas 1, 2 y 3 (369.452 E / 834.163 N) para decantación de sólidos y reciclaje/recirculación de agua hacia la planta.',
+          'Se bombean directamente a la Tanquilla de Sedimentación y Drenaje 1 (369.650 E / 834.291 N) y a las Lagunas de Colas 1, 2 y 3 (369.452 E / 834.163 N) para decantación de sólidos.',
+        retorno: '♻ Reciclaje / recirculación de agua limpia hacia planta',
       },
       ramaB: {
-        titulo: 'RAMA B — Pre-concentrado de minerales pesados (Casiterita + minerales asociados)',
-        detalle: 'Continúa a la etapa de Secado y Separación Magnética / Electrostática de Alta Tensión.',
+        titulo: 'RAMA B — Pre-concentrado de minerales pesados',
+        detalle: 'Casiterita + minerales asociados pesados continúan hacia Secado y Separación Magnética / Electrostática de Alta Tensión.',
         conector: 'Pre-concentrado de Casiterita',
       },
     },
   },
   {
+    id: 'p8',
+    numero: '08',
+    macro: 'separacion',
+    icono: '⚡',
     etiqueta: 'PROCESO 6 · FASE 6',
     titulo: 'SECADO Y SEPARACIÓN MAGNÉTICA / ELECTROSTÁTICA DE ALTA TENSIÓN',
     tipo: 'proceso',
+    datosClave: ['150–300 rpm', '24–26 kV', 'Ley > 60% SnO₂'],
+    entrada: 'Pre-concentrado gravimétrico',
+    salida: 'Concentrado comercial > 60% SnO₂',
     puntos: [
       'Secado del pre-concentrado y alimentación al Separador Magnético y Electrostático por Bombardeo de Iones (tambor a 150-300 rpm, voltaje de 24 a 26 kV).',
       'Separación de minerales asociados presentes en el sector Peramanal (ilmenita, magnetita, hematita, óxidos de hierro-titanio y rutilo).',
@@ -118,9 +190,16 @@ const PASOS: PasoFlujograma[] = [
     ],
   },
   {
+    id: 'p9',
+    numero: '09',
+    macro: 'separacion',
+    icono: '📋',
     etiqueta: 'DOCUMENTO · CONTROL CVM',
     titulo: 'CUANTIFICACIÓN, PESAJE, RESGUARDO Y COMERCIALIZACIÓN',
     tipo: 'documento',
+    datosClave: ['Libro Control CVM', 'Guía de Movilización', 'Alianza CVM'],
+    entrada: 'Concentrado de Casiterita en lotes',
+    salida: 'Comercialización / Exportación trazable',
     puntos: [
       'Pesaje, muestreo de ley, envasado e identificación por lotes del concentrado de Óxido de Estaño.',
       'Asiento obligatorio en el Libro de Control de Producción CVM, liquidación de alícuotas/regalías y emisión de Guía de Movilización.',
@@ -128,9 +207,16 @@ const PASOS: PasoFlujograma[] = [
     ],
   },
   {
+    id: 'p10',
+    numero: '10',
+    macro: 'cierre',
+    icono: '🌱',
     etiqueta: 'FIN · FASE 7',
     titulo: 'CIERRE DE MINA, DESMANTELAMIENTO Y RECUPERACIÓN AMBIENTAL PROGRESIVA',
     tipo: 'fin',
+    datosClave: ['Reposición de episuelo', 'Vivero 369.546 E / 834.183 N', 'Reforestación autóctona'],
+    entrada: 'Frentes intervenidos culminados',
+    salida: 'Área restaurada ambientalmente',
     puntos: [
       'Reconformación geomorfológica de frentes intervenidos, reposición del episuelo almacenado y reforestación con especies autóctonas producidas en el Vivero del Proyecto (Coord. UTM: 369.546 E / 834.183 N).',
     ],
@@ -139,58 +225,106 @@ const PASOS: PasoFlujograma[] = [
 
 const LINEAS_SINTESIS = [
   {
-    nombre: 'Línea 1 (Material Aluvional)',
+    nombre: 'Línea 1 · Material Aluvional',
+    color: '#38bdf8',
     etapas: ['Cribado', 'Jigging (Lavadoras Jim)', 'Mesas Vibradoras', 'Concentración Magnética'],
   },
   {
-    nombre: 'Línea 2 (Material de Veta / Roca Primaria)',
+    nombre: 'Línea 2 · Material de Veta / Roca Primaria',
+    color: '#fbbf24',
     etapas: ['Trituración y Molienda', 'Cribado', 'Jigging (Lavadoras Jim)', 'Mesas Vibradoras', 'Concentración Magnética'],
   },
 ];
 
-const ESTILO_TIPO: Record<TipoPaso, { border: string; headerBg: string; badgeBg: string; text: string }> = {
+const ESTILO_TIPO: Record<TipoPaso, { border: string; headerBg: string; badgeBg: string; text: string; numBg: string }> = {
   inicio: {
-    border: 'rgba(245, 158, 11, 0.72)',
-    headerBg: 'linear-gradient(135deg, rgba(245, 158, 11, 0.25), rgba(217, 119, 6, 0.14))',
-    badgeBg: 'rgba(245, 158, 11, 0.2)',
+    border: 'rgba(245, 158, 11, 0.78)',
+    headerBg: 'linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(217, 119, 6, 0.12))',
+    badgeBg: 'rgba(245, 158, 11, 0.22)',
     text: '#fbbf24',
+    numBg: '#f59e0b',
   },
   proceso: {
-    border: 'rgba(59, 130, 246, 0.5)',
-    headerBg: 'linear-gradient(135deg, rgba(59, 130, 246, 0.2), rgba(37, 99, 235, 0.1))',
-    badgeBg: 'rgba(59, 130, 246, 0.18)',
+    border: 'rgba(59, 130, 246, 0.55)',
+    headerBg: 'linear-gradient(135deg, rgba(59, 130, 246, 0.22), rgba(37, 99, 235, 0.1))',
+    badgeBg: 'rgba(59, 130, 246, 0.2)',
     text: '#60a5fa',
+    numBg: '#3b82f6',
   },
   decision: {
-    border: 'rgba(168, 85, 247, 0.65)',
-    headerBg: 'linear-gradient(135deg, rgba(168, 85, 247, 0.24), rgba(126, 34, 206, 0.12))',
-    badgeBg: 'rgba(168, 85, 247, 0.2)',
+    border: 'rgba(168, 85, 247, 0.7)',
+    headerBg: 'linear-gradient(135deg, rgba(168, 85, 247, 0.26), rgba(126, 34, 206, 0.12))',
+    badgeBg: 'rgba(168, 85, 247, 0.22)',
     text: '#c084fc',
+    numBg: '#a855f7',
   },
   documento: {
-    border: 'rgba(16, 185, 129, 0.55)',
-    headerBg: 'linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(5, 150, 105, 0.1))',
-    badgeBg: 'rgba(16, 185, 129, 0.18)',
+    border: 'rgba(16, 185, 129, 0.6)',
+    headerBg: 'linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(5, 150, 105, 0.1))',
+    badgeBg: 'rgba(16, 185, 129, 0.2)',
     text: '#34d399',
+    numBg: '#10b981',
   },
   fin: {
-    border: 'rgba(20, 184, 166, 0.65)',
-    headerBg: 'linear-gradient(135deg, rgba(20, 184, 166, 0.24), rgba(13, 148, 136, 0.12))',
-    badgeBg: 'rgba(20, 184, 166, 0.2)',
+    border: 'rgba(20, 184, 166, 0.7)',
+    headerBg: 'linear-gradient(135deg, rgba(20, 184, 166, 0.26), rgba(13, 148, 136, 0.12))',
+    badgeBg: 'rgba(20, 184, 166, 0.22)',
     text: '#2dd4bf',
+    numBg: '#14b8a6',
   },
 };
 
 export function FlujogramaPanel() {
-  const lienzoRef = useRef<HTMLDivElement | null>(null);
-  const [exportando, setExportando] = useState<'png' | 'pdf' | 'preview' | null>(null);
+  const lienzoExportRef = useRef<HTMLDivElement | null>(null);
+  const [exportando, setExportando] = useState<'png' | 'pdf' | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
+  // Estado interactivo de pantalla (la exportación siempre usa el flujograma completo y expandido)
+  const [macroFiltro, setMacroFiltro] = useState<MacroFase>('todas');
+  const [vista, setVista] = useState<'flujo' | 'tarjetas'>('flujo');
+  const [busqueda, setBusqueda] = useState('');
+  const [activoId, setActivoId] = useState<string>('p1');
+  const [colapsados, setColapsados] = useState<Record<string, boolean>>({});
+
+  const pasosVisibles = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return PASOS.filter((p) => {
+      if (macroFiltro !== 'todas' && p.macro !== macroFiltro) return false;
+      if (!q) return true;
+      const texto = [
+        p.etiqueta,
+        p.titulo,
+        ...p.datosClave,
+        ...p.puntos,
+        p.ramas?.ramaA.titulo ?? '',
+        p.ramas?.ramaA.detalle ?? '',
+        p.ramas?.ramaB.titulo ?? '',
+        p.ramas?.ramaB.detalle ?? '',
+      ].join(' ').toLowerCase();
+      return texto.includes(q);
+    });
+  }, [macroFiltro, busqueda]);
+
+  const togglePaso = (id: string) => {
+    setActivoId(id);
+    setColapsados((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const expandirTodos = (expandir: boolean) => {
+    if (expandir) {
+      setColapsados({});
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const p of PASOS) next[p.id] = true;
+      setColapsados(next);
+    }
+  };
+
   const capturarCanvas = async () => {
-    const el = lienzoRef.current;
-    if (!el) throw new Error('Lienzo del flujograma no disponible.');
+    const el = lienzoExportRef.current;
+    if (!el) throw new Error('Lienzo de exportación no disponible.');
     const html2canvas = (await import('html2canvas')).default;
-    const ancho = Math.max(el.scrollWidth, el.offsetWidth, 900);
+    const ancho = Math.max(el.scrollWidth, el.offsetWidth, 1020);
     const alto = Math.max(el.scrollHeight, el.offsetHeight, 600);
     return html2canvas(el, {
       backgroundColor: '#0b1220',
@@ -208,37 +342,19 @@ export function FlujogramaPanel() {
 
   const nombreBase = `Flujograma_Proceso_GT_${new Date().toISOString().slice(0, 10)}`;
 
-  const handleVistaPrevia = async () => {
-    setExportando('preview');
+  const handleVistaPreviaImagen = async () => {
+    setExportando('png');
     try {
       const canvas = await capturarCanvas();
       setPreviewUrl(canvas.toDataURL('image/png'));
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'No se pudo generar la vista previa', 'error');
+      toast(e instanceof Error ? e.message : 'No se pudo generar la vista previa de imagen', 'error');
     } finally {
       setExportando(null);
     }
   };
 
-  const handleDescargarImagen = async () => {
-    setExportando('png');
-    try {
-      const canvas = await capturarCanvas();
-      const url = canvas.toDataURL('image/png');
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${nombreBase}.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'No se pudo descargar la imagen', 'error');
-    } finally {
-      setExportando(null);
-    }
-  };
-
-  const handleDescargarPdf = async () => {
+  const handleVistaPreviaPdf = async () => {
     setExportando('pdf');
     try {
       const canvas = await capturarCanvas();
@@ -247,14 +363,14 @@ export function FlujogramaPanel() {
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const pageW = doc.internal.pageSize.getWidth();
       const pageH = doc.internal.pageSize.getHeight();
-      const margen = 6;
+      const margen = 7;
       const dispW = pageW - margen * 2;
-      const dispH = pageH - margen * 2;
+      const dispH = pageH - margen * 2 - 5;
 
-      // Dividir en páginas A4 respetando los límites de cada bloque (sin cortar tarjetas)
+      // Dividir en páginas A4 respetando estrictamente los límites de cada bloque (sin cortar tarjetas)
       const pxPorMm = canvas.width / dispW;
       const altoPaginaPx = Math.floor(dispH * pxPorMm);
-      const el = lienzoRef.current!;
+      const el = lienzoExportRef.current!;
       const rootRect = el.getBoundingClientRect();
       const scaleY = canvas.height / Math.max(el.scrollHeight, el.offsetHeight, 1);
       const bloques = Array.from(el.querySelectorAll<HTMLElement>('[data-flujo-bloque]'));
@@ -292,6 +408,17 @@ export function FlujogramaPanel() {
         const sliceMmH = sliceH / pxPorMm;
         doc.addImage(sliceData, 'PNG', margen, margen, dispW, sliceMmH);
 
+        // Pie de página discreto
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(148, 163, 184);
+        doc.text(
+          `GOLDEN TOUCH 1127, C.A. · Flujograma del Proceso · Página ${pagina + 1}`,
+          pageW / 2,
+          pageH - 3.5,
+          { align: 'center' },
+        );
+
         offsetY = siguienteY;
         pagina++;
       }
@@ -304,292 +431,574 @@ export function FlujogramaPanel() {
     }
   };
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      {/* Barra de acciones */}
-      <div className="card" style={{ padding: '.85rem 1.1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.75rem', flexWrap: 'wrap' }}>
-        <div className="muted" style={{ fontSize: '.86rem' }}>
-          Documento oficial de proceso productivo y minero · <strong>GOLDEN TOUCH 1127, C.A.</strong>
-        </div>
-        <div style={{ display: 'flex', gap: '.45rem', flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => void handleVistaPrevia()} disabled={exportando !== null}>
-            {exportando === 'preview' ? '⏳ Generando…' : '👁 Vista previa'}
-          </button>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => void handleDescargarImagen()} disabled={exportando !== null}>
-            {exportando === 'png' ? '⏳ PNG…' : '🖼 Descargar Imagen (PNG)'}
-          </button>
-          <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleDescargarPdf()} disabled={exportando !== null}>
-            {exportando === 'pdf' ? '⏳ PDF…' : '📄 Descargar / Imprimir PDF'}
-          </button>
-        </div>
-      </div>
-
-      {/* Lienzo del flujograma */}
-      <div className="card" style={{ padding: '1rem', overflowX: 'auto', background: '#0b1220' }}>
+  const renderContenido = (modoExportacion: boolean) => {
+    const lista = modoExportacion ? PASOS : pasosVisibles;
+    return (
+      <div
+        style={{
+          maxWidth: '1040px',
+          minWidth: modoExportacion ? '1020px' : '740px',
+          margin: '0 auto',
+          padding: '1.35rem 1.6rem',
+          background: '#0b1220',
+          color: '#f8fafc',
+          borderRadius: '14px',
+        }}
+      >
+        {/* Membrete y ficha técnica */}
         <div
-          ref={lienzoRef}
+          data-flujo-bloque="header"
           style={{
-            maxWidth: '1040px',
-            minWidth: '760px',
-            margin: '0 auto',
-            padding: '1.5rem 1.75rem',
-            background: '#0b1220',
-            color: '#f8fafc',
+            padding: '1.1rem 1.25rem',
             borderRadius: '12px',
+            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(15, 23, 42, 0.94))',
+            border: '1.5px solid rgba(245, 158, 11, 0.65)',
+            marginBottom: '1.1rem',
           }}
         >
-          {/* Encabezado oficial */}
-          <div
-            data-flujo-bloque="header"
-            style={{
-              padding: '1.1rem 1.25rem',
-              borderRadius: '12px',
-              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(15, 23, 42, 0.92))',
-              border: '1.5px solid rgba(245, 158, 11, 0.6)',
-              marginBottom: '1.35rem',
-            }}
-          >
-            <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
-              <div style={{ fontSize: '.76rem', fontWeight: 700, letterSpacing: '.12em', color: '#fbbf24', textTransform: 'uppercase' }}>
-                SOCIEDAD MERCANTIL GOLDEN TOUCH 1127, C.A. · SISTEMA DE GESTIÓN DOCUMENTAL
-              </div>
-              <h2 style={{ margin: '.25rem 0 .2rem', fontSize: '1.4rem', fontWeight: 800, color: '#f8fafc' }}>
-                FLUJOGRAMA DEL PROCESO DE LA ACTIVIDAD
-              </h2>
-              <div style={{ fontSize: '.92rem', fontWeight: 600, color: '#e2e8f0' }}>
-                EXPLOTACIÓN, BENEFICIO Y COMERCIALIZACIÓN DE ÓXIDO DE ESTAÑO (CASITERITA - SnO₂)
-              </div>
+          <div style={{ textAlign: 'center', marginBottom: '.95rem' }}>
+            <div style={{ fontSize: '.74rem', fontWeight: 700, letterSpacing: '.12em', color: '#fbbf24', textTransform: 'uppercase' }}>
+              SOCIEDAD MERCANTIL GOLDEN TOUCH 1127, C.A. · SISTEMA DE GESTIÓN DOCUMENTAL
             </div>
-
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                gap: '.5rem .85rem',
-                paddingTop: '.85rem',
-                borderTop: '1px solid rgba(245, 158, 11, 0.35)',
-                fontSize: '.8rem',
-              }}
-            >
-              {FICHA_TECNICA.map((item) => (
-                <div key={item.label} style={{ background: 'rgba(15, 23, 42, 0.72)', padding: '.45rem .65rem', borderRadius: '8px', border: '1px solid rgba(148,163,184,0.18)' }}>
-                  <span style={{ color: '#fbbf24', fontWeight: 700 }}>{item.label}: </span>
-                  <span style={{ color: '#f1f5f9' }}>{item.valor}</span>
-                </div>
-              ))}
+            <h2 style={{ margin: '.25rem 0 .2rem', fontSize: '1.38rem', fontWeight: 800, color: '#f8fafc' }}>
+              FLUJOGRAMA DEL PROCESO DE LA ACTIVIDAD
+            </h2>
+            <div style={{ fontSize: '.9rem', fontWeight: 600, color: '#e2e8f0' }}>
+              EXPLOTACIÓN, BENEFICIO Y COMERCIALIZACIÓN DE ÓXIDO DE ESTAÑO (CASITERITA - SnO₂)
             </div>
           </div>
 
-          {/* Secuencia vertical de fases */}
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0 }}>
-            {PASOS.map((paso, idx) => {
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+              gap: '.45rem .8rem',
+              paddingTop: '.8rem',
+              borderTop: '1px solid rgba(245, 158, 11, 0.35)',
+              fontSize: '.78rem',
+            }}
+          >
+            {FICHA_TECNICA.map((item) => (
+              <div key={item.label} style={{ background: 'rgba(15, 23, 42, 0.78)', padding: '.42rem .65rem', borderRadius: '8px', border: '1px solid rgba(148,163,184,0.2)' }}>
+                <span style={{ color: '#fbbf24', fontWeight: 700 }}>{item.label}: </span>
+                <span style={{ color: '#f1f5f9' }}>{item.valor}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Leyenda visual de tipos de nodo */}
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '.65rem', flexWrap: 'wrap', marginTop: '.75rem', paddingTop: '.65rem', borderTop: '1px dashed rgba(148,163,184,0.22)', fontSize: '.72rem' }}>
+            {[
+              { lbl: 'Inicio / Exploración', color: '#fbbf24' },
+              { lbl: 'Proceso Operativo', color: '#60a5fa' },
+              { lbl: 'Decisión / Bifurcación', color: '#c084fc' },
+              { lbl: 'Control Documental CVM', color: '#34d399' },
+              { lbl: 'Cierre Ambiental', color: '#2dd4bf' },
+            ].map((l) => (
+              <span key={l.lbl} style={{ display: 'inline-flex', alignItems: 'center', gap: '.3rem', color: '#cbd5e1' }}>
+                <span style={{ width: '9px', height: '9px', borderRadius: '999px', background: l.color, display: 'inline-block' }} />
+                {l.lbl}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* Secuencia visual de nodos o vista en tarjetas */}
+        {lista.length === 0 ? (
+          <div style={{ padding: '2rem', textAlign: 'center', color: '#94a3b8', border: '1px dashed rgba(148,163,184,0.3)', borderRadius: '12px' }}>
+            Ninguna fase coincide con la búsqueda o filtro seleccionado.
+          </div>
+        ) : vista === 'tarjetas' ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '.85rem' }}>
+            {lista.map((paso, idx) => {
               const st = ESTILO_TIPO[paso.tipo];
-              const esUltimo = idx === PASOS.length - 1;
+              const esActivo = !modoExportacion && activoId === paso.id;
               return (
-                <div key={paso.etiqueta} data-flujo-bloque={`paso-${idx}`} style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <div
-                    style={{
-                      width: '100%',
-                      background: '#111827',
-                      border: `1.5px solid ${st.border}`,
-                      borderRadius: '12px',
-                      overflow: 'hidden',
-                      boxShadow: '0 6px 18px rgba(0, 0, 0, 0.28)',
-                    }}
-                  >
-                    <div
+                <div
+                  key={paso.id}
+                  data-flujo-bloque={`tarjeta-${idx}`}
+                  onClick={modoExportacion ? undefined : () => setActivoId(paso.id)}
+                  style={{
+                    background: '#111827',
+                    border: `1.5px solid ${esActivo ? '#fbbf24' : st.border}`,
+                    borderRadius: '12px',
+                    padding: '.85rem .95rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '.55rem',
+                    cursor: modoExportacion ? 'default' : 'pointer',
+                    boxShadow: esActivo ? '0 0 0 2px rgba(251, 191, 36, 0.25)' : '0 4px 14px rgba(0, 0, 0, 0.25)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
+                    <span
                       style={{
-                        padding: '.6rem .95rem',
-                        background: st.headerBg,
-                        borderBottom: `1px solid ${st.border}`,
-                        display: 'flex',
+                        width: '26px',
+                        height: '26px',
+                        borderRadius: '999px',
+                        background: st.numBg,
+                        color: '#0b1220',
+                        fontWeight: 900,
+                        fontSize: '.76rem',
+                        display: 'inline-flex',
                         alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '.6rem',
-                        flexWrap: 'wrap',
+                        justifyContent: 'center',
+                        flexShrink: 0,
                       }}
                     >
-                      <span
-                        style={{
-                          fontSize: '.72rem',
-                          fontWeight: 800,
-                          letterSpacing: '.06em',
-                          padding: '.18rem .55rem',
-                          borderRadius: '999px',
-                          background: st.badgeBg,
-                          color: st.text,
-                        }}
-                      >
-                        {paso.etiqueta}
-                      </span>
-                      <span style={{ fontWeight: 800, fontSize: '.94rem', color: '#f8fafc', flex: '1 1 320px' }}>
-                        {paso.titulo}
-                      </span>
-                    </div>
-
-                    <div style={{ padding: '.75rem 1rem' }}>
-                      {paso.puntos.length > 0 && (
-                        <ul style={{ margin: 0, paddingLeft: '1.15rem', display: 'flex', flexDirection: 'column', gap: '.38rem', fontSize: '.84rem', color: '#e2e8f0', lineHeight: 1.42 }}>
-                          {paso.puntos.map((pt) => (
-                            <li key={pt}>{pt}</li>
-                          ))}
-                        </ul>
-                      )}
-
-                      {paso.ramas && (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '.85rem' }}>
-                          <div
-                            style={{
-                              padding: '.7rem .85rem',
-                              borderRadius: '9px',
-                              background: 'rgba(244, 63, 94, 0.09)',
-                              border: '1px solid rgba(244, 63, 94, 0.45)',
-                            }}
-                          >
-                            <div style={{ fontWeight: 800, fontSize: '.82rem', color: '#fb7185', marginBottom: '.3rem' }}>
-                              {paso.ramas.ramaA.titulo}
-                            </div>
-                            <div style={{ fontSize: '.82rem', color: '#e2e8f0', lineHeight: 1.4 }}>
-                              {paso.ramas.ramaA.detalle}
-                            </div>
-                          </div>
-
-                          <div
-                            style={{
-                              padding: '.7rem .85rem',
-                              borderRadius: '9px',
-                              background: 'rgba(16, 185, 129, 0.1)',
-                              border: '1px solid rgba(16, 185, 129, 0.45)',
-                            }}
-                          >
-                            <div style={{ fontWeight: 800, fontSize: '.82rem', color: '#34d399', marginBottom: '.3rem' }}>
-                              {paso.ramas.ramaB.titulo}
-                            </div>
-                            <div style={{ fontSize: '.82rem', color: '#e2e8f0', lineHeight: 1.4 }}>
-                              {paso.ramas.ramaB.detalle}
-                            </div>
-                          </div>
-                        </div>
-                      )}
+                      {paso.numero}
+                    </span>
+                    <span style={{ fontSize: '1rem' }}>{paso.icono}</span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '.66rem', fontWeight: 800, color: st.text, letterSpacing: '.05em' }}>{paso.etiqueta}</div>
+                      <div style={{ fontSize: '.84rem', fontWeight: 800, color: '#f8fafc', lineHeight: 1.25 }}>{paso.titulo}</div>
                     </div>
                   </div>
 
-                  {!esUltimo && (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '.15rem 0' }}>
-                      <div style={{ width: '2px', height: '14px', background: 'rgba(245, 158, 11, 0.65)' }} />
-                      {paso.ramas && (
-                        <span style={{ fontSize: '.72rem', fontWeight: 700, color: '#34d399', padding: '.1rem .55rem', borderRadius: '999px', background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(16, 185, 129, 0.35)', margin: '.15rem 0' }}>
-                          ▼ {paso.ramas.ramaB.conector} ▼
-                        </span>
-                      )}
-                      <div style={{ color: '#fbbf24', fontSize: '.9rem', lineHeight: 1 }}>▼</div>
+                  <div style={{ display: 'flex', gap: '.25rem', flexWrap: 'wrap' }}>
+                    {paso.datosClave.map((dato) => (
+                      <span
+                        key={dato}
+                        style={{
+                          fontSize: '.66rem',
+                          fontWeight: 700,
+                          padding: '.12rem .42rem',
+                          borderRadius: '999px',
+                          background: 'rgba(15, 23, 42, 0.78)',
+                          border: `1px solid ${st.border}`,
+                          color: '#e2e8f0',
+                        }}
+                      >
+                        {dato}
+                      </span>
+                    ))}
+                  </div>
+
+                  {paso.puntos.length > 0 && (
+                    <ul style={{ margin: 0, paddingLeft: '1rem', display: 'grid', gap: '.25rem', fontSize: '.76rem', color: '#cbd5e1', lineHeight: 1.35 }}>
+                      {paso.puntos.map((pt) => (
+                        <li key={pt}>{pt}</li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {paso.ramas && (
+                    <div style={{ display: 'grid', gap: '.4rem', fontSize: '.75rem' }}>
+                      <div style={{ padding: '.45rem .6rem', borderRadius: '7px', background: 'rgba(244, 63, 94, 0.1)', border: '1px solid rgba(244, 63, 94, 0.4)', color: '#fecdd3' }}>
+                        <strong>{paso.ramas.ramaA.titulo}:</strong> {paso.ramas.ramaA.detalle}
+                      </div>
+                      <div style={{ padding: '.45rem .6rem', borderRadius: '7px', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.4)', color: '#a7f3d0' }}>
+                        <strong>{paso.ramas.ramaB.titulo}:</strong> {paso.ramas.ramaB.detalle}
+                      </div>
+                    </div>
+                  )}
+
+                  {(paso.entrada || paso.salida) && (
+                    <div style={{ marginTop: 'auto', paddingTop: '.4rem', borderTop: '1px solid rgba(148,163,184,0.16)', fontSize: '.7rem', color: '#94a3b8', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '.3rem' }}>
+                      {paso.entrada && <span>⬅ {paso.entrada}</span>}
+                      {paso.salida && <span style={{ color: st.text, fontWeight: 700 }}>➔ {paso.salida}</span>}
                     </div>
                   )}
                 </div>
               );
             })}
           </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0 }}>
+            {lista.map((paso, idx) => {
+              const st = ESTILO_TIPO[paso.tipo];
+              const esUltimo = idx === lista.length - 1;
+              const esActivo = !modoExportacion && activoId === paso.id;
+              const colapsado = !modoExportacion && !!colapsados[paso.id];
+              const esCapsula = paso.tipo === 'inicio' || paso.tipo === 'fin';
 
-          {/* Síntesis de líneas de procesamiento */}
-          <div
-            data-flujo-bloque="sintesis"
-            style={{
-              marginTop: '1.35rem',
-              padding: '1rem 1.15rem',
-              borderRadius: '12px',
-              background: '#111827',
-              border: '1.5px solid rgba(245, 158, 11, 0.48)',
-            }}
-          >
-            <div style={{ fontSize: '.86rem', fontWeight: 800, color: '#fbbf24', marginBottom: '.75rem', letterSpacing: '.04em' }}>
-              SÍNTESIS DE LÍNEAS DE PROCESAMIENTO
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '.65rem' }}>
-              {LINEAS_SINTESIS.map((linea) => (
-                <div key={linea.nombre} style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap', fontSize: '.8rem' }}>
-                  <strong style={{ minWidth: '235px', color: '#f8fafc' }}>{linea.nombre}:</strong>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '.35rem', flexWrap: 'wrap' }}>
-                    {linea.etapas.map((etapa, i) => (
-                      <span key={etapa} style={{ display: 'inline-flex', alignItems: 'center', gap: '.35rem' }}>
+              return (
+                <div key={paso.id} data-flujo-bloque={`paso-${idx}`} style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <div
+                    onClick={modoExportacion ? undefined : () => togglePaso(paso.id)}
+                    style={{
+                      width: '100%',
+                      background: '#111827',
+                      border: `1.6px solid ${esActivo ? '#fbbf24' : st.border}`,
+                      borderRadius: esCapsula ? '22px' : '12px',
+                      overflow: 'hidden',
+                      boxShadow: esActivo ? '0 0 0 2px rgba(251, 191, 36, 0.25), 0 8px 22px rgba(0, 0, 0, 0.35)' : '0 6px 18px rgba(0, 0, 0, 0.28)',
+                      cursor: modoExportacion ? 'default' : 'pointer',
+                      transition: 'border-color .15s, box-shadow .15s',
+                    }}
+                  >
+                    {/* Cabecera del nodo */}
+                    <div
+                      style={{
+                        padding: '.62rem .95rem',
+                        background: st.headerBg,
+                        borderBottom: colapsado ? 'none' : `1px solid ${st.border}`,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '.65rem',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '.55rem', flex: '1 1 360px', minWidth: 0 }}>
                         <span
                           style={{
-                            padding: '.22rem .55rem',
-                            borderRadius: '6px',
-                            background: 'rgba(59, 130, 246, 0.16)',
-                            border: '1px solid rgba(59, 130, 246, 0.4)',
-                            color: '#e2e8f0',
-                            fontWeight: 600,
+                            width: '28px',
+                            height: '28px',
+                            borderRadius: '999px',
+                            background: st.numBg,
+                            color: '#0b1220',
+                            fontWeight: 900,
+                            fontSize: '.78rem',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
                           }}
                         >
-                          {etapa}
+                          {paso.numero}
                         </span>
-                        {i < linea.etapas.length - 1 && <span style={{ color: '#fbbf24', fontWeight: 700 }}>➔</span>}
-                      </span>
-                    ))}
+                        <span style={{ fontSize: '1.05rem', flexShrink: 0 }}>{paso.icono}</span>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: '.68rem', fontWeight: 800, letterSpacing: '.06em', color: st.text }}>
+                            {paso.etiqueta}
+                          </div>
+                          <div style={{ fontWeight: 800, fontSize: '.92rem', color: '#f8fafc', lineHeight: 1.25 }}>
+                            {paso.titulo}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Chips de datos técnicos clave */}
+                      <div style={{ display: 'flex', gap: '.3rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        {paso.datosClave.map((dato) => (
+                          <span
+                            key={dato}
+                            style={{
+                              fontSize: '.68rem',
+                              fontWeight: 700,
+                              padding: '.14rem .48rem',
+                              borderRadius: '999px',
+                              background: 'rgba(15, 23, 42, 0.78)',
+                              border: `1px solid ${st.border}`,
+                              color: '#e2e8f0',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {dato}
+                          </span>
+                        ))}
+                        {!modoExportacion && (
+                          <span style={{ fontSize: '.72rem', color: '#94a3b8', marginLeft: '.25rem' }}>
+                            {colapsado ? '▸ Ver detalle' : '▾'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Cuerpo del nodo */}
+                    {!colapsado && (
+                      <div style={{ padding: '.72rem 1rem', display: 'grid', gap: '.55rem' }}>
+                        {(paso.entrada || paso.salida) && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '.4rem', fontSize: '.74rem', padding: '.32rem .6rem', borderRadius: '7px', background: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(148,163,184,0.16)' }}>
+                            {paso.entrada && <span><strong style={{ color: '#94a3b8' }}>ENTRADA:</strong> <span style={{ color: '#e2e8f0' }}>{paso.entrada}</span></span>}
+                            {paso.salida && <span><strong style={{ color: st.text }}>SALIDA ➔</strong> <span style={{ color: '#f8fafc', fontWeight: 600 }}>{paso.salida}</span></span>}
+                          </div>
+                        )}
+
+                        {paso.puntos.length > 0 && (
+                          <div style={{ display: 'grid', gridTemplateColumns: paso.puntos.length >= 2 ? 'repeat(auto-fit, minmax(260px, 1fr))' : '1fr', gap: '.45rem' }}>
+                            {paso.puntos.map((pt, pIdx) => (
+                              <div
+                                key={pt}
+                                style={{
+                                  padding: '.48rem .65rem',
+                                  borderRadius: '8px',
+                                  background: 'rgba(15, 23, 42, 0.58)',
+                                  border: '1px solid rgba(148, 163, 184, 0.16)',
+                                  fontSize: '.8rem',
+                                  color: '#e2e8f0',
+                                  lineHeight: 1.38,
+                                  display: 'flex',
+                                  gap: '.45rem',
+                                  alignItems: 'flex-start',
+                                }}
+                              >
+                                <span style={{ color: st.text, fontWeight: 800, fontSize: '.74rem', flexShrink: 0, marginTop: '1px' }}>
+                                  {paso.numero}.{pIdx + 1}
+                                </span>
+                                <span>{pt}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {paso.ramas && (
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '.85rem' }}>
+                            <div
+                              style={{
+                                padding: '.7rem .85rem',
+                                borderRadius: '9px',
+                                background: 'rgba(244, 63, 94, 0.09)',
+                                border: '1px solid rgba(244, 63, 94, 0.45)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                justifyContent: 'space-between',
+                                gap: '.45rem',
+                              }}
+                            >
+                              <div>
+                                <div style={{ fontWeight: 800, fontSize: '.82rem', color: '#fb7185', marginBottom: '.25rem' }}>
+                                  {paso.ramas.ramaA.titulo}
+                                </div>
+                                <div style={{ fontSize: '.8rem', color: '#e2e8f0', lineHeight: 1.38 }}>
+                                  {paso.ramas.ramaA.detalle}
+                                </div>
+                              </div>
+                              <div style={{ fontSize: '.74rem', fontWeight: 700, color: '#38bdf8', background: 'rgba(56, 189, 248, 0.12)', border: '1px solid rgba(56, 189, 248, 0.35)', borderRadius: '6px', padding: '.28rem .5rem' }}>
+                                {paso.ramas.ramaA.retorno}
+                              </div>
+                            </div>
+
+                            <div
+                              style={{
+                                padding: '.7rem .85rem',
+                                borderRadius: '9px',
+                                background: 'rgba(16, 185, 129, 0.1)',
+                                border: '1px solid rgba(16, 185, 129, 0.45)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                justifyContent: 'space-between',
+                                gap: '.45rem',
+                              }}
+                            >
+                              <div>
+                                <div style={{ fontWeight: 800, fontSize: '.82rem', color: '#34d399', marginBottom: '.25rem' }}>
+                                  {paso.ramas.ramaB.titulo}
+                                </div>
+                                <div style={{ fontSize: '.8rem', color: '#e2e8f0', lineHeight: 1.38 }}>
+                                  {paso.ramas.ramaB.detalle}
+                                </div>
+                              </div>
+                              <div style={{ fontSize: '.74rem', fontWeight: 700, color: '#34d399', background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(16, 185, 129, 0.35)', borderRadius: '6px', padding: '.28rem .5rem' }}>
+                                ▼ Avanza: {paso.ramas.ramaB.conector}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
+
+                  {/* Conector visual entre nodos */}
+                  {!esUltimo && (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '.12rem 0' }}>
+                      <div style={{ width: '2px', height: '12px', background: 'rgba(245, 158, 11, 0.7)' }} />
+                      {paso.ramas && (
+                        <span style={{ fontSize: '.7rem', fontWeight: 700, color: '#34d399', padding: '.1rem .55rem', borderRadius: '999px', background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(16, 185, 129, 0.35)', margin: '.12rem 0' }}>
+                          {paso.ramas.ramaB.conector}
+                        </span>
+                      )}
+                      <div style={{ color: '#fbbf24', fontSize: '.86rem', lineHeight: 1 }}>▼</div>
+                    </div>
+                  )}
                 </div>
-              ))}
+              );
+            })}
+          </div>
+        )}
+
+        {/* Síntesis visual de líneas de procesamiento */}
+        <div
+          data-flujo-bloque="sintesis"
+          style={{
+            marginTop: '1.15rem',
+            padding: '.95rem 1.1rem',
+            borderRadius: '12px',
+            background: '#111827',
+            border: '1.5px solid rgba(245, 158, 11, 0.5)',
+          }}
+        >
+          <div style={{ fontSize: '.84rem', fontWeight: 800, color: '#fbbf24', marginBottom: '.7rem', letterSpacing: '.04em' }}>
+            SÍNTESIS VISUAL DE LÍNEAS DE PROCESAMIENTO
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '.65rem' }}>
+            {LINEAS_SINTESIS.map((linea) => (
+              <div key={linea.nombre} style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap', fontSize: '.78rem', padding: '.45rem .6rem', borderRadius: '8px', background: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(148,163,184,0.16)' }}>
+                <strong style={{ minWidth: '245px', color: linea.color }}>{linea.nombre}:</strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '.35rem', flexWrap: 'wrap' }}>
+                  {linea.etapas.map((etapa, i) => (
+                    <span key={etapa} style={{ display: 'inline-flex', alignItems: 'center', gap: '.35rem' }}>
+                      <span
+                        style={{
+                          padding: '.2rem .55rem',
+                          borderRadius: '6px',
+                          background: 'rgba(59, 130, 246, 0.16)',
+                          border: '1px solid rgba(59, 130, 246, 0.4)',
+                          color: '#e2e8f0',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {i + 1}. {etapa}
+                      </span>
+                      {i < linea.etapas.length - 1 && <span style={{ color: '#fbbf24', fontWeight: 700 }}>➔</span>}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Bloque de firmas */}
+        <div
+          data-flujo-bloque="firmas"
+          style={{
+            marginTop: '1.15rem',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gap: '1.1rem',
+          }}
+        >
+          <div style={{ padding: '.9rem', borderRadius: '10px', background: '#111827', border: '1px solid rgba(148,163,184,0.28)', textAlign: 'center' }}>
+            <div style={{ fontSize: '.72rem', fontWeight: 700, color: '#94a3b8', letterSpacing: '.05em', marginBottom: '2rem' }}>
+              ELABORADO POR:
             </div>
+            <div style={{ borderTop: '1px solid rgba(148,163,184,0.45)', paddingTop: '.42rem', fontSize: '.8rem', fontWeight: 700, color: '#f8fafc' }}>
+              Sociedad Mercantil GOLDEN TOUCH 1127, C.A.
+            </div>
+            <div style={{ fontSize: '.74rem', color: '#94a3b8', marginTop: '.15rem' }}>RIF: J-50129993-5</div>
           </div>
 
-          {/* Bloque de firmas */}
-          <div
-            data-flujo-bloque="firmas"
-            style={{
-              marginTop: '1.35rem',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-              gap: '1.25rem',
-            }}
-          >
-            <div style={{ padding: '1rem', borderRadius: '10px', background: '#111827', border: '1px solid rgba(148,163,184,0.28)', textAlign: 'center' }}>
-              <div style={{ fontSize: '.74rem', fontWeight: 700, color: '#94a3b8', letterSpacing: '.05em', marginBottom: '2.1rem' }}>
-                ELABORADO POR:
-              </div>
-              <div style={{ borderTop: '1px solid rgba(148,163,184,0.45)', paddingTop: '.45rem', fontSize: '.82rem', fontWeight: 700, color: '#f8fafc' }}>
-                Sociedad Mercantil GOLDEN TOUCH 1127, C.A.
-              </div>
-              <div style={{ fontSize: '.76rem', color: '#94a3b8', marginTop: '.15rem' }}>RIF: J-50129993-5</div>
+          <div style={{ padding: '.9rem', borderRadius: '10px', background: '#111827', border: '1px solid rgba(148,163,184,0.28)', textAlign: 'center' }}>
+            <div style={{ fontSize: '.72rem', fontWeight: 700, color: '#94a3b8', letterSpacing: '.05em', marginBottom: '2rem' }}>
+              REVISADO Y APROBADO POR (REPRESENTANTE LEGAL):
             </div>
-
-            <div style={{ padding: '1rem', borderRadius: '10px', background: '#111827', border: '1px solid rgba(148,163,184,0.28)', textAlign: 'center' }}>
-              <div style={{ fontSize: '.74rem', fontWeight: 700, color: '#94a3b8', letterSpacing: '.05em', marginBottom: '2.1rem' }}>
-                REVISADO Y APROBADO POR (REPRESENTANTE LEGAL):
-              </div>
-              <div style={{ borderTop: '1px solid rgba(148,163,184,0.45)', paddingTop: '.45rem', fontSize: '.82rem', fontWeight: 700, color: '#f8fafc' }}>
-                Orlando Simón Molina Chacón
-              </div>
-              <div style={{ fontSize: '.76rem', color: '#94a3b8', marginTop: '.15rem' }}>
-                C.I. N° V-13.847.053 | Director / Representante Legal
-              </div>
+            <div style={{ borderTop: '1px solid rgba(148,163,184,0.45)', paddingTop: '.42rem', fontSize: '.8rem', fontWeight: 700, color: '#f8fafc' }}>
+              Orlando Simón Molina Chacón
+            </div>
+            <div style={{ fontSize: '.74rem', color: '#94a3b8', marginTop: '.15rem' }}>
+              C.I. N° V-13.847.053 | Director / Representante Legal
             </div>
           </div>
         </div>
       </div>
+    );
+  };
 
-      {/* Modal de vista previa */}
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '.85rem' }}>
+      {/* Barra superior: solo 2 botones (ambos pasan por Vista Previa) + controles interactivos */}
+      <div className="card" style={{ padding: '.85rem 1.1rem', display: 'grid', gap: '.75rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.75rem', flexWrap: 'wrap' }}>
+          <div className="muted" style={{ fontSize: '.86rem' }}>
+            Documento oficial de proceso productivo y minero · <strong>GOLDEN TOUCH 1127, C.A.</strong>
+          </div>
+          <div style={{ display: 'flex', gap: '.45rem', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-sm btn-outline" onClick={() => void handleVistaPreviaImagen()} disabled={exportando !== null}>
+              {exportando === 'png' ? '⏳ Generando imagen…' : '🖼 Vista previa Imagen (PNG)'}
+            </button>
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleVistaPreviaPdf()} disabled={exportando !== null}>
+              {exportando === 'pdf' ? '⏳ Generando PDF…' : '📄 Vista previa / Imprimir PDF'}
+            </button>
+          </div>
+        </div>
+
+        {/* Controles interactivos de exploración */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap', paddingTop: '.6rem', borderTop: '1px solid var(--border)' }}>
+          <div style={{ display: 'flex', gap: '.35rem', flexWrap: 'wrap' }}>
+            {MACRO_FASES.map((mf) => (
+              <button
+                key={mf.id}
+                type="button"
+                className={`btn btn-xs ${macroFiltro === mf.id ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setMacroFiltro(mf.id)}
+              >
+                {mf.icono} {mf.label}
+              </button>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: '.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ display: 'inline-flex', gap: '.25rem', marginRight: '.25rem' }}>
+              <button
+                type="button"
+                className={`btn btn-xs ${vista === 'flujo' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setVista('flujo')}
+                title="Diagrama secuencial con conectores"
+              >
+                🔀 Flujo visual
+              </button>
+              <button
+                type="button"
+                className={`btn btn-xs ${vista === 'tarjetas' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setVista('tarjetas')}
+                title="Resumen ejecutivo en cuadrícula de tarjetas"
+              >
+                🗂 Tarjetas
+              </button>
+            </div>
+            <input
+              type="search"
+              className="input input-sm"
+              style={{ width: '210px' }}
+              placeholder="Buscar fase, equipo o dato…"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+            />
+            <button type="button" className="btn btn-xs btn-ghost" onClick={() => expandirTodos(true)}>
+              Expandir todo
+            </button>
+            <button type="button" className="btn btn-xs btn-ghost" onClick={() => expandirTodos(false)}>
+              Compactar
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Vista interactiva en pantalla */}
+      <div className="card" style={{ padding: '1rem', overflowX: 'auto', background: '#0b1220' }}>
+        {renderContenido(false)}
+      </div>
+
+      {/* Lienzo oculto exclusivo para exportación completa sin filtros ni cortes */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          left: '-10000px',
+          top: 0,
+          width: '1040px',
+          pointerEvents: 'none',
+          opacity: 1,
+        }}
+      >
+        <div ref={lienzoExportRef}>
+          {renderContenido(true)}
+        </div>
+      </div>
+
+      {/* Modal de vista previa de Imagen (PNG) con botón de descarga dentro */}
       {previewUrl && (
         <Modal
-          title="👁 Vista previa · Flujograma del Proceso de la Actividad"
+          title="🖼 Vista previa · Flujograma del Proceso (PNG)"
           size="xl"
           onClose={() => setPreviewUrl(null)}
           footer={
-            <>
-              <a href={previewUrl} download={`${nombreBase}.png`} className="btn btn-sm btn-primary" style={{ textDecoration: 'none' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '.5rem', flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-ghost" onClick={() => setPreviewUrl(null)}>
+                Cerrar
+              </button>
+              <a href={previewUrl} download={`${nombreBase}.png`} className="btn btn-primary" style={{ textDecoration: 'none' }}>
                 ⬇ Descargar Imagen (PNG)
               </a>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setPreviewUrl(null); void handleDescargarPdf(); }}>
-                📄 Descargar / Imprimir PDF
-              </button>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setPreviewUrl(null)}>Cerrar</button>
-            </>
+            </div>
           }
         >
-          <div style={{ background: '#070b14', textAlign: 'center', padding: '.75rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
+          <div style={{ padding: '.5rem', background: '#070b14', textAlign: 'center', borderRadius: '8px' }}>
             <img
               src={previewUrl}
               alt="Vista previa flujograma del proceso"
-              style={{ maxWidth: '100%', height: 'auto', borderRadius: '6px' }}
+              style={{ maxWidth: '100%', height: 'auto', borderRadius: '8px', border: '1px solid var(--border)' }}
             />
           </div>
         </Modal>
