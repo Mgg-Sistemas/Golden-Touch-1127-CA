@@ -61,10 +61,18 @@ export async function listSesiones(desde: string | null, hasta: string | null): 
     .order('ultimo_latido', { ascending: false });
   if (desde) q = q.gte('inicio', `${desde}T00:00:00`);
   if (hasta) q = q.lte('inicio', `${hasta}T23:59:59.999`);
-  const { data, error } = await q;
+  const [{ data, error }, { cargarMapaNombresCompletos }] = await Promise.all([
+    q,
+    import('@/modules/auditoria/auditoria.repository'),
+  ]);
   if (error) throw error;
+  const nombres = await cargarMapaNombresCompletos().catch(() => null);
   const ahora = Date.now();
-  return ((data ?? []) as SesionRaw[]).map((s) => aRow(s, ahora));
+  return ((data ?? []) as SesionRaw[]).map((s) => {
+    const row = aRow(s, ahora);
+    const full = nombres?.porId.get(row.user_id) ?? (row.email ? nombres?.porEmail.get(row.email.trim().toLowerCase()) : undefined);
+    return full ? { ...row, nombre: full } : row;
+  });
 }
 
 /** Solo lo que está conectado AHORA (último latido < 3 min), uno por usuario. */
