@@ -32,7 +32,7 @@ function debeMayuscular(el: EventTarget | null): el is HTMLInputElement | HTMLTe
   }
   // Heurística por nombre/id/placeholder/clase: correo, contraseña, búsqueda/filtro.
   const meta = `${el.name} ${el.id} ${el.placeholder} ${el.className}`.toLowerCase();
-  if (/mail|correo|contrase|password|\bpass\b|buscar|búsqueda|busqueda|filtr|search|🔍/.test(meta)) return false;
+  if (/mail|correo|contrase|password|\bpass\b|buscar|búsqueda|busqueda|filtr|search|🔍|trc20|tron|billetera|wallet/.test(meta)) return false;
   return true;
 }
 
