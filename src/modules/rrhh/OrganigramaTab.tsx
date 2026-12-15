@@ -31,7 +31,6 @@ import { cargarOrganigrama, guardarOrganigrama } from './organigrama.repository'
 import {
   exportarOrganigramaImagen,
   exportarOrganigramaPdf,
-  generarDataUrlImagenOrganigrama,
 } from './organigramaExport';
 
 interface Props {
@@ -117,7 +116,7 @@ export function OrganigramaTab({ empresa, empresaNombre, canWrite, actor, actorN
   const [nodoEditando, setNodoEditando] = useState<NodoOrganigrama | null>(null);
   const [esNuevoNodo, setEsNuevoNodo] = useState(false);
   const [verHistorial, setVerHistorial] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [verVistaPrevia, setVerVistaPrevia] = useState(false);
   const [confirmacion, setConfirmacion] = useState<{
     titulo: string;
     mensaje: string;
@@ -318,11 +317,9 @@ export function OrganigramaTab({ empresa, empresaNombre, canWrite, actor, actorN
   const fechaArchivo = new Date().toISOString().slice(0, 10);
   const baseArchivo = `Organigrama_${empresa}_${fechaArchivo}`;
 
-  const handleVistaPrevia = () =>
-    capturarParaExportar(async (el) => {
-      const url = await generarDataUrlImagenOrganigrama(el);
-      setPreviewUrl(url);
-    }, 'preview');
+  const handleVistaPrevia = () => {
+    setVerVistaPrevia(true);
+  };
 
   const handleDescargarPng = () =>
     capturarParaExportar((el) => exportarOrganigramaImagen(el, `${baseArchivo}.png`), 'png');
@@ -378,8 +375,8 @@ export function OrganigramaTab({ empresa, empresaNombre, canWrite, actor, actorN
               </button>
             </div>
 
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => void handleVistaPrevia()} disabled={exportando !== null}>
-              {exportando === 'preview' ? '⏳ Generando…' : '👁 Vista previa'}
+            <button type="button" className="btn btn-sm btn-ghost" onClick={handleVistaPrevia} disabled={exportando !== null}>
+              👁 Vista previa
             </button>
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => void handleDescargarPng()} disabled={exportando !== null}>
               {exportando === 'png' ? '⏳ PNG…' : '🖼 Imagen (PNG)'}
@@ -612,30 +609,89 @@ export function OrganigramaTab({ empresa, empresaNombre, canWrite, actor, actorN
         </Modal>
       )}
 
-      {/* Modal: Vista previa antes de descargar */}
-      {previewUrl && (
+      {/* Modal: Vista previa antes de descargar (renderizado directo y nítido) */}
+      {verVistaPrevia && (
         <Modal
           title={`👁 Vista previa · Organigrama de Departamentos (${empresa})`}
           size="xl"
-          onClose={() => setPreviewUrl(null)}
+          onClose={() => setVerVistaPrevia(false)}
           footer={
             <>
-              <a href={previewUrl} download={`${baseArchivo}.png`} className="btn btn-sm btn-primary" style={{ textDecoration: 'none' }}>
-                ⬇ Descargar Imagen (PNG)
-              </a>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setPreviewUrl(null); void handleDescargarPdf(); }}>
-                📄 Descargar / Imprimir PDF
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleDescargarPng()} disabled={exportando !== null}>
+                {exportando === 'png' ? '⏳ Generando PNG…' : '⬇ Descargar Imagen (PNG)'}
               </button>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setPreviewUrl(null)}>Cerrar</button>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => void handleDescargarPdf()} disabled={exportando !== null}>
+                {exportando === 'pdf' ? '⏳ Generando PDF…' : '📄 Descargar / Imprimir PDF'}
+              </button>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setVerVistaPrevia(false)}>Cerrar</button>
             </>
           }
         >
-          <div style={{ background: '#070b14', textAlign: 'center', padding: '.75rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
-            <img
-              src={previewUrl}
-              alt={`Vista previa organigrama ${empresa}`}
-              style={{ maxWidth: '100%', height: 'auto', borderRadius: '6px' }}
-            />
+          <div style={{ background: '#0b1220', padding: '1rem', borderRadius: '8px', border: '1px solid var(--border)', overflow: 'auto', maxHeight: '72vh' }}>
+            <div style={{ minWidth: 'max-content', color: '#f8fafc' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '1rem',
+                  flexWrap: 'wrap',
+                  paddingBottom: '.85rem',
+                  marginBottom: '1.1rem',
+                  borderBottom: '2px solid rgba(245, 158, 11, 0.55)',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '.74rem', letterSpacing: '.1em', textTransform: 'uppercase', color: '#fbbf24', fontWeight: 700 }}>
+                    {empresaNombre} ({empresa}) · RECURSOS HUMANOS
+                  </div>
+                  <h3 style={{ margin: '.15rem 0 0', fontSize: '1.25rem', fontWeight: 800, color: '#f8fafc' }}>
+                    ORGANIGRAMA DE DEPARTAMENTOS
+                  </h3>
+                </div>
+                <div style={{ textAlign: 'right', fontSize: '.76rem', color: '#94a3b8' }}>
+                  <div>{totalAreas} áreas · {totalColaboradores} colaboradores</div>
+                  <div>
+                    {data.updatedAt
+                      ? `Modificado por ${data.updatedByName || data.updatedBy} · ${formatearFechaHora(data.updatedAt)}`
+                      : `Generado desde nómina · ${formatearFechaHora(new Date().toISOString())}`}
+                  </div>
+                </div>
+              </div>
+
+              {estilo === 'jerarquico' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 'max-content' }}>
+                  {raices.map((raiz) => (
+                    <RamaJerarquica
+                      key={raiz.id}
+                      nodo={raiz}
+                      todos={data.nodos}
+                      modoEdicion={false}
+                      onEditar={() => {}}
+                      onAgregarHijo={() => {}}
+                      onMover={() => {}}
+                      onEliminar={() => {}}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '.6rem', maxWidth: '1050px', margin: '0 auto' }}>
+                  {raices.map((raiz) => (
+                    <RamaEscalar
+                      key={raiz.id}
+                      nodo={raiz}
+                      todos={data.nodos}
+                      profundidad={0}
+                      modoEdicion={false}
+                      onEditar={() => {}}
+                      onAgregarHijo={() => {}}
+                      onMover={() => {}}
+                      onEliminar={() => {}}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </Modal>
       )}
