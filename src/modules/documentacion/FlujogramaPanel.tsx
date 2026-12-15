@@ -281,7 +281,7 @@ export function FlujogramaPanel() {
 
   // Estado interactivo de pantalla (la exportación siempre usa el flujograma completo y expandido)
   const [macroFiltro, setMacroFiltro] = useState<MacroFase>('todas');
-  const [vista, setVista] = useState<'flujo' | 'tarjetas'>('flujo');
+  const [vista, setVista] = useState<'diagrama' | 'flujo' | 'tarjetas'>('diagrama');
   const [busqueda, setBusqueda] = useState('');
   const [activoId, setActivoId] = useState<string>('p1');
   const [colapsados, setColapsados] = useState<Record<string, boolean>>({});
@@ -432,7 +432,12 @@ export function FlujogramaPanel() {
   };
 
   const renderContenido = (modoExportacion: boolean) => {
-    const lista = modoExportacion ? PASOS : pasosVisibles;
+    const lista = pasosVisibles;
+    const macroLabel = MACRO_FASES.find((m) => m.id === macroFiltro)?.label;
+    const filtroActivoTxt = [
+      macroFiltro !== 'todas' ? macroLabel : '',
+      busqueda.trim() ? `Búsqueda: "${busqueda.trim()}"` : '',
+    ].filter(Boolean).join(' · ');
     return (
       <div
         style={{
@@ -501,12 +506,190 @@ export function FlujogramaPanel() {
               </span>
             ))}
           </div>
+          {filtroActivoTxt && (
+            <div style={{ marginTop: '.55rem', textAlign: 'center', fontSize: '.74rem', fontWeight: 700, color: '#fbbf24' }}>
+              Vista filtrada: {filtroActivoTxt} ({lista.length} de {PASOS.length} etapas)
+            </div>
+          )}
         </div>
 
-        {/* Secuencia visual de nodos o vista en tarjetas */}
+        {/* Secuencia visual: Diagrama puro, Flujo detallado o Tarjetas */}
         {lista.length === 0 ? (
           <div style={{ padding: '2rem', textAlign: 'center', color: '#94a3b8', border: '1px dashed rgba(148,163,184,0.3)', borderRadius: '12px' }}>
             Ninguna fase coincide con la búsqueda o filtro seleccionado.
+          </div>
+        ) : vista === 'diagrama' ? (
+          <div style={{ display: 'grid', gap: '1rem' }}>
+            {(() => {
+              const idsVisibles = new Set(lista.map((p) => p.id));
+              const pasoSeleccionado = lista.find((p) => p.id === activoId) ?? lista[0];
+              const renderNodoCompacto = (p: PasoFlujograma, extraStyle?: React.CSSProperties) => {
+                const st = ESTILO_TIPO[p.tipo];
+                const visible = idsVisibles.has(p.id);
+                const sel = !modoExportacion && pasoSeleccionado?.id === p.id;
+                const esCapsula = p.tipo === 'inicio' || p.tipo === 'fin';
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={modoExportacion ? undefined : () => setActivoId(p.id)}
+                    style={{
+                      textAlign: 'left',
+                      padding: '.65rem .75rem',
+                      borderRadius: esCapsula ? '999px' : '10px',
+                      background: sel ? 'rgba(251, 191, 36, 0.12)' : '#111827',
+                      border: `1.8px solid ${sel ? '#fbbf24' : st.border}`,
+                      opacity: visible ? 1 : 0.25,
+                      cursor: modoExportacion ? 'default' : 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '.3rem',
+                      boxShadow: sel ? '0 0 0 2px rgba(251, 191, 36, 0.25)' : '0 4px 12px rgba(0,0,0,0.3)',
+                      width: '100%',
+                      ...extraStyle,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '.4rem' }}>
+                      <span style={{ width: '22px', height: '22px', borderRadius: '999px', background: st.numBg, color: '#0b1220', fontWeight: 900, fontSize: '.7rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                        {p.numero}
+                      </span>
+                      <span style={{ fontSize: '.9rem' }}>{p.icono}</span>
+                      <span style={{ fontSize: '.64rem', fontWeight: 800, color: st.text, letterSpacing: '.04em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {p.etiqueta}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '.76rem', fontWeight: 800, color: '#f8fafc', lineHeight: 1.22 }}>
+                      {p.titulo.length > 56 ? `${p.titulo.slice(0, 53)}…` : p.titulo}
+                    </div>
+                    <div style={{ display: 'flex', gap: '.25rem', flexWrap: 'wrap' }}>
+                      {p.datosClave.slice(0, 2).map((d) => (
+                        <span key={d} style={{ fontSize: '.63rem', fontWeight: 700, padding: '.1rem .38rem', borderRadius: '999px', background: 'rgba(15,23,42,0.85)', border: `1px solid ${st.border}`, color: '#cbd5e1' }}>
+                          {d}
+                        </span>
+                      ))}
+                    </div>
+                  </button>
+                );
+              };
+
+              return (
+                <>
+                  {/* Carril 1: Exploración, Vialidad y Extracción */}
+                  <div data-flujo-bloque="diag-c1" style={{ padding: '.85rem', borderRadius: '12px', background: 'rgba(15, 23, 42, 0.72)', border: '1px solid rgba(245, 158, 11, 0.32)' }}>
+                    <div style={{ fontSize: '.7rem', fontWeight: 800, color: '#fbbf24', letterSpacing: '.08em', marginBottom: '.6rem' }}>
+                      CARRIL 1 · EXPLORACIÓN, VIALIDAD Y EXTRACCIÓN EN MINA
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr auto 1fr', alignItems: 'center', gap: '.5rem' }}>
+                      {renderNodoCompacto(PASOS[0])}
+                      <span style={{ color: '#fbbf24', fontWeight: 900, fontSize: '1.1rem' }}>➔</span>
+                      {renderNodoCompacto(PASOS[1])}
+                      <span style={{ color: '#fbbf24', fontWeight: 900, fontSize: '1.1rem' }}>➔</span>
+                      {renderNodoCompacto(PASOS[2])}
+                    </div>
+                  </div>
+
+                  {/* Conector entre carriles */}
+                  <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '.5rem', color: '#60a5fa', fontSize: '.74rem', fontWeight: 700 }}>
+                    <span>▼ Material primario hacia Planta (1.600 m²) ▼</span>
+                  </div>
+
+                  {/* Carril 2: Planta de Beneficio y Gravimetría */}
+                  <div data-flujo-bloque="diag-c2" style={{ padding: '.85rem', borderRadius: '12px', background: 'rgba(15, 23, 42, 0.72)', border: '1px solid rgba(59, 130, 246, 0.35)' }}>
+                    <div style={{ fontSize: '.7rem', fontWeight: 800, color: '#60a5fa', letterSpacing: '.08em', marginBottom: '.6rem' }}>
+                      CARRIL 2 · PLANTA DE BENEFICIO Y CONCENTRACIÓN GRAVIMÉTRICA
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr auto 1fr', alignItems: 'center', gap: '.5rem' }}>
+                      {renderNodoCompacto(PASOS[3])}
+                      <span style={{ color: '#60a5fa', fontWeight: 900, fontSize: '1.1rem' }}>➔</span>
+                      {renderNodoCompacto(PASOS[4])}
+                      <span style={{ color: '#60a5fa', fontWeight: 900, fontSize: '1.1rem' }}>➔</span>
+                      {renderNodoCompacto(PASOS[5])}
+                    </div>
+                  </div>
+
+                  {/* Conector hacia Decisión */}
+                  <div style={{ display: 'flex', justifyContent: 'center', color: '#c084fc', fontSize: '.85rem', fontWeight: 900 }}>▼</div>
+
+                  {/* Carril 3: Nodo de Decisión y Bifurcación */}
+                  <div data-flujo-bloque="diag-c3" style={{ padding: '.85rem', borderRadius: '12px', background: 'rgba(15, 23, 42, 0.72)', border: '1px solid rgba(168, 85, 247, 0.4)' }}>
+                    <div style={{ fontSize: '.7rem', fontWeight: 800, color: '#c084fc', letterSpacing: '.08em', marginBottom: '.6rem' }}>
+                      CARRIL 3 · BIFURCACIÓN DE CORRIENTES (AGUA / PRE-CONCENTRADO)
+                    </div>
+                    <div style={{ maxWidth: '520px', margin: '0 auto .7rem' }}>
+                      {renderNodoCompacto(PASOS[6])}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '.85rem' }}>
+                      <div style={{ padding: '.65rem .8rem', borderRadius: '10px', background: 'rgba(244, 63, 94, 0.1)', border: '1px solid rgba(244, 63, 94, 0.45)', fontSize: '.75rem', color: '#fecdd3' }}>
+                        <div style={{ fontWeight: 800, color: '#fb7185', marginBottom: '.2rem' }}>↙ RAMA A · Lodos &lt; 1 mm / Colas</div>
+                        <div>Tanquilla 1 + Lagunas de Colas 1, 2 y 3</div>
+                        <div style={{ marginTop: '.35rem', fontWeight: 700, color: '#38bdf8' }}>↺ Retorno: Agua recirculada a Carril 2 (Planta)</div>
+                      </div>
+                      <div style={{ padding: '.65rem .8rem', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.45)', fontSize: '.75rem', color: '#a7f3d0' }}>
+                        <div style={{ fontWeight: 800, color: '#34d399', marginBottom: '.2rem' }}>↘ RAMA B · Pre-concentrado Casiterita</div>
+                        <div>Minerales pesados hacia separación final</div>
+                        <div style={{ marginTop: '.35rem', fontWeight: 700, color: '#34d399' }}>▼ Continúa al Carril 4 (Separación y Control)</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Conector hacia Carril 4 */}
+                  <div style={{ display: 'flex', justifyContent: 'center', color: '#34d399', fontSize: '.85rem', fontWeight: 900 }}>▼</div>
+
+                  {/* Carril 4: Separación, Control CVM y Cierre Ambiental */}
+                  <div data-flujo-bloque="diag-c4" style={{ padding: '.85rem', borderRadius: '12px', background: 'rgba(15, 23, 42, 0.72)', border: '1px solid rgba(16, 185, 129, 0.38)' }}>
+                    <div style={{ fontSize: '.7rem', fontWeight: 800, color: '#34d399', letterSpacing: '.08em', marginBottom: '.6rem' }}>
+                      CARRIL 4 · SEPARACIÓN ALTA TENSIÓN, CONTROL CVM Y CIERRE AMBIENTAL
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr auto 1fr', alignItems: 'center', gap: '.5rem' }}>
+                      {renderNodoCompacto(PASOS[7])}
+                      <span style={{ color: '#34d399', fontWeight: 900, fontSize: '1.1rem' }}>➔</span>
+                      {renderNodoCompacto(PASOS[8])}
+                      <span style={{ color: '#2dd4bf', fontWeight: 900, fontSize: '1.1rem' }}>➔</span>
+                      {renderNodoCompacto(PASOS[9])}
+                    </div>
+                  </div>
+
+                  {/* Inspector interactivo de la etapa seleccionada (solo en pantalla) */}
+                  {!modoExportacion && pasoSeleccionado && (
+                    <div style={{ padding: '.9rem 1.05rem', borderRadius: '12px', background: '#111827', border: `1.5px solid ${ESTILO_TIPO[pasoSeleccionado.tipo].border}` }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap', marginBottom: '.55rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
+                          <span style={{ fontSize: '1.1rem' }}>{pasoSeleccionado.icono}</span>
+                          <div>
+                            <div style={{ fontSize: '.68rem', fontWeight: 800, color: ESTILO_TIPO[pasoSeleccionado.tipo].text }}>
+                              INSPECTOR DE ETAPA · {pasoSeleccionado.numero} · {pasoSeleccionado.etiqueta}
+                            </div>
+                            <div style={{ fontSize: '.92rem', fontWeight: 800, color: '#f8fafc' }}>{pasoSeleccionado.titulo}</div>
+                          </div>
+                        </div>
+                        <span style={{ fontSize: '.72rem', color: '#94a3b8' }}>Haz clic en cualquier nodo del diagrama para inspeccionarlo</span>
+                      </div>
+                      {(pasoSeleccionado.entrada || pasoSeleccionado.salida) && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '.4rem', fontSize: '.75rem', padding: '.35rem .6rem', borderRadius: '7px', background: 'rgba(15, 23, 42, 0.7)', marginBottom: '.5rem' }}>
+                          {pasoSeleccionado.entrada && <span><strong style={{ color: '#94a3b8' }}>ENTRADA:</strong> {pasoSeleccionado.entrada}</span>}
+                          {pasoSeleccionado.salida && <span><strong style={{ color: ESTILO_TIPO[pasoSeleccionado.tipo].text }}>SALIDA ➔</strong> {pasoSeleccionado.salida}</span>}
+                        </div>
+                      )}
+                      {pasoSeleccionado.puntos.length > 0 && (
+                        <ul style={{ margin: 0, paddingLeft: '1.15rem', display: 'grid', gap: '.3rem', fontSize: '.8rem', color: '#e2e8f0', lineHeight: 1.4 }}>
+                          {pasoSeleccionado.puntos.map((pt) => <li key={pt}>{pt}</li>)}
+                        </ul>
+                      )}
+                      {pasoSeleccionado.ramas && (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '.7rem', fontSize: '.78rem' }}>
+                          <div style={{ padding: '.55rem .7rem', borderRadius: '8px', background: 'rgba(244,63,94,0.1)', border: '1px solid rgba(244,63,94,0.4)' }}>
+                            <strong style={{ color: '#fb7185' }}>{pasoSeleccionado.ramas.ramaA.titulo}:</strong> {pasoSeleccionado.ramas.ramaA.detalle}
+                          </div>
+                          <div style={{ padding: '.55rem .7rem', borderRadius: '8px', background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.4)' }}>
+                            <strong style={{ color: '#34d399' }}>{pasoSeleccionado.ramas.ramaB.titulo}:</strong> {pasoSeleccionado.ramas.ramaB.detalle}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         ) : vista === 'tarjetas' ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '.85rem' }}>
@@ -922,11 +1105,19 @@ export function FlujogramaPanel() {
             <div style={{ display: 'inline-flex', gap: '.25rem', marginRight: '.25rem' }}>
               <button
                 type="button"
+                className={`btn btn-xs ${vista === 'diagrama' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setVista('diagrama')}
+                title="Diagrama de flujo por carriles con inspector interactivo"
+              >
+                📐 Diagrama de Flujo
+              </button>
+              <button
+                type="button"
                 className={`btn btn-xs ${vista === 'flujo' ? 'btn-primary' : 'btn-ghost'}`}
                 onClick={() => setVista('flujo')}
-                title="Diagrama secuencial con conectores"
+                title="Flujo secuencial detallado"
               >
-                🔀 Flujo visual
+                🔀 Flujo detallado
               </button>
               <button
                 type="button"
