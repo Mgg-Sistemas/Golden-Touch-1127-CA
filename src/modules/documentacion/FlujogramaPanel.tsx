@@ -5,6 +5,7 @@
    ============================================================ */
 import { useRef, useState } from 'react';
 import { toast } from '@/shared/ui/Toast';
+import { Modal } from '@/shared/ui/Modal';
 import { previewPdf } from '@/shared/lib/reportePreview';
 
 type TipoPaso = 'inicio' | 'proceso' | 'decision' | 'documento' | 'fin';
@@ -568,29 +569,30 @@ export function FlujogramaPanel() {
 
       {/* Modal de vista previa */}
       {previewUrl && (
-        <div className="modal-backdrop" onClick={() => setPreviewUrl(null)}>
-          <div className="modal" style={{ maxWidth: '94vw', width: '1080px' }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.75rem', flexWrap: 'wrap' }}>
-              <h3 style={{ margin: 0 }}>👁 Vista previa · Flujograma del Proceso de la Actividad</h3>
-              <div style={{ display: 'flex', gap: '.45rem', flexWrap: 'wrap' }}>
-                <a href={previewUrl} download={`${nombreBase}.png`} className="btn btn-sm btn-primary" style={{ textDecoration: 'none' }}>
-                  ⬇ Descargar Imagen (PNG)
-                </a>
-                <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setPreviewUrl(null); void handleDescargarPdf(); }}>
-                  📄 Descargar / Imprimir PDF
-                </button>
-                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setPreviewUrl(null)}>✕</button>
-              </div>
-            </div>
-            <div style={{ padding: '1rem', maxHeight: '78vh', overflow: 'auto', background: '#070b14', textAlign: 'center' }}>
-              <img
-                src={previewUrl}
-                alt="Vista previa flujograma del proceso"
-                style={{ maxWidth: '100%', height: 'auto', borderRadius: '8px', border: '1px solid var(--border)' }}
-              />
-            </div>
+        <Modal
+          title="👁 Vista previa · Flujograma del Proceso de la Actividad"
+          size="xl"
+          onClose={() => setPreviewUrl(null)}
+          footer={
+            <>
+              <a href={previewUrl} download={`${nombreBase}.png`} className="btn btn-sm btn-primary" style={{ textDecoration: 'none' }}>
+                ⬇ Descargar Imagen (PNG)
+              </a>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setPreviewUrl(null); void handleDescargarPdf(); }}>
+                📄 Descargar / Imprimir PDF
+              </button>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setPreviewUrl(null)}>Cerrar</button>
+            </>
+          }
+        >
+          <div style={{ background: '#070b14', textAlign: 'center', padding: '.75rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
+            <img
+              src={previewUrl}
+              alt="Vista previa flujograma del proceso"
+              style={{ maxWidth: '100%', height: 'auto', borderRadius: '6px' }}
+            />
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );
