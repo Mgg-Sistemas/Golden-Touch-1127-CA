@@ -349,6 +349,23 @@ describe('conceptoFiscalPdf · concepto tributario legal en comprobante (Decreto
     expect(fila.sustraendo).toBe('Bs 35,83');
     expect(fila.monto).toBe('Bs 3.342,34');
   });
+
+  it('en IVA refleja el monto exento / sin derecho del formulario en ambas columnas (exento y sin_derecho)', () => {
+    const r = retencion({
+      tipo: 'iva',
+      baseImponible: 1000,
+      alicuota: 16,
+      impuesto: 160,
+      porcentaje: 75,
+      montoRetenido: 120,
+      exento: 250,
+      sinDerechoCreditoIva: 250,
+      moneda: 'Bs',
+    });
+    const fila = valoresDeColumnas(r);
+    expect(fila.exento).toBe('Bs 250,00');
+    expect(fila.sin_derecho).toBe('Bs 250,00');
+  });
 });
 
 

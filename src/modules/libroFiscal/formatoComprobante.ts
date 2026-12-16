@@ -76,7 +76,7 @@ export function columnasCatalogo(tipo: TipoImpuesto): ColumnaFormato[] {
   const base = columnasFabrica(tipo);
   const ya = new Set(base.map((c) => c.campo));
   const extras: Array<[string, string]> = tipo === 'iva'
-    ? [['concepto', 'CONCEPTO']]
+    ? [['concepto', 'CONCEPTO'], ['exento', 'MONTO EXENTO']]
     : tipo === 'islr'
       ? [['exento', 'MONTO EXENTO']]
       : [['concepto', 'CONCEPTO'], ['total_factura', 'TOTAL FACTURA'], ['exento', 'MONTO EXENTO'], ['actividad_codigo', 'CODIGO ACTIVIDAD']];

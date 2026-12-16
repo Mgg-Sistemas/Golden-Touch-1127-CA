@@ -471,9 +471,10 @@ export async function generarDocComprobanteRetencionPdf(
 
   const tipoDocumento = docCabecera?.tipo_documento ?? r.tipoDocumento ?? null;
   const facturaAfectadaNro = docCabecera?.factura_afectada_nro ?? r.facturaAfectadaNro ?? null;
-  const exentoMonto = docCabecera?.exento != null
-    ? Number(docCabecera.exento)
-    : montoExentoColumna(r);
+  const exentoMonto = montoExentoColumna({
+    exento: docCabecera?.exento != null && Number(docCabecera.exento) > 0 ? Number(docCabecera.exento) : r.exento,
+    sinDerechoCreditoIva: r.sinDerechoCreditoIva,
+  });
   const facturaTotal = docCabecera?.factura_total != null
     ? Number(docCabecera.factura_total)
     : r.facturaTotal != null
