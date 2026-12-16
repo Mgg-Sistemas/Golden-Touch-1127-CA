@@ -18,6 +18,7 @@ import type { TasaCambio, TasaHoy } from '@/shared/lib/types';
 import { calcular } from '@/shared/lib/calculo';
 import {
   bustTasasCache,
+  diaSemanaNombre,
   getBinance3,
   getTasaHoy,
   getTasasMercado,
@@ -41,7 +42,30 @@ import { listMonedas } from './monedas';
 import { CalendarioBancarioView } from './CalendarioBancarioView';
 
 type TabModal = 'tasas' | 'calculadora' | 'historial' | 'calendario';
-type VistaHistorial = 'por_dia' | 'detalle';
+type VistaHistorial = 'tarjetas' | 'por_dia' | 'detalle';
+
+const DIAS_SEMANA_FILTRO = [
+  { key: '', label: 'Todos los días' },
+  { key: '1', label: 'Lunes' },
+  { key: '2', label: 'Martes' },
+  { key: '3', label: 'Miércoles' },
+  { key: '4', label: 'Jueves' },
+  { key: '5', label: 'Viernes' },
+  { key: '6', label: 'Sábado' },
+  { key: '0', label: 'Domingo' },
+] as const;
+
+function numeroDiaSemana(fechaISO: string): string {
+  const parts = fechaISO.slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return '';
+  const [y, m, d] = parts;
+  return String(new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).getUTCDay());
+}
+
+function nombreDiaCap(fechaISO: string): string {
+  const n = diaSemanaNombre(fechaISO);
+  return n ? n.charAt(0).toUpperCase() + n.slice(1) : '';
+}
 
 function bs(n: number | null | undefined): string {
   if (n == null) return '—';
@@ -120,7 +144,8 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
   const isAdmin = can('tesoreria', 'full');
 
   const [tab, setTab] = useState<TabModal>('tasas');
-  const [vistaHist, setVistaHist] = useState<VistaHistorial>('por_dia');
+  const [vistaHist, setVistaHist] = useState<VistaHistorial>('tarjetas');
+  const [diaFiltro, setDiaFiltro] = useState<string>('');
   const [tasaActual, setTasaActual] = useState<TasaHoy | null>(tasaHoy);
   const [binance, setBinance] = useState<Binance3 | null>(null);
   const [usdtVes, setUsdtVes] = useState<number | null>(null);
@@ -320,10 +345,15 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
     [mapasCalc.enBolivares],
   );
 
+  const filasFiltradasDia = useMemo(() => {
+    if (!diaFiltro) return filas;
+    return filas.filter((r) => numeroDiaSemana(r.fecha) === diaFiltro);
+  }, [filas, diaFiltro]);
+
   // ── Historial agrupado por día (lectura de un vistazo) ────────────────────
   const filasPorDia = useMemo<FilaPorDia[]>(() => {
     const mapa = new Map<string, FilaPorDia>();
-    for (const r of filas) {
+    for (const r of filasFiltradasDia) {
       const f = r.fecha.slice(0, 10);
       let row = mapa.get(f);
       if (!row) {
@@ -339,7 +369,7 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
       else if (m === 'BRL' && (!row.brl || r.fuente === 'manual')) row.brl = val;
     }
     return Array.from(mapa.values()).sort((a, b) => b.fecha.localeCompare(a.fecha));
-  }, [filas]);
+  }, [filasFiltradasDia]);
 
   const spreadPct = useMemo(() => {
     if (!(usdtVes && tasaActual?.usd && usdtVes > 0)) return null;
@@ -672,13 +702,30 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
             </div>
 
             <div className="view-toggle" style={{ margin: 0 }}>
+              <button type="button" className={vistaHist === 'tarjetas' ? 'active' : ''} onClick={() => setVistaHist('tarjetas')}>
+                🗂 Tarjetas
+              </button>
               <button type="button" className={vistaHist === 'por_dia' ? 'active' : ''} onClick={() => setVistaHist('por_dia')}>
-                📅 Por día
+                📅 Tabla por día
               </button>
               <button type="button" className={vistaHist === 'detalle' ? 'active' : ''} onClick={() => setVistaHist('detalle')}>
                 📋 Lista detallada
               </button>
             </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '.3rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '.65rem' }}>
+            <span className="muted" style={{ fontSize: '.74rem', marginRight: '.2rem' }}>Día de la semana:</span>
+            {DIAS_SEMANA_FILTRO.map((d) => (
+              <button
+                key={d.key || 'all'}
+                type="button"
+                className={`btn btn-xs ${diaFiltro === d.key ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setDiaFiltro(d.key)}
+              >
+                {d.label}
+              </button>
+            ))}
           </div>
 
           <div style={{ display: 'flex', gap: '.6rem', alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: '.75rem' }}>
@@ -699,12 +746,66 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
                 </select>
               </div>
             )}
-            {(filtros.desde || filtros.hasta || filtros.moneda) && (
-              <button className="btn btn-sm btn-ghost" onClick={() => setFiltros({ desde: '', hasta: '', moneda: '' })}>Limpiar</button>
+            {(filtros.desde || filtros.hasta || filtros.moneda || diaFiltro) && (
+              <button className="btn btn-sm btn-ghost" onClick={() => { setFiltros({ desde: '', hasta: '', moneda: '' }); setDiaFiltro(''); }}>Limpiar</button>
             )}
           </div>
 
-          {vistaHist === 'por_dia' ? (
+          {vistaHist === 'tarjetas' ? (
+            loading ? (
+              <div className="card muted" style={{ textAlign: 'center' }}>Cargando…</div>
+            ) : !filasPorDia.length ? (
+              <div className="card muted" style={{ textAlign: 'center' }}>Sin registros en ese rango o día.</div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(225px, 1fr))', gap: '.7rem' }}>
+                {filasPorDia.map((d) => {
+                  const tieneManual = d.usd?.fuente === 'manual' || d.eur?.fuente === 'manual' || d.usdt?.fuente === 'manual';
+                  return (
+                    <div key={d.fecha} className="card" style={{ padding: '.85rem .95rem', display: 'flex', flexDirection: 'column', gap: '.5rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border)', paddingBottom: '.45rem' }}>
+                        <div>
+                          <div style={{ fontSize: '.74rem', fontWeight: 700, color: 'var(--primary)' }}>
+                            {nombreDiaCap(d.fecha)}
+                          </div>
+                          <div className="mono" style={{ fontSize: '.92rem', fontWeight: 700 }}>
+                            {date(d.fecha)}
+                          </div>
+                        </div>
+                        {tieneManual && <span className="badge badge-warning" style={{ fontSize: '.64rem' }}>Manual</span>}
+                      </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '.3rem', fontSize: '.82rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.5rem' }}>
+                          <span className="muted">USD (BCV)</span>
+                          <strong className="mono">{d.usd ? bs(d.usd.tasa) : '—'}</strong>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.5rem' }}>
+                          <span className="muted">EUR (BCV)</span>
+                          <span className="mono">{d.eur ? bs(d.eur.tasa) : '—'}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.5rem' }}>
+                          <span className="muted">USDT (Binance)</span>
+                          <strong className="mono" style={{ color: d.usdt ? '#fbbf24' : undefined }}>
+                            {d.usdt ? bs(d.usdt.tasa) : '—'}
+                          </strong>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.5rem' }}>
+                          <span className="muted">COP (TRM)</span>
+                          <span className="mono">{d.cop ? copUsdFmt(d.cop.tasa) : '—'}</span>
+                        </div>
+                        {d.brl && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.5rem' }}>
+                            <span className="muted">BRL (R$)</span>
+                            <span className="mono">{brlUsdFmt(d.brl.tasa)}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          ) : vistaHist === 'por_dia' ? (
             <div className="table-wrap">
               <table className="table" style={{ fontSize: '.85rem' }}>
                 <thead>
@@ -719,10 +820,13 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
                 </thead>
                 <tbody>
                   {loading && <tr><td colSpan={6} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
-                  {!loading && !filasPorDia.length && <tr><td colSpan={6} className="muted" style={{ textAlign: 'center' }}>Sin registros en ese rango.</td></tr>}
+                  {!loading && !filasPorDia.length && <tr><td colSpan={6} className="muted" style={{ textAlign: 'center' }}>Sin registros en ese rango o día.</td></tr>}
                   {!loading && filasPorDia.map((d) => (
                     <tr key={d.fecha}>
-                      <td style={{ fontWeight: 600 }}>{date(d.fecha)}</td>
+                      <td style={{ fontWeight: 600 }}>
+                        <span className="muted" style={{ fontSize: '.76rem', marginRight: '.4rem' }}>{nombreDiaCap(d.fecha).slice(0, 3)}</span>
+                        {date(d.fecha)}
+                      </td>
                       <td className="mono" style={{ textAlign: 'right' }}>
                         {d.usd ? bs(d.usd.tasa) : '—'}
                         {d.usd?.fuente === 'manual' && <span className="badge badge-warning" style={{ marginLeft: '.25rem', fontSize: '.62rem' }}>M</span>}
@@ -744,10 +848,13 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
                 <thead><tr><th>Fecha</th><th>Moneda</th><th style={{ textAlign: 'right' }}>Tasa</th><th>Fuente</th></tr></thead>
                 <tbody>
                   {loading && <tr><td colSpan={4} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
-                  {!loading && !filas.length && <tr><td colSpan={4} className="muted" style={{ textAlign: 'center' }}>Sin registros.</td></tr>}
-                  {!loading && filas.map((r) => (
+                  {!loading && !filasFiltradasDia.length && <tr><td colSpan={4} className="muted" style={{ textAlign: 'center' }}>Sin registros.</td></tr>}
+                  {!loading && filasFiltradasDia.map((r) => (
                     <tr key={r.id}>
-                      <td>{date(r.fecha)}</td>
+                      <td>
+                        <span className="muted" style={{ fontSize: '.76rem', marginRight: '.4rem' }}>{nombreDiaCap(r.fecha).slice(0, 3)}</span>
+                        {date(r.fecha)}
+                      </td>
                       <td><strong>{r.moneda}</strong></td>
                       <td className="mono" style={{ textAlign: 'right' }}>{fmtTasa(r.moneda, r.tasa)}</td>
                       <td><span className="muted">{fuenteLabel(r.fuente)}</span></td>
