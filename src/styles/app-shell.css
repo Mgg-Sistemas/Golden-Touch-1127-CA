@@ -1074,7 +1074,7 @@ tr.row-selectable:active { transform: scale(0.998); }
    ============================================================ */
 @media (max-width: 600px) {
   /* El contenedor ya no necesita desplazarse: la ficha entra en el ancho. */
-  .table-wrap:has(> table:not([data-sin-ficha])) { overflow-x: visible; }
+  .table-wrap:has(> table:not([data-sin-ficha])) { overflow: visible; }
   .table-wrap > table:not([data-sin-ficha]) { min-width: 0; }
 
   table.table:not([data-sin-ficha]),

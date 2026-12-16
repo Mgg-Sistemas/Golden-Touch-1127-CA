@@ -74,10 +74,10 @@ html, body {
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  /* Red de seguridad anti-scroll horizontal en móvil: ningún elemento (incluso fixed/
-     absolute como toasts o el drawer) debe ensanchar la página. El scroll de tablas
-     vive dentro de .table-wrap. */
-  overflow-x: hidden;
+  /* Red de seguridad anti-scroll horizontal en móvil: `clip` recorta desbordes
+     sin convertir a `body` en un contenedor de scroll de 100vh que corte el
+     fondo o genere huecos vacíos al final de listados largos (como Inventario). */
+  overflow-x: clip;
 }
 
 /* Las imágenes de contenido nunca desbordan su contenedor en móvil. */
