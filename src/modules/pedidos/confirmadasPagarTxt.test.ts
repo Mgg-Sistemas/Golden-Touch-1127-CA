@@ -488,7 +488,9 @@ describe('textoOrdenPagar · SP con OC y versiones larga / corta (07/12/2026)', 
       nombreProveedor: () => prov.razon_social,
     });
     expect(txt).toContain('💵 *Total:* $50,00');
+    expect(txt).toContain('💱 *Tasa USDT:* 1.062,75');
     expect(txt).toContain('💱 *Monto en Bs:* Bs 53.137,50 (tasa USDT 1.062,75)');
-    expect(txt).not.toContain('tasa BCV 939,76');
+    expect(txt).not.toContain('Tasa BCV');
+    expect(txt).not.toContain('tasa BCV');
   });
 });

@@ -330,16 +330,24 @@ export function textoOrdenPagar(
   if (nota) L.push(`📌 *Nota:* ${nota}`);
   const vigencia = lineaVigenciaCredito(o);
   if (vigencia) L.push(vigencia);
+  const totalOrden = Number(o.pago_en_divisa && o.total_divisa != null ? o.total_divisa : o.total) || 0;
+  const tasaResuelta = resolverTasaOrdenPagar(o, cotizaciones?.ofertas, tasaUsd);
+  const etiquetaCot = typeof tasaResuelta.etiqueta === 'string' && tasaResuelta.etiqueta
+    ? tasaResuelta.etiqueta.replace(/^tasa\s+/i, 'Tasa ')
+    : tasaResuelta.etiqueta === true
+      ? 'Tasa'
+      : 'Tasa BCV';
   // Las cotizaciones y cuál escogió el analista (04/11/2026), solo en versión larga.
   const lineasCotPagar = !esCorta && cotizaciones
-    ? lineasCotizacionesAprobacion(o, cotizaciones.ofertas, { ...cotizaciones, personas, tasaUsd })
+    ? lineasCotizacionesAprobacion(o, cotizaciones.ofertas, {
+        ...cotizaciones,
+        personas,
+        tasaUsd: tasaResuelta.tasa ?? tasaUsd,
+        tasaEtiqueta: etiquetaCot,
+      })
     : [];
   if (lineasCotPagar.length) L.push('', ...lineasCotPagar, '');
   else if (esCorta) L.push('');
-  // El total es el de la orden, no la suma de los renglones: puede llevar IVA,
-  // IGTF o un descuento por encima de las líneas.
-  const totalOrden = Number(o.pago_en_divisa && o.total_divisa != null ? o.total_divisa : o.total) || 0;
-  const tasaResuelta = resolverTasaOrdenPagar(o, cotizaciones?.ofertas, tasaUsd);
   const tNum = Number(tasaResuelta.tasa) || 0;
   const conBs = (valUsd: number) => {
     if (tNum > 0 && (moneda === 'USD' || moneda === 'USDT')) {
