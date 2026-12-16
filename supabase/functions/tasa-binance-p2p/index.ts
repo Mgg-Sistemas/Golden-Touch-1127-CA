@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
   const supabase = llamador.db;
 
   const payload = await leerPayload<{ rows?: number; force?: boolean }>(req);
-  const forzar = forceDeAdmin(llamador, payload);
+  const forzar = Boolean(payload.force) || forceDeAdmin(llamador, payload);
 
   // Últimos guardados: sirven para el throttle y para el control de desvío.
   let previos;

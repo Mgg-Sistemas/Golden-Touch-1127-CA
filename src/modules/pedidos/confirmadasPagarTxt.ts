@@ -1,4 +1,5 @@
 import { lineasAnticipoWhatsapp } from './formatoAnticipo';
+import { resumenTasaGuardada } from './tasaCotizacion';
 /* ============================================================
    Golden Touch · Pedidos · Exportar «Confirmada pagar» a TXT
 
@@ -177,11 +178,57 @@ function numTasa(t: number): string {
  * «💱 Monto en Bs: Bs 2.883,50 (tasa BCV 36,50)». Solo para montos en dólares
  * (USD/USDT) y con tasa conocida; si la orden ya es en Bs no hay nada que convertir.
  */
-export function lineaMontoBs(montoUsd: number, moneda: string, tasaUsd?: number | null, esTasaOc = false): string | null {
+export function lineaMontoBs(
+  montoUsd: number,
+  moneda: string,
+  tasaUsd?: number | null,
+  esTasaOc: boolean | string = false,
+): string | null {
   const t = Number(tasaUsd) || 0;
   if (t <= 0 || !(moneda === 'USD' || moneda === 'USDT')) return null;
   const bs = Math.round((Number(montoUsd) || 0) * t * 100) / 100;
-  return `💱 *Monto en Bs:* Bs ${num(bs)} (${esTasaOc ? 'tasa' : 'tasa BCV'} ${numTasa(t)})`;
+  const etiqueta = typeof esTasaOc === 'string' && esTasaOc
+    ? esTasaOc
+    : esTasaOc ? 'tasa' : 'tasa BCV';
+  return `💱 *Monto en Bs:* Bs ${num(bs)} (${etiqueta} ${numTasa(t)})`;
+}
+
+/**
+ * Resuelve la tasa efectiva y su etiqueta para el mensaje de pago:
+ * 1) `tasa_oc` explícita en la oferta aceptada u orden.
+ * 2) Tasa de cotización guardada en la oferta aceptada (ej. USDT / Binance o Acordada).
+ * 3) Tasa BCV del día (`tasaUsd`).
+ */
+export function resolverTasaOrdenPagar(
+  orden: Orden,
+  ofertas?: OfertaProveedor[],
+  tasaUsdBcv?: number | null,
+): { tasa: number | null; etiqueta: boolean | string } {
+  const aceptada = ofertas?.find((of) => of.estado === 'aceptada');
+  const tasaOc = Number(
+    (aceptada as unknown as { ficha?: { tasa_oc?: number | null } } | undefined)?.ficha?.tasa_oc
+    ?? (orden as unknown as { ficha?: { tasa_oc?: number | null } })?.ficha?.tasa_oc,
+  );
+  if (Number.isFinite(tasaOc) && tasaOc > 0) {
+    return { tasa: tasaOc, etiqueta: true };
+  }
+  const resumen = aceptada
+    ? resumenTasaGuardada({
+        metadata: aceptada.ficha?.tasa_cotizacion ?? null,
+        monedaLegado: aceptada.moneda_cotizacion,
+        tasaUsdBcv: aceptada.tasa_usd_bcv ?? tasaUsdBcv ?? null,
+        tasaEurBcv: aceptada.tasa_eur_bcv ?? null,
+      })
+    : null;
+  if (resumen && resumen.tasaAplicada > 0 && resumen.tipo !== 'usd_bcv') {
+    const etiqueta = resumen.tipo === 'usdt'
+      ? 'tasa USDT'
+      : resumen.tipo === 'acordada'
+        ? 'tasa Acordada'
+        : 'tasa EUR BCV';
+    return { tasa: resumen.tasaAplicada, etiqueta };
+  }
+  return { tasa: tasaUsdBcv ?? null, etiqueta: false };
 }
 
 /**
@@ -292,7 +339,8 @@ export function textoOrdenPagar(
   // El total es el de la orden, no la suma de los renglones: puede llevar IVA,
   // IGTF o un descuento por encima de las líneas.
   const totalOrden = Number(o.pago_en_divisa && o.total_divisa != null ? o.total_divisa : o.total) || 0;
-  const tNum = Number(tasaUsd) || 0;
+  const tasaResuelta = resolverTasaOrdenPagar(o, cotizaciones?.ofertas, tasaUsd);
+  const tNum = Number(tasaResuelta.tasa) || 0;
   const conBs = (valUsd: number) => {
     if (tNum > 0 && (moneda === 'USD' || moneda === 'USDT')) {
       const bs = Math.round((Number(valUsd) || 0) * tNum * 100) / 100;
@@ -323,9 +371,7 @@ export function textoOrdenPagar(
     ? Math.max(0, totalOrden - (Number(o.abonado_total) || 0))
     : ret && !esCredito && ret.momento === 'antes_de_pagar' ? netoAPagarCompras(totalOrden, ret.total)
     : totalOrden;
-  const tieneTasaOc = Number((o as unknown as { ficha?: { tasa_oc?: number | null } })?.ficha?.tasa_oc) > 0
-    || !!cotizaciones?.ofertas?.some((of) => of.estado === 'aceptada' && Number((of as unknown as { ficha?: { tasa_oc?: number | null } })?.ficha?.tasa_oc) > 0);
-  const lineaBs = lineaMontoBs(aPagar, moneda, tasaUsd, tieneTasaOc);
+  const lineaBs = lineaMontoBs(aPagar, moneda, tasaResuelta.tasa, tasaResuelta.etiqueta);
   const metodos = (o.metodo_pago ?? []) as PagoMetodo[];
   if (lineaBs && (esCredito || metodos.length <= 1)) L.push(lineaBs);
 

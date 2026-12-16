@@ -47,9 +47,12 @@ export function TasaChip() {
       .catch(() => { /* sin función / offline */ });
 
     window.addEventListener('focus', revisar);
+    const alActualizarTasas = () => { cargar(); };
+    window.addEventListener('gt:tasas', alActualizarTasas);
     const id = setInterval(revisar, 15 * 60 * 1000);
     return () => {
       window.removeEventListener('focus', revisar);
+      window.removeEventListener('gt:tasas', alActualizarTasas);
       clearInterval(id);
     };
   }, [cargar]);

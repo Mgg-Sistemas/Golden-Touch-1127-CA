@@ -26,7 +26,7 @@ import {
   textoWhatsappRevision,
   textoWhatsappSolicitud,
 } from '@/modules/solicitudesAlmacen/revisionAlmacen';
-import { textoOrdenAprobacion, textoOrdenPagar, type VersionWhatsappPagar } from './confirmadasPagarTxt';
+import { textoOrdenAprobacion, textoOrdenPagar, resolverTasaOrdenPagar, type VersionWhatsappPagar } from './confirmadasPagarTxt';
 import { getTasaHoy } from '@/modules/tesoreria/tasas.repository';
 import { listOfertasCotizaciones } from './ofertas.repository';
 import { idOrdenCotizaciones } from './ofertasPadreHija';
@@ -132,12 +132,7 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
       });
     }
 
-    const ofertaAceptada = ofertas.find((of) => of.estado === 'aceptada');
-    const tasaOc = Number(
-      (ofertaAceptada as unknown as { ficha?: { tasa_oc?: number | null } } | undefined)?.ficha?.tasa_oc
-      ?? (orden as unknown as { ficha?: { tasa_oc?: number | null } })?.ficha?.tasa_oc,
-    );
-    const tasaEfectiva = Number.isFinite(tasaOc) && tasaOc > 0 ? tasaOc : tasaUsd;
+    const { tasa: tasaEfectiva } = resolverTasaOrdenPagar(orden, ofertas, tasaUsd);
     if (modo === 'aprobacion') {
       return textoOrdenAprobacion(orden, proveedor, personas, {
         ofertas,

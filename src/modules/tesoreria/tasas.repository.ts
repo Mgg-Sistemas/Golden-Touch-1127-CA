@@ -73,7 +73,10 @@ let _tasaHoyCache: { at: number; val: TasaHoy } | null = null;
 let _mercadoCache: { at: number; val: TasasMercado } | null = null;
 
 /** Invalida el cache en memoria de tasas (lo llaman las funciones de refresco y guardado). */
-export function bustTasasCache(): void { _tasaHoyCache = null; _mercadoCache = null; }
+export function bustTasasCache(): void {
+  _tasaHoyCache = null; _mercadoCache = null;
+  if (typeof window !== 'undefined') { try { window.dispatchEvent(new Event('gt:tasas')); } catch { /* SSR/no-DOM */ } }
+}
 
 export function diaSemanaNombre(fechaISO: string): string {
   const parts = fechaISO.slice(0, 10).split('-').map(Number);
@@ -482,10 +485,10 @@ export interface Binance3 {
 }
 
 /** Fuerza la actualización (Edge Function Binance P2P) y devuelve las 3 tasas. La manual vigente manda. */
-export async function refrescarBinanceP2P(): Promise<Binance3> {
+export async function refrescarBinanceP2P(force = true): Promise<Binance3> {
   const { data, error } = await supabase.functions.invoke<
     { ok: true; promedio: number; buy: number | null; sell: number | null; at: string } | { error: string }
-  >('tasa-binance-p2p', { body: {} });
+  >('tasa-binance-p2p', { body: { force } });
   if (error) throw new Error(await mensajeDeFuncion(error, 'No se pudo actualizar la tasa Binance'));
   if (!data || 'error' in data) throw new Error((data as { error?: string })?.error || 'Respuesta inválida');
   bustTasasCache();
@@ -773,7 +776,7 @@ export async function refrescarBinanceSiVencido(minutos = 15): Promise<boolean> 
       const s = await ultimoSnapshot('USDT_VES');
       const edadMin = s ? (Date.now() - new Date(s.at).getTime()) / 60000 : Infinity;
       if (edadMin < minutos) return false;
-      await refrescarBinanceP2P();
+      await refrescarBinanceP2P(false);
       bustTasasCache();
       return true;
     } catch {

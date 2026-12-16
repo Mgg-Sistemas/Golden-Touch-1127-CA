@@ -456,4 +456,39 @@ describe('textoOrdenPagar · SP con OC y versiones larga / corta (07/12/2026)', 
     expect(corto).not.toContain('COTIZACIONES RECIBIDAS');
     expect(corto).not.toContain('\uFE0F');
   });
+
+  it('usa la tasa USDT/Binance de la oferta aceptada en vez de BCV en ORDEN PARA PAGAR', () => {
+    const ofertaUsdt = {
+      id: 'of-usdt',
+      orden_id: ordenCompleta.id,
+      proveedor_id: prov.id,
+      precio_total: 50,
+      estado: 'aceptada',
+      ficha: {
+        tasa_cotizacion: {
+          tipo: 'usdt',
+          tasa_aplicada: 1062.75,
+          tasa_usdt: 1062.75,
+          tasa_usd_bcv: 939.76,
+        },
+      },
+    } as unknown as import('@/shared/lib/types').OfertaProveedor;
+
+    const ordenServicio = {
+      ...ordenCompleta,
+      codigo: 'SS-2026-0105',
+      oc_codigo: 'CS-2026-0063',
+      total: 50,
+      total_divisa: 50,
+      pago_en_divisa: true,
+    };
+
+    const txt = textoOrdenPagar(ordenServicio, prov, personas, 939.76, {
+      ofertas: [ofertaUsdt],
+      nombreProveedor: () => prov.razon_social,
+    });
+    expect(txt).toContain('💵 *Total:* $50,00');
+    expect(txt).toContain('💱 *Monto en Bs:* Bs 53.137,50 (tasa USDT 1.062,75)');
+    expect(txt).not.toContain('tasa BCV 939,76');
+  });
 });
