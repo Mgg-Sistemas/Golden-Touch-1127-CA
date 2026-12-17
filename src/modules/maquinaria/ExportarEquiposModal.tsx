@@ -25,6 +25,7 @@
    ============================================================ */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
+import { CargasMaquinariaModal } from './CargasMaquinariaModal';
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
 import { textoReporteFlotaWhatsapp } from './maquinariaWhatsapp';
 import { toast } from '@/shared/ui/Toast';
@@ -563,6 +564,7 @@ function FiltroBuscableDesplegable({
 }
 
 export function ExportarEquiposModal({ equipos, total, contextoMap, fotosMap, onClose, formatoInicial }: Props) {
+  const [tab, setTab] = useState<'equipos' | 'cargas'>('equipos');
   const [marcados, setMarcados] = useState<string[]>(seleccionGuardada);
   const [modoAgrupacion, setModoAgrupacion] = useState<ModoAgrupacionEquipos>(agrupacionGuardada);
   const [propietariosSel, setPropietariosSel] = useState<string[]>([]);
@@ -942,12 +944,39 @@ export function ExportarEquiposModal({ equipos, total, contextoMap, fotosMap, on
     });
   }, [equiposAExportar, categoriaSel, tipoLabel, propietarioLabel, ubicacionesSel, estatusLabel, modoAgrupacion, contextoMap]);
 
-    // Con «Solo el resumen» se puede descargar aunque no haya datos marcados.
+  // Con «Solo el resumen» se puede descargar aunque no haya datos marcados.
   const nada = marcados.length === 0 && !soloResumen;
+
+  const tabsBar = (
+    <div className="view-toggle" role="tablist" aria-label="Tipo de reporte dinámico" style={{ marginBottom: '.65rem' }}>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={tab === 'equipos'}
+        className={tab === 'equipos' ? 'active' : ''}
+        onClick={() => setTab('equipos')}
+      >
+        🚜 Equipos / Flota
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={tab === 'cargas'}
+        className={tab === 'cargas' ? 'active' : ''}
+        onClick={() => setTab('cargas')}
+      >
+        📁 Archivos y Cargas (Drive)
+      </button>
+    </div>
+  );
+
+  if (tab === 'cargas') {
+    return <CargasMaquinariaModal onClose={onClose} headerTabs={tabsBar} />;
+  }
 
   return (
     <Modal
-      title="⬇ Descargar datos de maquinaria y vehículos"
+      title="📊 Reporte dinámico de Maquinaria"
       size="md"
       onClose={onClose}
       footer={
@@ -978,6 +1007,7 @@ export function ExportarEquiposModal({ equipos, total, contextoMap, fotosMap, on
         </>
       }
     >
+      {tabsBar}
       {/* Panel de WhatsApp */}
       {verWhatsapp && (
         <div style={{

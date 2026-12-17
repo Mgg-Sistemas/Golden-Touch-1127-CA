@@ -436,8 +436,7 @@ export function MaquinariaPage() {
           {canWrite && <button className="btn btn-primary" onClick={() => setNuevo(true)}>{etiquetaBotonNuevo}</button>}
           <button className="btn btn-ghost" onClick={() => setResumenOpen(true)}>📊 Resumen</button>
           <button className="btn btn-ghost" onClick={() => setCatalogoOpen(true)}>🏷 Catálogo</button>
-          <button className="btn btn-ghost" disabled={!lista.length} onClick={() => setExportarOpen('pdf')}>↓ PDF</button>
-          <button className="btn btn-ghost" disabled={!lista.length} onClick={() => setExportarOpen('xlsx')}>↓ Excel</button>
+          <button className="btn btn-ghost" onClick={() => setExportarOpen('pdf')} title="Reporte dinámico de equipos, archivos cargados, PDF y Excel">📊 Reporte dinámico</button>
           <button className="btn btn-ghost" disabled={!lista.length} onClick={() => setCorreoOpen(true)}>✉ Correo</button>
         </div>
       </div>
