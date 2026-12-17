@@ -15,9 +15,10 @@ import type { MaquinariaEquipo } from './maquinariaEquipos.repository';
 import type { DocumentoEquipo } from './maquinariaDocumentos.repository';
 import type { MantenimientoMaquinaria } from './maquinariaMant.repository';
 import type { FotoOrden } from './osFotos.repository';
+import type { HistoricoBitacoraCrudo } from './reporteDinamicoBitacora';
 
 export async function cargarTodasLasCargasMaquinaria(): Promise<CargaMaquinariaRow[]> {
-  const [quien, eqRes, docRes, mantRes, osFotoRes, osRes] = await Promise.all([
+  const [quien, eqRes, docRes, mantRes, osFotoRes, osRes, histRes] = await Promise.all([
     resolverQuien(),
     supabase
       .from('maquinaria_equipos')
@@ -41,6 +42,11 @@ export async function cargarTodasLasCargasMaquinaria(): Promise<CargaMaquinariaR
       .from('maquinaria_ordenes_servicio')
       .select('id, codigo, equipo_id')
       .limit(4000),
+    supabase
+      .from('maquinaria_bitacora_historicos')
+      .select('id, tipo_reporte, codigo, equipo_id, fecha, servicio_realizado, taller_o_mecanico, proveedor, numero_factura, factura_path, factura_nombre, created_by, actor_name, created_at, updated_at')
+      .order('created_at', { ascending: false })
+      .limit(4000),
   ]);
 
   if (eqRes.error) throw eqRes.error;
@@ -55,6 +61,7 @@ export async function cargarTodasLasCargasMaquinaria(): Promise<CargaMaquinariaR
     mantenimientos: (mantRes.data ?? []) as MantenimientoMaquinaria[],
     osFotos: (osFotoRes.data ?? []) as FotoOrden[],
     ordenesServicio: (osRes.data ?? []) as OrdenServicioMin[],
+    historicos: histRes.error ? [] : ((histRes.data ?? []) as unknown as HistoricoBitacoraCrudo[]),
     resolverUsuario: (uid, nombreFallback) => {
       const n = (nombreFallback ?? '').trim();
       if (n && !/^[0-9a-f]{8}-/i.test(n)) return n;

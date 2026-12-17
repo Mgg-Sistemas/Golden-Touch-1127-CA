@@ -144,4 +144,55 @@ describe('cargasMaquinaria', () => {
     expect(csv).toContain('poliza_hilux_2026.pdf');
     expect(csv).toContain('A12BC3D');
   });
+
+  it('incluye históricos SRV y COD filtrados por fecha de carga (created_at) y no por fecha histórica del servicio', () => {
+    const rows = construirCargasMaquinaria({
+      equipos: [equipoBase],
+      documentos: [],
+      mantenimientos: [],
+      osFotos: [],
+      ordenesServicio: [],
+      historicos: [
+        {
+          id: 'h-1',
+          tipo_reporte: 'mantenimiento_servicio',
+          codigo: 'SRV-009',
+          equipo_id: 'eq-1',
+          fecha: '2025-10-05',
+          servicio_realizado: 'Rectificación de motor',
+          numero_factura: 'F-100',
+          factura_path: 'hist/f-100.pdf',
+          factura_nombre: 'factura_rectificacion_100.pdf',
+          created_by: 'u-1',
+          actor_name: 'KAREANNYS BOSCAN',
+          created_at: '2026-12-17T13:30:00Z',
+        },
+        {
+          id: 'h-2',
+          tipo_reporte: 'repuestos_insumos',
+          codigo: 'COD-012',
+          equipo_id: 'eq-1',
+          fecha: '2025-09-12',
+          servicio_realizado: 'Kit de embrague',
+          created_by: 'u-1',
+          actor_name: 'KAREANNYS BOSCAN',
+          created_at: '2026-12-17T13:45:00Z',
+        },
+      ],
+    });
+
+    const hoyCargados = filtrarCargasMaquinaria(rows, {
+      desde: '2026-12-17',
+      hasta: '2026-12-17',
+      usuarios: ['u-1'],
+    });
+    expect(hoyCargados).toHaveLength(2);
+    expect(hoyCargados.map((r) => r.origenLabel)).toEqual(['Histórico COD', 'Histórico SRV']);
+    expect(hoyCargados[1].archivoNombre).toBe('factura_rectificacion_100.pdf');
+    expect(hoyCargados[1].detalle).toContain('05/10/2025');
+
+    const soloArchivos = filtrarCargasMaquinaria(hoyCargados, { soloConArchivo: true });
+    expect(soloArchivos).toHaveLength(1);
+    expect(soloArchivos[0].archivoNombre).toBe('factura_rectificacion_100.pdf');
+  });
 });

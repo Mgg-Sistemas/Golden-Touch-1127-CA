@@ -13,14 +13,16 @@ import { TIPOS_MANTENIMIENTO, type MantenimientoMaquinaria } from './maquinariaM
 import type { MaquinariaEquipo } from './maquinariaEquipos.repository';
 import type { DocumentoEquipo } from './maquinariaDocumentos.repository';
 import type { FotoOrden } from './osFotos.repository';
+import type { HistoricoBitacoraCrudo } from './reporteDinamicoBitacora';
 
-export type OrigenCargaMaquinaria = 'documento' | 'bitacora_archivo' | 'os_foto' | 'mantenimiento';
+export type OrigenCargaMaquinaria = 'documento' | 'bitacora_archivo' | 'os_foto' | 'mantenimiento' | 'historico';
 
 export const ORIGENES_CARGA: { id: OrigenCargaMaquinaria; label: string; icon: string }[] = [
   { id: 'documento', label: 'Documento', icon: '📄' },
   { id: 'bitacora_archivo', label: 'Archivo bitácora', icon: '📎' },
   { id: 'os_foto', label: 'Foto OS', icon: '📷' },
   { id: 'mantenimiento', label: 'Mantenimiento', icon: '🔧' },
+  { id: 'historico', label: 'Histórico SRV/COD', icon: '🗂' },
 ];
 
 export interface CargaMaquinariaRow {
@@ -136,6 +138,7 @@ export interface FuentesCargasMaquinaria {
   mantenimientos: MantenimientoMaquinaria[];
   osFotos: FotoOrden[];
   ordenesServicio: OrdenServicioMin[];
+  historicos?: HistoricoBitacoraCrudo[];
   resolverUsuario?: (userId: string | null | undefined, nombreFallback?: string | null) => string;
 }
 
@@ -306,6 +309,49 @@ export function construirCargasMaquinaria(fuentes: FuentesCargasMaquinaria): Car
       tipoRegistro: os?.codigo ? `OS ${os.codigo}` : 'Orden de Servicio',
       archivoNombre: (foto.nombre ?? '').trim() || nombreArchivoDeRuta(foto.path),
       detalle: detPartes.join(' · '),
+    });
+  }
+
+  // 4. Históricos cargados en Bitácora (Mantenimiento/Servicio SRV y Repuestos/Insumos COD)
+  // El rango de fecha consulta cuándo el analista cargó el registro (`created_at`), no la fecha histórica del servicio.
+  for (const h of fuentes.historicos ?? []) {
+    const eq = formatearEtiquetaMaquina(eqMap.get(h.equipo_id));
+    const u = resolverUser(h.created_by, h.actor_name);
+    const fechaCargaIso = h.created_at || h.updated_at || h.fecha;
+    const f = fechaPartesVE(fechaCargaIso);
+    const esRepuestos = h.tipo_reporte === 'repuestos_insumos';
+    const tieneArchivo = Boolean((h.factura_nombre ?? '').trim() || (h.factura_path ?? '').trim());
+    const archivoNombre = (h.factura_nombre ?? '').trim()
+      || (h.factura_path ? nombreArchivoDeRuta(h.factura_path) : '— (sin archivo)');
+    const fechaHistFmt = h.fecha ? fechaPartesVE(h.fecha).fechaDisplay : null;
+    const detPartes = [
+      h.codigo || null,
+      fechaHistFmt ? `Fecha del ${esRepuestos ? 'insumo' : 'mant.'}: ${fechaHistFmt}` : null,
+      h.servicio_realizado || null,
+      h.numero_factura ? `Fact. ${h.numero_factura}` : null,
+      h.proveedor || h.taller_o_mecanico || null,
+    ].filter(Boolean);
+    rows.push({
+      id: `hist-${h.id}`,
+      origen: 'historico',
+      origenLabel: esRepuestos ? 'Histórico COD' : 'Histórico SRV',
+      tieneArchivo,
+      fechaIso: fechaCargaIso,
+      fechaDia: f.dia,
+      fechaDisplay: f.fechaDisplay,
+      horaDisplay: f.horaDisplay,
+      equipoId: h.equipo_id,
+      equipoNombre: eq.nombre,
+      equipoPlaca: eq.placa,
+      equipoSerial: eq.serial,
+      equipoEtiqueta: eq.etiqueta,
+      usuarioId: u.id,
+      usuarioNombre: u.nombre,
+      tipoRegistro: esRepuestos
+        ? `Histórico Repuestos${h.codigo ? ` (${h.codigo})` : ''}`
+        : `Histórico Mant./Serv.${h.codigo ? ` (${h.codigo})` : ''}`,
+      archivoNombre,
+      detalle: detPartes.join(' · ') || 'Histórico cargado en bitácora',
     });
   }
 
