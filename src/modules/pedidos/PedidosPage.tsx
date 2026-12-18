@@ -1,6 +1,7 @@
 import { SelectorRetiroMotorizado, type RetiroMotorizado } from './retiroMotorizado';
 import { Quien } from '@/shared/ui/Quien';
 import { ReintegrosProveedor } from './ReintegrosProveedor';
+import { ExcedentesRecepcion } from './ExcedentesRecepcion';
 import { PendientesCotizar } from './PendientesCotizar';
 import { supabase } from '@/shared/lib/supabase';
 import { ivaDesdePorcentaje, montoExentoDeItems, porcentajeDesdeIva } from './impuestosOc';
@@ -356,6 +357,12 @@ export function PedidosPage() {
   const { can, role, appUser, isAdmin: isPermAdmin } = usePermissions();
   const esMovil = useEsMovil();
   const navigate = useNavigate();
+  const [excedentesCount, setExcedentesCount] = useState(0);
+  const [reintegrosCount, setReintegrosCount] = useState(0);
+  const [cotizarPendCount, setCotizarPendCount] = useState(0);
+  const [abrirExcedentesKey, setAbrirExcedentesKey] = useState(0);
+  const [abrirReintegrosKey, setAbrirReintegrosKey] = useState(0);
+  const [abrirCotizarPendKey, setAbrirCotizarPendKey] = useState(0);
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [ordenes, setOrdenes] = useState<Orden[]>([]);
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
@@ -858,25 +865,71 @@ export function PedidosPage() {
                     : 'Crea solicitudes de pedido. El administrador aprueba antes de emitir la orden de compra.'}
           </p>
         </div>
-        <div className="actions compras-acciones-cabecera" style={esMovil ? { display: 'flex', flexWrap: 'wrap', gap: '.4rem', width: '100%' } : undefined}>
-          {canVerCompras && <ReintegrosProveedor canWrite={canManageProcurement} />}
-          {canVerCompras && <PendientesCotizar />}
+        <div className="actions compras-acciones-cabecera" style={esMovil ? { display: 'flex', flexWrap: 'wrap', gap: '.4rem', width: '100%', alignItems: 'center' } : undefined}>
+          {canVerCompras && <ReintegrosProveedor canWrite={canManageProcurement} ocultarBoton={esMovil} abrirTrigger={abrirReintegrosKey} onCount={setReintegrosCount} />}
+          {canVerCompras && esMovil && <ExcedentesRecepcion ocultarBoton abrirTrigger={abrirExcedentesKey} onCount={setExcedentesCount} />}
+          {canVerCompras && <PendientesCotizar ocultarBoton={esMovil} abrirTrigger={abrirCotizarPendKey} onCount={setCotizarPendCount} />}
           {esMovil ? (
-            (canVerCompras || canManageProcurement) && (
-              <MenuAcciones
-                label="Reportes"
-                icon="📊"
-                alinear="right"
-                variant="outline"
-                items={[
-                  ...(canVerCompras ? [{ id: 'hist', label: 'Histórico', icon: '⌕', onClick: () => navigate('/app/pedidos/historico') }] : []),
-                  ...(canManageProcurement ? [
-                    { id: 'estado', label: 'Compras por estado', icon: '📋', onClick: () => setReporteComprasOpen(true) },
-                    { id: 'moldeable', label: 'Reporte dinámico', icon: '📄', onClick: () => setReporteMoldeableOpen(true) },
-                  ] : []),
-                ]}
-              />
-            )
+            <>
+              {(canVerCompras || canManageProcurement) && (
+                <MenuAcciones
+                  label="Reportes"
+                  icon="📊"
+                  alinear="left"
+                  variant="outline"
+                  items={[
+                    ...(canVerCompras ? [{ id: 'hist', label: 'Histórico', icon: '⌕', onClick: () => navigate('/app/pedidos/historico') }] : []),
+                    ...(canManageProcurement ? [
+                      { id: 'estado', label: 'Compras por estado', icon: '📋', onClick: () => setReporteComprasOpen(true) },
+                      { id: 'moldeable', label: 'Reporte dinámico', icon: '📄', onClick: () => setReporteMoldeableOpen(true) },
+                    ] : []),
+                  ]}
+                />
+              )}
+              {(canVerCompras || canManageProcurement || puedeCrearSolicitud) && (
+                <MenuAcciones
+                  label="Gestión"
+                  icon="⚙️"
+                  badge={reintegrosCount + excedentesCount + cotizarPendCount + fijasQueTocan.length}
+                  alinear="left"
+                  variant="outline"
+                  items={[
+                    ...(canVerCompras ? [
+                      { id: 'exc', label: 'Excedentes', icon: '📦', badge: excedentesCount, onClick: () => setAbrirExcedentesKey((k) => k + 1) },
+                      { id: 'rein', label: 'Reintegros proveedores', icon: '↩', badge: reintegrosCount, onClick: () => setAbrirReintegrosKey((k) => k + 1) },
+                      { id: 'pend', label: 'Pendientes de cotizar', icon: '⏳', badge: cotizarPendCount, onClick: () => setAbrirCotizarPendKey((k) => k + 1) },
+                    ] : []),
+                    ...(canManageProcurement && scope === 'pedidos' ? [
+                      { id: 'cat', label: 'Categorías', icon: '🗂', onClick: () => setCategoriasOpen(true) },
+                    ] : []),
+                    ...(puedeCrearSolicitud && scope === 'pedidos' ? [
+                      { id: 'new-serv', label: 'Nuevo servicio', icon: '🔧', onClick: () => setModal({ kind: 'create_servicio' }) },
+                    ] : []),
+                    ...(canManageProcurement && scope !== 'oc_lote' && scope !== 'almacen' ? [
+                      { id: 'fijas', label: 'Compras fijas', icon: '🔁', badge: fijasQueTocan.length || null, onClick: () => setComprasFijasOpen(true) },
+                    ] : []),
+                  ]}
+                />
+              )}
+              {puedeCrearSolicitud && scope === 'servicios' && (
+                <button
+                  className="btn btn-sm btn-primary"
+                  style={{ marginLeft: 'auto' }}
+                  onClick={() => setModal({ kind: 'create_servicio' })}
+                >
+                  + Nuevo servicio
+                </button>
+              )}
+              {puedeCrearSolicitud && scope !== 'compra_directa' && scope !== 'servicio_directo' && scope !== 'oc_lote' && scope !== 'servicios' && scope !== 'almacen' && (
+                <button
+                  className="btn btn-sm btn-primary"
+                  style={{ marginLeft: 'auto' }}
+                  onClick={() => setModal({ kind: 'create' })}
+                >
+                  + Nueva orden
+                </button>
+              )}
+            </>
           ) : (
             <>
               {/* El Histórico lista TODAS las órdenes: solo para quien ve Compras (31/10/2026). */}
@@ -903,64 +956,52 @@ export function PedidosPage() {
                   📄 Reporte
                 </button>
               )}
+              {canManageProcurement && scope === 'pedidos' && (
+                <button className="btn btn-ghost" onClick={() => setCategoriasOpen(true)} title="Gestionar clasificaciones y unidades solicitantes">
+                  🗂 Categorías
+                </button>
+              )}
+              {puedeCrearSolicitud && (scope === 'pedidos' || scope === 'servicios') && (
+                <button
+                  className={scope === 'servicios' ? 'btn btn-primary' : 'btn btn-ghost'}
+                  onClick={() => setModal({ kind: 'create_servicio' })}
+                  title="Solicitud de Servicio (recargas, mantenimientos…) → Control de Servicio"
+                >
+                  🔧 Nuevo servicio
+                </button>
+              )}
+              {/* La Solicitud de mercado se genera desde 🔁 Compras fijas › Mercado (12/11/2026). */}
+              {canManageProcurement && scope !== 'oc_lote' && scope !== 'almacen' && (
+                <button className="btn btn-ghost" onClick={() => setComprasFijasOpen(true)}
+                  title="Compras que se repiten (Mercado, Papelería, Carnes, Pollo…): se generan con las cantidades de la última vez">
+                  🔁 Compras fijas{fijasQueTocan.length ? ` · ${fijasQueTocan.length}` : ''}
+                </button>
+              )}
+              {puedeCrearSolicitud && scope !== 'compra_directa' && scope !== 'servicio_directo' && scope !== 'oc_lote' && scope !== 'servicios' && scope !== 'almacen' && (
+                <button
+                  className="btn btn-primary"
+                  onClick={() => setModal({ kind: 'create' })}
+                >
+                  + Nueva orden
+                </button>
+              )}
             </>
-          )}
-
-          {/* Reporte Pendientes por pagar ocultado a petición
-          {canManageProcurement && (
-            <button
-              className="btn btn-ghost"
-              onClick={() => setPendientesPagarOpen(true)}
-              title="Relación de TODO lo pendiente por pagar (compras directas, OC, servicios), con las cuentas a crédito indicadas · PDF/Imprimir, Excel y WhatsApp"
-            >
-              🧾 Pendientes por pagar
-              {pendPagar.porPagar > 0 && (
-                <span className="badge" style={{ marginLeft: '.4rem', background: 'var(--brand, #ff8a00)', color: '#111', fontWeight: 700 }}>
-                  {pendPagar.porPagar}
-                </span>
-              )}
-              {pendPagar.credito > 0 && (
-                <span className="badge" style={{ marginLeft: '.3rem' }} title={`${pendPagar.credito} cuenta(s) a crédito abierta(s)`}>
-                  💳 {pendPagar.credito}
-                </span>
-              )}
-            </button>
-          )}
-          */}
-          {canManageProcurement && scope === 'pedidos' && (
-            <button className="btn btn-ghost" onClick={() => setCategoriasOpen(true)} title="Gestionar clasificaciones y unidades solicitantes">
-              🗂 Categorías
-            </button>
-          )}
-          {puedeCrearSolicitud && (scope === 'pedidos' || scope === 'servicios') && (
-            <button
-              className={scope === 'servicios' ? 'btn btn-primary' : 'btn btn-ghost'}
-              onClick={() => setModal({ kind: 'create_servicio' })}
-              title="Solicitud de Servicio (recargas, mantenimientos…) → Control de Servicio"
-            >
-              🔧 Nuevo servicio
-            </button>
-          )}
-          {/* La Solicitud de mercado se genera desde 🔁 Compras fijas › Mercado (12/11/2026). */}
-          {canManageProcurement && scope !== 'oc_lote' && scope !== 'almacen' && (
-            <button className="btn btn-ghost" onClick={() => setComprasFijasOpen(true)}
-              title="Compras que se repiten (Mercado, Papelería, Carnes, Pollo…): se generan con las cantidades de la última vez">
-              🔁 Compras fijas{fijasQueTocan.length ? ` · ${fijasQueTocan.length}` : ''}
-            </button>
-          )}
-          {puedeCrearSolicitud && scope !== 'compra_directa' && scope !== 'servicio_directo' && scope !== 'oc_lote' && scope !== 'servicios' && scope !== 'almacen' && (
-            <button
-              className="btn btn-primary"
-              onClick={() => setModal({ kind: 'create' })}
-            >
-              + Nueva orden
-            </button>
           )}
         </div>
       </div>
 
       {/* Compras fijas que tocan hoy o están vencidas (12/11/2026). */}
       {canManageProcurement && (fijasQueTocan.length > 0 || fijasSugeridas.length > 0) && (
+        esMovil ? (
+          <div className="card" style={{ padding: '.5rem .75rem', marginBottom: '.65rem', borderLeft: `4px solid var(--${fijasQueTocan.length ? 'warning' : 'border'})`, display: 'flex', gap: '.5rem', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: '.78rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              🔁 <strong>Compras fijas:</strong> {fijasQueTocan.length ? `${fijasQueTocan.length} pendiente(s)` : `${fijasSugeridas.length} sugerida(s)`}
+            </span>
+            <button className={`btn btn-sm ${fijasQueTocan.length ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setComprasFijasOpen(true)}>
+              {fijasQueTocan.length ? 'Ver' : '⚙'}
+            </button>
+          </div>
+        ) : (
         <div className="card" style={{ padding: '.8rem 1rem', marginBottom: '1rem', borderLeft: `4px solid var(--${fijasQueTocan.length ? 'warning' : 'border'})`, display: 'flex', gap: '.8rem', alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 220 }}>
             {fijasQueTocan.length > 0 && <>
@@ -980,6 +1021,7 @@ export function PedidosPage() {
             {fijasQueTocan.length ? 'Ver y generar' : '⚙ Configurar'}
           </button>
         </div>
+        )
       )}
 
       {/* Alertas de vencimiento de créditos de Compras (19-11-2026). */}

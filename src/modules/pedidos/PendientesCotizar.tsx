@@ -20,7 +20,9 @@ interface PendienteCotizar {
   created_at: string;
 }
 
-export function PendientesCotizar({ origenId, compacto = false }: { origenId?: string; compacto?: boolean }) {
+export function PendientesCotizar({ origenId, compacto = false, ocultarBoton = false, abrirTrigger = 0, onCount }: {
+  origenId?: string; compacto?: boolean; ocultarBoton?: boolean; abrirTrigger?: number; onCount?: (n: number) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [ordenesOrigen, setOrdenesOrigen] = useState<Record<string, OrdenTarjeta>>({});
   const [lista, setLista] = useState<PendienteCotizar[]>([]);
@@ -63,10 +65,16 @@ export function PendientesCotizar({ origenId, compacto = false }: { origenId?: s
   const paginaActual = Math.min(pagina, Math.max(1, Math.ceil(visibles.length / POR_PAGINA_COMPRAS)));
   const inicio = (paginaActual - 1) * POR_PAGINA_COMPRAS;
 
+  const totalProductos = lista.reduce((total, f) => total + f.items.length, 0);
+  useEffect(() => { if (!loading && !error) onCount?.(totalProductos); }, [loading, error, totalProductos, onCount]);
+  useEffect(() => { if (abrirTrigger > 0) setOpen(true); }, [abrirTrigger]);
+
   return <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-    <button className={compacto ? "badge warning" : "btn btn-ghost"} style={compacto ? { cursor: 'pointer' } : undefined} onClick={(e) => { e.stopPropagation(); setOpen(true); }} onKeyDown={(e) => e.stopPropagation()}>
-      {compacto ? 'Cotizar pendientes' : 'Pendientes de cotizar'}{!loading && !error ? ' (' + lista.reduce((total, f) => total + f.items.length, 0) + ' productos)' : ''}
-    </button>
+    {!ocultarBoton && (
+      <button className={compacto ? "badge warning" : "btn btn-ghost"} style={compacto ? { cursor: 'pointer' } : undefined} onClick={(e) => { e.stopPropagation(); setOpen(true); }} onKeyDown={(e) => e.stopPropagation()}>
+        {compacto ? 'Cotizar pendientes' : 'Pendientes de cotizar'}{!loading && !error ? ' (' + totalProductos + ' productos)' : ''}
+      </button>
+    )}
     {open && <Modal title="Pendientes de cotizar" onClose={() => setOpen(false)}>
       <div className="compras-panel">
       <p className="muted">Solo productos no comprados o no recibidos de una OC. Abre una solicitud para cargar las ofertas.</p>

@@ -35,7 +35,9 @@ interface Reintegro {
   ordenes: OrdenTarjeta;
 }
 
-export function ReintegrosProveedor({ tesoreria = false, canWrite }: { tesoreria?: boolean; canWrite: boolean }) {
+export function ReintegrosProveedor({ tesoreria = false, canWrite, ocultarBoton = false, abrirTrigger = 0, onCount }: {
+  tesoreria?: boolean; canWrite: boolean; ocultarBoton?: boolean; abrirTrigger?: number; onCount?: (n: number) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [pendientes, setPendientes] = useState<number | null>(null);
   const [errorContador, setErrorContador] = useState(false);
@@ -45,13 +47,17 @@ export function ReintegrosProveedor({ tesoreria = false, canWrite }: { tesoreria
     if (!error) setPendientes(count || 0);
   }, []);
   useEffect(() => { void cargarPendientes(); }, [cargarPendientes]);
+  useEffect(() => { if (pendientes !== null) onCount?.(pendientes); }, [pendientes, onCount]);
+  useEffect(() => { if (abrirTrigger > 0) setOpen(true); }, [abrirTrigger]);
   useRealtime(['compras_reintegros'], () => { void cargarPendientes(); }, { pollMs: 30000 });
   return <div className="compras-acceso-reintegros" style={{ gap: '.4rem', flexWrap: 'wrap' }}>
-    {!tesoreria && <ExcedentesRecepcion />}
-    <button className="btn btn-ghost" style={pendientes && pendientes > 0 ? { background: 'var(--warning, #ffb51b)', color: '#111', borderColor: 'transparent', fontWeight: 700 } : undefined}
-      title={errorContador ? 'No se pudo actualizar el contador. Abre la vista para consultar los reintegros.' : 'Consultar reintegros de proveedores'} onClick={() => setOpen(true)}>
-      ↩ Reintegros de proveedores <span aria-live="polite">{pendientes !== null ? `(${pendientes})` : ''}</span>
-    </button>
+    {!tesoreria && !ocultarBoton && <ExcedentesRecepcion />}
+    {!ocultarBoton && (
+      <button className="btn btn-ghost" style={pendientes && pendientes > 0 ? { background: 'var(--warning, #ffb51b)', color: '#111', borderColor: 'transparent', fontWeight: 700 } : undefined}
+        title={errorContador ? 'No se pudo actualizar el contador. Abre la vista para consultar los reintegros.' : 'Consultar reintegros de proveedores'} onClick={() => setOpen(true)}>
+        ↩ Reintegros de proveedores <span aria-live="polite">{pendientes !== null ? `(${pendientes})` : ''}</span>
+      </button>
+    )}
     {open && <PanelReintegros tesoreria={tesoreria} canWrite={canWrite} onPendientes={setPendientes} onClose={() => { setOpen(false); void cargarPendientes(); }} />}
   </div>;
 }
