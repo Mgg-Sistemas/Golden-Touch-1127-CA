@@ -1166,6 +1166,53 @@ export function PedidosPage() {
         />
       ) : (
       <>
+      {esMovil ? (
+        <div style={{ display: 'grid', gap: '.4rem', marginBottom: '.65rem' }}>
+          <div style={{ display: 'flex', gap: '.4rem', alignItems: 'center' }}>
+            <input
+              className="input"
+              style={{ flex: 1, height: 34, fontSize: '.8rem', borderRadius: 8 }}
+              placeholder="🔍 Buscar código, proveedor, producto…"
+              title="Busca por cualquier característica de la orden"
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              style={{ height: 34, borderRadius: 8, whiteSpace: 'nowrap' }}
+              onClick={() => switchView(viewMode === 'kanban' ? 'lista' : 'kanban')}
+              title={viewMode === 'kanban' ? 'Cambiar a vista Lista' : 'Cambiar a vista Kanban'}
+            >
+              {viewMode === 'kanban' ? '☰ Lista' : '▦ Kanban'}
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: canVerCompras ? '1fr 1fr' : '1fr', gap: '.4rem' }}>
+            {canVerCompras && (
+              <select
+                className="input"
+                style={{ width: '100%', height: 34, fontSize: '.78rem', borderRadius: 8, padding: '0 .5rem' }}
+                value={filterPersona}
+                onChange={(e) => setFilterPersona(e.target.value)}
+                aria-label="Realizadas por"
+              >
+                <option value="">Analista: todos</option>
+                {personasRealizaron.map((p) => <option key={p.email} value={p.email}>{p.nombre}</option>)}
+              </select>
+            )}
+            <select
+              className="input"
+              style={{ width: '100%', height: 34, fontSize: '.78rem', borderRadius: 8, padding: '0 .5rem' }}
+              value={filterEstado}
+              onChange={(e) => setFilterEstado(e.target.value as ColKey | '')}
+              aria-label="Estado"
+            >
+              <option value="">Estado: todos</option>
+              {estadoOpciones.map((e) => <option key={e.key} value={e.key}>{e.label}</option>)}
+            </select>
+          </div>
+        </div>
+      ) : (
       <div className="filterbar">
         <input
           className="search"
@@ -1215,6 +1262,7 @@ export function PedidosPage() {
           </button>
         </div>
       </div>
+      )}
 
       {loading ? (
         <EmptyState message="Cargando órdenes..." icon="◔" />
