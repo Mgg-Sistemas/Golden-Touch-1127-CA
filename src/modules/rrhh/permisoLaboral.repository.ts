@@ -1,10 +1,10 @@
+import type { ControlPermiso } from './ControlPermisos';
 /* ============================================================
    Golden Touch · RRHH · Repositorio de Solicitud de Permiso Laboral
    ============================================================ */
 import { supabase } from '@/shared/lib/supabase';
 import type { AdjuntoPermisoLaboral, RrhhEvento, SolicitudPermisoLaboral } from '@/shared/lib/types';
 import { crearEvento } from './eventos.repository';
-import { diasInclusivePermiso } from './permisoLaboral';
 
 export type { AdjuntoPermisoLaboral };
 
@@ -12,6 +12,7 @@ const BUCKET_ADJUNTOS = 'personal-documentos';
 
 export async function guardarSolicitudPermiso(params: {
   eventoId?: string | null;
+  control?: ControlPermiso;
   personalId: string;
   empresa?: string;
   solicitud: SolicitudPermisoLaboral;
@@ -19,7 +20,8 @@ export async function guardarSolicitudPermiso(params: {
   actorName: string | null;
 }): Promise<RrhhEvento> {
   const { eventoId, personalId, solicitud, actor, actorName } = params;
-  const dias = diasInclusivePermiso(solicitud.fecha_inicio, solicitud.fecha_fin);
+  const control = params.control;
+  const dias = control?.unidad === 'dias' ? control.cantidad : null;
   const descripcion = solicitud.motivo?.trim() || 'Permiso laboral';
 
   if (eventoId) {
@@ -28,7 +30,7 @@ export async function guardarSolicitudPermiso(params: {
       .update({
         fecha_desde: solicitud.fecha_inicio || null,
         fecha_hasta: solicitud.fecha_fin || null,
-        dias,
+        ...(control ? { dias, control_permiso: control } : {}),
         descripcion,
       })
       .eq('id', eventoId)
@@ -45,6 +47,7 @@ export async function guardarSolicitudPermiso(params: {
       fecha_desde: solicitud.fecha_inicio || null,
       fecha_hasta: solicitud.fecha_fin || null,
       dias,
+      control_permiso: control,
       descripcion,
     },
     actor,

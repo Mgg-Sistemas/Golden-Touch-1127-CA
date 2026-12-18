@@ -1847,6 +1847,7 @@ export interface SolicitudPermisoLaboral {
 }
 
 export interface RrhhEvento {
+  control_permiso?: import('@/modules/rrhh/ControlPermisos').ControlPermiso | null;
   id: string;
   personal_id: string;
   empresa?: string | null;

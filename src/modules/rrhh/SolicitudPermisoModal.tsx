@@ -1,3 +1,4 @@
+import { leerDuracionPermiso, type ControlPermiso } from './ControlPermisos';
 /* ============================================================
    MGG · RRHH · SOLICITUD DE PERMISO LABORAL (20-11-2026)
 
@@ -65,6 +66,9 @@ export function SolicitudPermisoModal({ personal, personalId, empresa, actor, ac
   onGuardado: () => void;
 }) {
   const [form, setForm] = useState<SolicitudPermisoForm>(() => inicialSolicitudPermiso(personal, personalId, empresa, evento));
+  const [sinGoce, setSinGoce] = useState<boolean | null>(evento?.control_permiso?.sinGoce ?? null);
+  const duracion = leerDuracionPermiso(form.tiempo_solicitado);
+
   const [adjuntos, setAdjuntos] = useState<AdjuntoSalida[]>([]);
   const [nuevos, setNuevos] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -108,7 +112,7 @@ export function SolicitudPermisoModal({ personal, personalId, empresa, actor, ac
     setForm((f) => {
       const next = { ...f, [campo]: valor };
       const dias = diasInclusivePermiso(next.fecha_inicio, next.fecha_fin);
-      if (dias > 0) next.tiempo_solicitado = `${dias} día(s)`;
+      if (dias > 0 && leerDuracionPermiso(f.tiempo_solicitado)?.unidad !== 'horas') next.tiempo_solicitado = `${dias} día(s)`;
       return next;
     });
   }
@@ -139,9 +143,20 @@ export function SolicitudPermisoModal({ personal, personalId, empresa, actor, ac
 
   async function guardar() {
     setError(null);
+    const tiempoAnterior = inicialSolicitudPermiso(personal, personalId, empresa, evento).tiempo_solicitado;
+    const cambioDuracion = !!evento && form.tiempo_solicitado !== tiempoAnterior;
+    const cambioClasificacion = sinGoce !== (evento?.control_permiso?.sinGoce ?? null);
+    const cambiaControl = !edicion || cambioDuracion || cambioClasificacion;
+    if (cambiaControl && (!duracion || (duracion.unidad === 'dias' && sinGoce === null))) {
+      setError('Indica la cantidad en días u horas y, para permisos por días, si es con goce o sin goce.');
+      return;
+    }
+    const control: ControlPermiso | undefined = cambiaControl && duracion
+      ? { ...duracion, sinGoce: duracion.unidad === 'dias' ? sinGoce : null }
+      : undefined;
     const cambioFirma = edicion && hayCambioFirmaEnEdicion(evento, form);
-    if (edicion && !nuevos.length && !cambioFirma) {
-      setError('Elegí un soporte o marcá la firma del jefe para guardar.'); return;
+    if (edicion && !nuevos.length && !cambioFirma && !cambiaControl) {
+      setError('Agrega un soporte o modifica la firma o el control del permiso para guardar.'); return;
     }
     if (form.requiere_firma_jefe && !form.jefe_departamento) {
       setError('Elegí el jefe de departamento para la firma.'); return;
@@ -162,6 +177,7 @@ export function SolicitudPermisoModal({ personal, personalId, empresa, actor, ac
           personalId: evento.personal_id,
           empresa,
           solicitud: form,
+          control,
           actor,
           actorName,
         });
@@ -177,6 +193,7 @@ export function SolicitudPermisoModal({ personal, personalId, empresa, actor, ac
           personalId: form.personal_id,
           empresa,
           solicitud: form,
+          control,
           actor,
           actorName,
         });
@@ -250,7 +267,19 @@ export function SolicitudPermisoModal({ personal, personalId, empresa, actor, ac
       <div className="form-grid">
         <div className="form-row"><label>Fecha Inicio</label><FechaVe value={form.fecha_inicio} onChange={(v) => cambiarFecha('fecha_inicio', v)} disabled={edicion} /></div>
         <div className="form-row"><label>Fecha fin</label><FechaVe value={form.fecha_fin} onChange={(v) => cambiarFecha('fecha_fin', v)} disabled={edicion} /></div>
-        <div className="form-row"><label>Tiempo solicitado</label><input className="input" value={form.tiempo_solicitado} onChange={(e) => setForm((f) => ({ ...f, tiempo_solicitado: e.target.value }))} readOnly={edicion} placeholder="Ej. 3 día(s), 4 horas" /></div>
+        <div className="form-row"><label>Tiempo solicitado</label><input className="input" value={form.tiempo_solicitado} onChange={(e) => setForm((f) => ({ ...f, tiempo_solicitado: e.target.value }))} placeholder="Ej. 3 días o 4 horas" /></div>
+        {duracion?.unidad === 'dias' && (
+          <div className="form-row">
+            <label htmlFor="permiso-goce">Remuneración del permiso</label>
+            <select id="permiso-goce" className="select" value={sinGoce === null ? '' : sinGoce ? 'sin' : 'con'}
+              onChange={(e) => setSinGoce(e.target.value === '' ? null : e.target.value === 'sin')}>
+              <option value="">Por clasificar</option>
+              <option value="sin">Sin goce de sueldo</option>
+              <option value="con">Con goce de sueldo</option>
+            </select>
+          </div>
+        )}
+
         <div className="form-row"><label>Horario (si aplica)</label><input className="input" value={form.horario} onChange={(e) => setForm((f) => ({ ...f, horario: e.target.value }))} readOnly={edicion} placeholder="Ej. 08:00 a 12:00" /></div>
         <div className="form-row" style={{ gridColumn: '1 / -1' }}>
           <label>Motivo de la Ausencia</label>

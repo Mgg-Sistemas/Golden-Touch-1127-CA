@@ -1,3 +1,4 @@
+import { duracionGuardada, ResumenControlPermisos } from './ControlPermisos';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { SearchSelect } from '@/shared/ui/SearchSelect';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -38,6 +39,7 @@ export function AdministrativoTab({ empresa, canWrite, actor, actorName }: { emp
   const [personal, setPersonal] = useState<Personal[]>([]);
   const [lista, setLista] = useState<RrhhEvento[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorResumen, setErrorResumen] = useState(false);
   const [form, setForm] = useState<EventoInput>(VACIO);
   const [formKey, setFormKey] = useState(0);
   const [guardando, setGuardando] = useState(false);
@@ -55,9 +57,10 @@ export function AdministrativoTab({ empresa, canWrite, actor, actorName }: { emp
 
   const recargar = useCallback(async () => {
     setLoading(true);
+    setErrorResumen(false);
     const [ps, ev] = await Promise.all([
-      listPersonal(false, empresa).catch((e) => { toast(e instanceof Error ? e.message : 'No se pudo cargar el personal', 'error'); return [] as Personal[]; }),
-      listEventos().catch(() => [] as RrhhEvento[]),
+      listPersonal(false, empresa).catch((e) => { setErrorResumen(true); toast(e instanceof Error ? e.message : 'No se pudo cargar el personal', 'error'); return [] as Personal[]; }),
+      listEventos().catch(() => { setErrorResumen(true); return [] as RrhhEvento[]; }),
     ]);
     setPersonal(ps); setLista(ev);
     setLoading(false);
@@ -203,6 +206,8 @@ export function AdministrativoTab({ empresa, canWrite, actor, actorName }: { emp
         </form>
       )}
 
+      <ResumenControlPermisos eventos={lista} personal={personal} loading={loading} error={errorResumen} />
+
       <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-end', gap: '.5rem', flexWrap: 'wrap', marginBottom: '.5rem' }}>
         <div className="form-row" style={{ marginBottom: 0 }}>
           <label style={{ fontSize: '.7rem' }}>Desde</label>
@@ -237,7 +242,7 @@ export function AdministrativoTab({ empresa, canWrite, actor, actorName }: { emp
                 <td>{nombre(e.personal_id)}</td>
                 <td><span className="badge">{labelTipo(e.tipo)}</span></td>
                 <td className="muted">{e.fecha_desde ? `${date(e.fecha_desde)}${e.fecha_hasta ? ` → ${date(e.fecha_hasta)}` : ''}` : '—'}</td>
-                <td className="mono" style={{ textAlign: 'right' }}>{e.dias != null ? e.dias : '—'}</td>
+                <td className="mono" style={{ textAlign: 'right' }}>{e.tipo === 'permiso' && duracionGuardada(e)?.unidad === 'horas' ? '—' : e.dias ?? '—'}</td>
                 <td className="mono" style={{ textAlign: 'right' }}>{e.monto != null ? money(e.monto) : '—'}</td>
                 <td className="muted">{e.descripcion || '—'}</td>
                 <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>

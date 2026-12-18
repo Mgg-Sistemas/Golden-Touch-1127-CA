@@ -9,12 +9,17 @@ import type { RrhhEvento } from '@/shared/lib/types';
 const TABLE = 'rrhh_eventos';
 
 export async function listEventos(personalId?: string, tipo?: RrhhEvento['tipo']): Promise<RrhhEvento[]> {
-  let q = supabase.from(TABLE).select('*').order('created_at', { ascending: false });
-  if (personalId) q = q.eq('personal_id', personalId);
-  if (tipo) q = q.eq('tipo', tipo);
-  const { data, error } = await q;
-  if (error) throw error;
-  return (data ?? []) as RrhhEvento[];
+  const filas: RrhhEvento[] = [];
+  const pagina = 500;
+  for (let desde = 0; ; desde += pagina) {
+    let q = supabase.from(TABLE).select('*').order('created_at', { ascending: false }).order('id');
+    if (personalId) q = q.eq('personal_id', personalId);
+    if (tipo) q = q.eq('tipo', tipo);
+    const { data, error } = await q.range(desde, desde + pagina - 1);
+    if (error) throw error;
+    filas.push(...((data ?? []) as RrhhEvento[]));
+    if ((data?.length ?? 0) < pagina) return filas;
+  }
 }
 
 export interface EventoInput {
@@ -23,6 +28,7 @@ export interface EventoInput {
   fecha_desde?: string | null;
   fecha_hasta?: string | null;
   dias?: number | null;
+  control_permiso?: RrhhEvento['control_permiso'];
   monto?: number | null;
   descripcion?: string | null;
 }
@@ -35,6 +41,7 @@ export async function crearEvento(input: EventoInput, actorEmail?: string, actor
     fecha_desde: input.fecha_desde || null,
     fecha_hasta: input.fecha_hasta || null,
     dias: input.dias != null ? Number(input.dias) : null,
+    ...(input.control_permiso ? { control_permiso: input.control_permiso } : {}),
     monto: input.monto != null ? Math.round(Number(input.monto) * 100) / 100 : null,
     descripcion: input.descripcion?.trim() || null,
     creado_por: actorEmail ?? null,
