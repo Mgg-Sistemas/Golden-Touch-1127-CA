@@ -54,6 +54,8 @@ export interface ServicioDirectoItem {
   sin_insumo?: boolean | null;
   /** Monto del renglón (se carga al finalizar). */
   gasto?: number | null;
+  /** Exento de IVA (Art. 18 Ley del IVA): no genera base gravada de IVA. */
+  exento?: boolean | null;
 }
 
 export interface ServicioDirecto {

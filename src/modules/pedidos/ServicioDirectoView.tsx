@@ -13,6 +13,7 @@ import { dateTime, money, num, dosDecimales, montoMoneda } from '@/shared/lib/fo
 import type { Caja, CajaSaldo, CuentaCaja, DetalleServicioItem, Proveedor, OrigenProveedor } from '@/shared/lib/types';
 import { DetalleServicioEditor, limpiarDetalleServicio } from './DetalleServicioEditor';
 import { DetalleServicioBloque } from './DetalleServicioBloque';
+import { ivaDesdePorcentaje } from './impuestosOc';
 import { listCajasActivas } from '@/modules/salidas/cajas.repository';
 import { list as listProveedores, insert as crearProveedor } from '@/modules/proveedores/proveedores.repository';
 import { listEquipos, type MaquinariaEquipo } from '@/modules/maquinaria/maquinariaEquipos.repository';
@@ -797,8 +798,16 @@ export function FinalizarServicioModal({ modo, servicio, cajas, actor, actorName
   // Montos: en pagar ya vienen cargados (del montaje); al RE-montar un «por pagar» también
   // se precargan para poder corregirlos (no solo en pagar).
   const montosIniciales: Record<number, string> = {};
-  servicio.items.forEach((it, i) => { if (it.gasto != null) montosIniciales[i] = String(it.gasto); });
+  const exentosIniciales: Record<number, boolean> = {};
+  servicio.items.forEach((it, i) => {
+    if (it.gasto != null) montosIniciales[i] = String(it.gasto);
+    if (it.exento) exentosIniciales[i] = true;
+  });
   const [gastos, setGastos] = useState<Record<number, string>>(montosIniciales);
+  const [exentos, setExentos] = useState<Record<number, boolean>>(exentosIniciales);
+  const [conIva, setConIva] = useState(false);
+  const [ivaPct, setIvaPct] = useState('16');
+  const [ivaIncluido, setIvaIncluido] = useState(false);
   // Conversor (modo montar): re-monta los inputs de monto con `convKey` y recuerda la tasa usada.
   const [convKey, setConvKey] = useState(0);
   const [tasaConversion, setTasaConversion] = useState<number | null>(servicio.tasa_conversion ?? null);
@@ -833,10 +842,18 @@ export function FinalizarServicioModal({ modo, servicio, cajas, actor, actorName
   const caja = cajas.find((c) => c.id === cajaId) ?? null;
   const moneda = caja?.moneda ?? 'USD';
 
-  const total = useMemo(
+  const subtotal = useMemo(
     () => Math.round(servicio.items.reduce((a, _it, i) => a + (Number(gastos[i]) || 0), 0) * 100) / 100,
     [gastos, servicio.items],
   );
+  const montoExento = useMemo(
+    () => Math.round(servicio.items.reduce((a, _it, i) => a + (exentos[i] ? (Number(gastos[i]) || 0) : 0), 0) * 100) / 100,
+    [gastos, exentos, servicio.items],
+  );
+  const subtotalGravado = Math.max(0, Math.round((subtotal - montoExento) * 100) / 100);
+  const ivaPctNum = Math.max(0, Math.min(100, Math.round((Number(ivaPct) || 0) * 100) / 100));
+  const ivaMonto = conIva && subtotalGravado > 0 ? ivaDesdePorcentaje(subtotalGravado, ivaPctNum, ivaIncluido) : 0;
+  const total = Math.round((subtotal + (conIva && !ivaIncluido ? ivaMonto : 0)) * 100) / 100;
 
   // Conversor de moneda (modo montar): convierte todos los montos de $↔Bs a la tasa
   // (del día o la que escriba el usuario) y cambia la moneda del servicio. Guarda la tasa usada.
@@ -927,7 +944,11 @@ export function FinalizarServicioModal({ modo, servicio, cajas, actor, actorName
     e.preventDefault(); setError(null);
     if (total <= 0) { setError('Indica cuánto costó cada servicio.'); return; }
     if (files.some((f) => f.type && f.type !== 'application/pdf' && !f.type.startsWith('image/'))) { setError('Los adjuntos deben ser PDF o imagen.'); return; }
-    const items: ServicioDirectoItem[] = servicio.items.map((it, i) => ({ ...it, gasto: Number(gastos[i]) || 0 }));
+    const items: ServicioDirectoItem[] = servicio.items.map((it, i) => ({
+      ...it,
+      gasto: Number(gastos[i]) || 0,
+      exento: !!exentos[i],
+    }));
 
     // MODO MONTAR (analista): carga factura + montos y lo deja "Por pagar" (no toca caja).
     if (!esPago) {
@@ -1134,7 +1155,7 @@ export function FinalizarServicioModal({ modo, servicio, cajas, actor, actorName
 
         <div className="table-wrap">
           <table className="table" style={{ fontSize: '.85rem' }}>
-            <thead><tr><th>Servicio</th><th>Equipo</th><th style={{ textAlign: 'right' }}>Cantidad</th><th style={{ textAlign: 'right' }}>Bomb./Cist.</th><th style={{ textAlign: 'right' }}>KG/Lts</th><th style={{ width: 160 }}>Monto</th><th style={{ textAlign: 'right' }}>Costo unit.</th></tr></thead>
+            <thead><tr><th>Servicio</th><th>Equipo</th><th style={{ textAlign: 'right' }}>Cantidad</th><th style={{ textAlign: 'right' }}>Bomb./Cist.</th><th style={{ textAlign: 'right' }}>KG/Lts</th><th style={{ textAlign: 'center' }} title="Exento de IVA (Art. 18 Ley del IVA). No genera base gravada de IVA.">Exento</th><th style={{ width: 160 }}>Monto</th><th style={{ textAlign: 'right' }}>Costo unit.</th></tr></thead>
             <tbody>
               {servicio.items.map((it, i) => {
                 const g = Number(gastos[i]) || 0;
@@ -1146,6 +1167,14 @@ export function FinalizarServicioModal({ modo, servicio, cajas, actor, actorName
                     <td className="mono" style={{ textAlign: 'right' }}>{num(it.cantidad)}</td>
                     <td className="mono" style={{ textAlign: 'right' }}>{it.bombonas ? num(it.bombonas) : '—'}</td>
                     <td className="mono" style={{ textAlign: 'right' }}>{it.kg_recarga ? num(it.kg_recarga) : '—'}</td>
+                    <td style={{ textAlign: 'center' }}>
+                      <input
+                        type="checkbox"
+                        checked={!!exentos[i]}
+                        onChange={(e) => setExentos((m) => ({ ...m, [i]: e.target.checked }))}
+                        title="Ítem exento de IVA (0%)"
+                      />
+                    </td>
                     <td><input key={`g-${i}-${convKey}`} className="input mono" name={`gasto-${i}`} type="number" min={0} step="any" defaultValue={gastos[i] ?? ''} onChange={(e) => { e.target.value = dosDecimales(e.target.value); setGastos((m) => ({ ...m, [i]: e.target.value })); }} placeholder="0,00" /></td>
                     <td className="mono" style={{ textAlign: 'right' }}>{montoCaja(cu, esPago ? moneda : monedaServicio)}</td>
                   </tr>
@@ -1153,6 +1182,40 @@ export function FinalizarServicioModal({ modo, servicio, cajas, actor, actorName
               })}
             </tbody>
           </table>
+        </div>
+        <div className="card" style={{ margin: '.5rem 0', display: 'grid', gap: '.4rem' }}>
+          <div style={{ display: 'flex', gap: '.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '.4rem', cursor: 'pointer' }}>
+              <input type="checkbox" checked={conIva} onChange={(e) => setConIva(e.target.checked)} />
+              <span>Calcular IVA sobre base gravada</span>
+            </label>
+            {conIva && (
+              <>
+                <input
+                  className="input mono"
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="any"
+                  style={{ width: 80 }}
+                  value={ivaPct}
+                  onChange={(e) => setIvaPct(e.target.value)}
+                />
+                <span className="muted">%</span>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '.35rem', cursor: 'pointer', fontSize: '.82rem' }}>
+                  <input type="checkbox" checked={ivaIncluido} onChange={(e) => setIvaIncluido(e.target.checked)} />
+                  <span>IVA incluido en los montos</span>
+                </label>
+              </>
+            )}
+          </div>
+          {(montoExento > 0 || conIva) && (
+            <div className="muted" style={{ fontSize: '.82rem' }}>
+              {montoExento > 0 && <>Exento (0% IVA): <strong className="mono">{montoCaja(montoExento, monedaServicio)}</strong> · </>}
+              Base gravada: <strong className="mono">{montoCaja(subtotalGravado, monedaServicio)}</strong>
+              {conIva && <> · IVA ({ivaPctNum}%): <strong className="mono">{montoCaja(ivaMonto, monedaServicio)}</strong>{ivaIncluido ? ' (incluido)' : ''}</>}
+            </div>
+          )}
         </div>
         {esPago && <RetencionPagoCard r={ret} total={total} monedaDoc={monedaServicio} tasaBcv={tasa} />}
         <div className="card" style={{ margin: '.5rem 0' }}>

@@ -4352,6 +4352,11 @@ function OrdenDetailModal({
               <td className="mono">{skuVisible(it.sku)}</td>
               <td>
                 {it.nombre}
+                {it.exento && (
+                  <span className="badge" style={{ marginLeft: '.35rem', fontSize: '.7rem', background: 'rgba(14, 165, 233, .14)', color: '#38bdf8' }}>
+                    Exento IVA
+                  </span>
+                )}
                 {tieneMarcaModelo(it) && (
                   <div className="muted" style={{ fontSize: '.74rem', marginTop: '.1rem' }}>
                     🏷 {rotuloMarcaModelo(it)}
