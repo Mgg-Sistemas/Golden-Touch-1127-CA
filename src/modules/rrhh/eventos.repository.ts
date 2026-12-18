@@ -8,11 +8,12 @@ import type { RrhhEvento } from '@/shared/lib/types';
 
 const TABLE = 'rrhh_eventos';
 
-export async function listEventos(personalId?: string, tipo?: RrhhEvento['tipo']): Promise<RrhhEvento[]> {
+export async function listEventos(personalId?: string, tipo?: RrhhEvento['tipo'], resumenPermisos = false): Promise<RrhhEvento[]> {
+  const campos = resumenPermisos ? 'id,personal_id,tipo,fecha_desde,fecha_hasta,dias,descripcion,estado,created_at,control_permiso' : '*';
   const filas: RrhhEvento[] = [];
   const pagina = 500;
   for (let desde = 0; ; desde += pagina) {
-    let q = supabase.from(TABLE).select('*').order('created_at', { ascending: false }).order('id');
+    let q = supabase.from(TABLE).select(campos).order('created_at', { ascending: false }).order('id');
     if (personalId) q = q.eq('personal_id', personalId);
     if (tipo) q = q.eq('tipo', tipo);
     const { data, error } = await q.range(desde, desde + pagina - 1);

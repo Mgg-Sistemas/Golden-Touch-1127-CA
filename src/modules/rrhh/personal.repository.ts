@@ -38,8 +38,9 @@ const TABLE = 'personal';
  * `empresa` separa las dos nóminas (GT y MTO), que son independientes: sin
  * filtrar se mezclarían dos plantillas que no tienen nada que ver.
  */
-export async function listPersonal(soloActivos = false, empresa?: EmpresaRrhh): Promise<Personal[]> {
-  let q = supabase.from(TABLE).select('*').order('nombre', { ascending: true });
+export async function listPersonal(soloActivos = false, empresa?: EmpresaRrhh, administrativo = false): Promise<Personal[]> {
+  const campos = administrativo ? 'id,nombre,apellido,cedula,activo,cargo,departamento,telefono,ficha_nro' : '*';
+  let q = supabase.from(TABLE).select(campos).order('nombre', { ascending: true });
   if (soloActivos) q = q.eq('activo', true);
   if (empresa) q = q.eq('empresa', empresa);
   const { data, error } = await q;
