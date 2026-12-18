@@ -11,6 +11,8 @@
    ============================================================ */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
+import { MenuAcciones } from '@/shared/ui/MenuAcciones';
+import { useEsMovil } from '@/shared/ui/useEsMovil';
 import { toast } from '@/shared/ui/Toast';
 import { date } from '@/shared/lib/format';
 import { usePermissions } from '@/modules/auth/PermissionsContext';
@@ -141,6 +143,7 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
   onRefreshed?: (t: TasaHoy) => void;
 }) {
   const { can } = usePermissions();
+  const esMovil = useEsMovil();
   const isAdmin = can('tesoreria', 'full');
 
   const [tab, setTab] = useState<TabModal>('tasas');
@@ -437,7 +440,7 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
             ))}
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '.55rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: esMovil ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(150px, 1fr))', gap: '.55rem' }}>
             {destinosCalc.map((c) => {
               const v = desdeBolivares(calcEval.salida!.valor.bs, c, mapasCalc.enBolivares);
               if (v == null) return null;
@@ -489,7 +492,30 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
 
   const anyBusy = busyAll || busyBcv || busyBin || busyCop || busyBrl;
 
-  const footer = (
+  const footer = esMovil ? (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '.45rem' }}>
+      <MenuAcciones
+        label="Actualizar"
+        icon="↻"
+        direccion="up"
+        alinear="left"
+        variant="outline"
+        disabled={anyBusy}
+        items={[
+          { id: 'bin', label: busyBin ? 'Actualizando Binance…' : 'USDT Binance', icon: '🪙', disabled: anyBusy, onClick: () => void actualizarBinance() },
+          { id: 'bcv', label: busyBcv ? 'Actualizando BCV…' : 'BCV (USD / EUR)', icon: '🏛️', disabled: anyBusy, onClick: () => void actualizarBcv() },
+          { id: 'cop', label: busyCop ? 'Actualizando COP…' : 'TRM Colombia (COP)', icon: '🇨🇴', disabled: anyBusy, onClick: () => void actualizarCop() },
+          { id: 'brl', label: busyBrl ? 'Actualizando BRL…' : 'Real brasileño (R$)', icon: '🇧🇷', disabled: anyBusy, onClick: () => void actualizarBrl() },
+        ]}
+      />
+      <div style={{ display: 'flex', gap: '.4rem', alignItems: 'center' }}>
+        <button className="btn btn-sm btn-primary" onClick={actualizarTodas} disabled={anyBusy}>
+          {busyAll ? 'Actualizando…' : '↻ Todas'}
+        </button>
+        <button className="btn btn-sm btn-ghost" onClick={onClose}>Cerrar</button>
+      </div>
+    </div>
+  ) : (
     <>
       <button className="btn btn-ghost" onClick={onClose}>Cerrar</button>
       <button className="btn btn-ghost" onClick={actualizarBinance} disabled={anyBusy}>{busyBin ? 'Actualizando…' : '↻ USDT Binance'}</button>
@@ -511,7 +537,7 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
     <Modal title={titulos[tab]} size="xl" onClose={onClose} footer={footer}>
       {/* Navegación principal del modal */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '.5rem', marginBottom: '1rem', borderBottom: '1px solid var(--border)', paddingBottom: '.6rem' }}>
-        <div style={{ display: 'flex', gap: '.35rem', flexWrap: 'wrap' }}>
+        <div className="view-toggle" role="tablist" aria-label="Secciones de Tasas">
           {([
             ['tasas', '💵 Tasas vigentes'],
             ['historial', '📊 Historial'],
@@ -521,9 +547,10 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
             <button
               key={k}
               type="button"
-              className={`btn btn-sm ${tab === k ? 'btn-primary' : 'btn-ghost'}`}
+              role="tab"
+              aria-selected={tab === k}
+              className={tab === k ? 'active' : ''}
               onClick={() => setTab(k)}
-              style={{ fontSize: '.84rem', fontWeight: tab === k ? 700 : 500 }}
             >
               {lbl}
             </button>

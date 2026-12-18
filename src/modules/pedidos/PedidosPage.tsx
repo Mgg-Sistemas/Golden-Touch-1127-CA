@@ -5,9 +5,11 @@ import { PendientesCotizar } from './PendientesCotizar';
 import { supabase } from '@/shared/lib/supabase';
 import { ivaDesdePorcentaje, montoExentoDeItems, porcentajeDesdeIva } from './impuestosOc';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
+import { MenuAcciones, type MenuAccionItem } from '@/shared/ui/MenuAcciones';
+import { useEsMovil } from '@/shared/ui/useEsMovil';
 import { MAX_MINIMIZADAS, fijarRestauradorModulo, intercambiarMinimizada, minimizar, quitarMinimizada, vaciarMinimizadas } from '@/shared/lib/minimizadas';
 import { StatusBadge } from '@/shared/ui/StatusBadge';
 import { SearchSelect } from '@/shared/ui/SearchSelect';
@@ -352,6 +354,8 @@ type ModalKind =
 export function PedidosPage() {
   const { user } = useSession();
   const { can, role, appUser, isAdmin: isPermAdmin } = usePermissions();
+  const esMovil = useEsMovil();
+  const navigate = useNavigate();
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [ordenes, setOrdenes] = useState<Orden[]>([]);
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
@@ -854,32 +858,52 @@ export function PedidosPage() {
                     : 'Crea solicitudes de pedido. El administrador aprueba antes de emitir la orden de compra.'}
           </p>
         </div>
-        <div className="actions compras-acciones-cabecera">
+        <div className="actions compras-acciones-cabecera" style={esMovil ? { display: 'flex', flexWrap: 'wrap', gap: '.4rem', width: '100%' } : undefined}>
           {canVerCompras && <ReintegrosProveedor canWrite={canManageProcurement} />}
           {canVerCompras && <PendientesCotizar />}
-          {/* El Histórico lista TODAS las órdenes: solo para quien ve Compras (31/10/2026). */}
-          {canVerCompras && (
-            <Link to="/app/pedidos/historico" className="btn btn-ghost" title="Ver histórico filtrable de órdenes">
-              ⌕ Histórico
-            </Link>
-          )}
-          {canManageProcurement && (
-            <button
-              className="btn btn-ghost"
-              onClick={() => setReporteComprasOpen(true)}
-              title="Reporte por estado: Cuentas a crédito y Por pagar · PDF/Imprimir, Excel y WhatsApp"
-            >
-              📋 Compras por estado
-            </button>
-          )}
-          {canManageProcurement && (
-            <button
-              className="btn btn-ghost"
-              onClick={() => setReporteMoldeableOpen(true)}
-              title="Reporte moldeable de Compras: rango de fechas, filtros y analítica (gasto por departamento, ítem más comprado, categorías) · PDF, Excel, CSV y WhatsApp"
-            >
-              📄 Reporte
-            </button>
+          {esMovil ? (
+            (canVerCompras || canManageProcurement) && (
+              <MenuAcciones
+                label="Reportes"
+                icon="📊"
+                alinear="right"
+                variant="outline"
+                items={[
+                  ...(canVerCompras ? [{ id: 'hist', label: 'Histórico', icon: '⌕', onClick: () => navigate('/app/pedidos/historico') }] : []),
+                  ...(canManageProcurement ? [
+                    { id: 'estado', label: 'Compras por estado', icon: '📋', onClick: () => setReporteComprasOpen(true) },
+                    { id: 'moldeable', label: 'Reporte dinámico', icon: '📄', onClick: () => setReporteMoldeableOpen(true) },
+                  ] : []),
+                ]}
+              />
+            )
+          ) : (
+            <>
+              {/* El Histórico lista TODAS las órdenes: solo para quien ve Compras (31/10/2026). */}
+              {canVerCompras && (
+                <Link to="/app/pedidos/historico" className="btn btn-ghost" title="Ver histórico filtrable de órdenes">
+                  ⌕ Histórico
+                </Link>
+              )}
+              {canManageProcurement && (
+                <button
+                  className="btn btn-ghost"
+                  onClick={() => setReporteComprasOpen(true)}
+                  title="Reporte por estado: Cuentas a crédito y Por pagar · PDF/Imprimir, Excel y WhatsApp"
+                >
+                  📋 Compras por estado
+                </button>
+              )}
+              {canManageProcurement && (
+                <button
+                  className="btn btn-ghost"
+                  onClick={() => setReporteMoldeableOpen(true)}
+                  title="Reporte moldeable de Compras: rango de fechas, filtros y analítica (gasto por departamento, ítem más comprado, categorías) · PDF, Excel, CSV y WhatsApp"
+                >
+                  📄 Reporte
+                </button>
+              )}
+            </>
           )}
 
           {/* Reporte Pendientes por pagar ocultado a petición
@@ -3179,6 +3203,8 @@ interface KanbanBoardProps {
 // El resto de las órdenes sigue disponible en el Histórico.
 const KANBAN_MAX_POR_COL = 10;
 function KanbanBoard({ ordenes, proveedorMap, cols, onOpen, noLeidos, analistaOferta, onConfirmarRetiro, onVerWhatsappRetiro, confirmandoRetiro }: KanbanBoardProps) {
+  const esMovil = useEsMovil();
+  const [colMovil, setColMovil] = useState<ColKey | ''>('');
   const byState = useMemo(() => {
     const map = new Map<ColKey, Orden[]>();
     cols.forEach((c) => map.set(c.key, []));
@@ -3197,9 +3223,32 @@ function KanbanBoard({ ordenes, proveedorMap, cols, onOpen, noLeidos, analistaOf
     return map;
   }, [ordenes, cols]);
 
+  const colActiva = (colMovil && cols.some((c) => c.key === colMovil)) ? colMovil : (cols[0]?.key ?? '');
+  const colsVisibles = esMovil ? cols.filter((c) => c.key === colActiva) : cols;
+
   return (
+    <>
+      {esMovil && cols.length > 1 && (
+        <div className="view-toggle" role="tablist" aria-label="Fases del tablero" style={{ marginBottom: '.65rem' }}>
+          {cols.map((col) => {
+            const cnt = (byState.get(col.key) ?? []).length;
+            return (
+              <button
+                key={col.key}
+                type="button"
+                role="tab"
+                aria-selected={col.key === colActiva}
+                className={col.key === colActiva ? 'active' : ''}
+                onClick={() => setColMovil(col.key)}
+              >
+                {col.label} ({cnt})
+              </button>
+            );
+          })}
+        </div>
+      )}
     <div className="kanban">
-      {cols.map((col) => {
+      {colsVisibles.map((col) => {
         const items = byState.get(col.key) ?? [];
         // Las 10 más recientes (orden por created_at desc); el resto va al Histórico.
         // Las columnas de cola activa (`sinLimite`) se muestran completas.
@@ -3242,6 +3291,7 @@ function KanbanBoard({ ordenes, proveedorMap, cols, onOpen, noLeidos, analistaOf
         );
       })}
     </div>
+    </>
   );
 }
 
@@ -3687,12 +3737,99 @@ function OrdenDetailModal({
     }
   }
 
+  const esMovil = useEsMovil();
   // Etiquetas según el tipo: en SERVICIOS hablamos de Solicitud de Servicio (SS) y
   // Control de Servicio (CS), no de Solicitud de Pedido (SP) ni Orden de Compra (OC).
   const esServicioOrd = o.tipo === 'servicio';
   const ocLbl = esServicioOrd ? 'CS' : 'OC';
   const spLbl = esServicioOrd ? 'SS' : 'SP';
   const solicitudLbl = esServicioOrd ? 'Solicitud de Servicio' : 'Solicitud de Pedido';
+
+  const docsMovil: MenuAccionItem[] = [];
+  if (isPendiente) docsMovil.push({ id: 'pdf-sp', label: `PDF de la ${spLbl}`, icon: '↓', onClick: () => void handleDownloadPdf() });
+  if ((o.items?.length ?? 0) > 0) docsMovil.push({ id: 'lista', label: `Lista ${esServicioOrd ? 'de servicios' : 'de materiales'}`, icon: '↓', onClick: () => void handleListaMateriales() });
+  if (puedeTrazabilidad) docsMovil.push({ id: 'traz', label: 'Trazabilidad PDF', icon: '↓', onClick: () => void handleDownloadPdf() });
+  if (
+    (isCancelada && tuvoOc)
+    || o.estado === 'desistida_proveedor'
+    || (isOcCreada && canManageProcurement)
+    || (isConfirmadaMetodo && canManageProcurement)
+    || (isOcAprobada && canManageProcurement)
+    || (isCuentaAbierta && canManageProcurement)
+    || (isPorRecibir && canManageProcurement)
+    || (isPagada && canManageProcurement)
+    || (isOcEmitida && canManageProcurement)
+  ) {
+    docsMovil.push({ id: 'oc-pdf', label: `${ocLbl} PDF`, icon: '↓', onClick: () => void handleOcPdf() });
+  }
+  if (o.factura_path) docsMovil.push({ id: 'comp-pago', label: 'Comprobante de pago', icon: '↓', onClick: () => void handleComprobante() });
+  if (o.recibida_en || o.factura_recepcion_path || facturasProv.length > 0 || conFotosDelivery) {
+    docsMovil.push({ id: 'fact-deliv', label: 'Facturas (Delivery/Almacén)', icon: '🧾', onClick: () => setFacturasOpen(true) });
+  }
+  if (!o.recibida_en) {
+    facturasProv.forEach((a, i) => {
+      docsMovil.push({ id: `fprov-${a.id}`, label: `Factura proveedor${facturasProv.length > 1 ? ` ${i + 1}` : ''}`, icon: '↓', onClick: () => void abrirFacturaProv(a) });
+    });
+  }
+
+  const masMovil: MenuAccionItem[] = [];
+  if (
+    ((isPendiente || o.estado === 'aprobada') && !isOcCreada)
+    || (isOcCreada && canManageProcurement && (o.estado === 'oc_creada' || o.estado === 'aprobada'))
+    || (isConfirmadaMetodo && canManageProcurement && (o.total ?? 0) > 0)
+    || (isOcAprobada && canManageProcurement)
+    || (isCuentaAbierta && canManageProcurement)
+  ) {
+    masMovil.push({ id: 'wsp', label: 'Mensaje WhatsApp', icon: '💬', onClick: () => setWhatsappPagarOpen(true) });
+  }
+  if (isFinalizada) masMovil.push({ id: 'correo', label: 'Enviar por correo', icon: '📧', onClick: () => setEnviarOpen(true) });
+  if (puedeEditarOc) masMovil.push({ id: 'editar', label: isOcCreada ? 'Editar OC (todo)' : isCuentaAbierta ? 'Editar OC' : 'Editar orden', icon: '✎', onClick: onEditarOrden });
+  if (isCuentaAbierta && canManageProcurement && onEditarCredito) masMovil.push({ id: 'credito', label: 'Editar crédito / vencimiento', icon: '📅', onClick: onEditarCredito });
+  if (puedeEditarPreciosPago) masMovil.push({ id: 'precios', label: 'Editar precios / ítems', icon: '💲', onClick: () => setEditarPreciosOpen(true) });
+  if (isCuentaAbierta && canManageProcurement && onAbono) masMovil.push({ id: 'abono', label: 'Ver abonos / crédito', icon: '💳', onClick: onAbono });
+  if (isCuentaAbierta && canManageProcurement && !o.recibida_en && !creditoSaldadoDet) masMovil.push({ id: 'rec-cred', label: 'Recibir mercancía (crédito)', icon: '📦', onClick: onReceive });
+  if (isConfirmadaMetodo && canManageProcurement && !o.op_padre_id) masMovil.push({ id: 'reelegir', label: 'Reelegir oferta', icon: '🔄', onClick: () => setReelegirOpen(true) });
+  if ((o.estado === 'desistida_proveedor' || isOcEmitida) && canManageProcurement) masMovil.push({ id: 'desistir', label: 'Proveedor desistió', icon: '⚠', onClick: onDesistir });
+  if (canCancel) masMovil.push({ id: 'cancelar', label: 'Cancelar orden', icon: '✖', danger: true, onClick: onCancel });
+  if (canCancelOc) masMovil.push({ id: 'cancelar-oc', label: `Cancelar ${ocLbl}`, icon: '✖', danger: true, onClick: onCancel });
+  if (canCancelarConReintegro) masMovil.push({ id: 'reintegrar', label: `Cancelar ${ocLbl} y reintegrar`, icon: '↩', danger: true, onClick: () => setReintegrarOpen(true) });
+
+  const accionPrincipalMovil = isOcCreada && puedeAprobarOc(usuarioRole, actorEmail) ? (
+    <button className="btn btn-sm btn-success" onClick={onConfirmOc}>✔ Aprobar {ocLbl}</button>
+  ) : isConfirmadaMetodo && canManageProcurement ? (
+    <button className="btn btn-sm btn-primary" onClick={onEnviarPagar}>💳 Indicar pago</button>
+  ) : isOcAprobada && canManageProcurement ? (
+    <button className="btn btn-sm btn-primary" onClick={onEnviarPagar}>✎ Cambiar pago</button>
+  ) : isCuentaAbierta && canManageProcurement && !(o.metodo_pago && o.metodo_pago.length) ? (
+    <button className="btn btn-sm btn-primary" onClick={onEnviarPagar}>💳 Indicar pago</button>
+  ) : isCuentaAbierta && canManageProcurement && creditoSaldadoDet && !o.recibida_en ? (
+    <button className="btn btn-sm btn-primary" onClick={onEnviarRecepcion}>📦 A recepción</button>
+  ) : isPorRecibir && canManageProcurement ? (
+    <button className="btn btn-sm btn-primary" onClick={onReceive}>📦 Confirmar rec.</button>
+  ) : contraEntregaPorPagar && canManageProcurement ? (
+    <button className="btn btn-sm btn-primary" onClick={onEnviarPagar}>💳 Indicar pago</button>
+  ) : ((isPagada && !o.recibida_en) || isOcEmitida) && canManageProcurement ? (
+    <button className="btn btn-sm btn-primary" onClick={onReceive}>Marcar recibida</button>
+  ) : canFinalizarOrden ? (
+    <button className="btn btn-sm btn-primary" onClick={onFinalizar}>✓ Finalizar</button>
+  ) : canCerrarSolicitudObrero ? (
+    <button className="btn btn-sm btn-primary" onClick={onFinalizar}>✓ Cerrar sol.</button>
+  ) : canApprove ? (
+    <button className="btn btn-sm btn-success" onClick={onApprove}>Aprobar</button>
+  ) : null;
+
+  const mobileButtons = (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '.4rem' }}>
+      <div style={{ display: 'flex', gap: '.35rem', alignItems: 'center' }}>
+        <MenuAcciones label="Docs" icon="📄" direccion="up" alinear="left" variant="outline" items={docsMovil} />
+        <MenuAcciones label="Más" icon="⋯" direccion="up" alinear="left" variant="outline" items={masMovil} />
+      </div>
+      <div style={{ display: 'flex', gap: '.35rem', alignItems: 'center' }}>
+        {accionPrincipalMovil}
+        <button className="btn btn-sm btn-ghost" onClick={onClose}>Cerrar</button>
+      </div>
+    </div>
+  );
 
   const buttons = (
     <>
@@ -3966,7 +4103,7 @@ function OrdenDetailModal({
 
   return (
     <>
-    <Modal title={`${esServicioOrd ? 'Servicio' : 'Orden'} ${o.codigo}`} size="lg" onClose={onClose} onMinimizar={onMinimizar} footer={buttons}>
+    <Modal title={`${esServicioOrd ? 'Servicio' : 'Orden'} ${o.codigo}`} size="lg" onClose={onClose} onMinimizar={onMinimizar} footer={esMovil ? mobileButtons : buttons}>
       <div className="detail-row">
         <div className="k">Código</div>
         <div className="v mono">{o.codigo}</div>
