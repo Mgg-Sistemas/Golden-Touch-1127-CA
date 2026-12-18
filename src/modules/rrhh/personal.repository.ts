@@ -45,7 +45,7 @@ export async function listPersonal(soloActivos = false, empresa?: EmpresaRrhh, a
   if (empresa) q = q.eq('empresa', empresa);
   const { data, error } = await q;
   if (error) throw error;
-  return ordenarPorFicha((data ?? []) as Personal[]);
+  return ordenarPorFicha((data ?? []) as unknown as Personal[]);
 }
 
 /** Ordena una lista de personal por número de ficha (sin ficha, al final). */

@@ -18,7 +18,7 @@ export async function listEventos(personalId?: string, tipo?: RrhhEvento['tipo']
     if (tipo) q = q.eq('tipo', tipo);
     const { data, error } = await q.range(desde, desde + pagina - 1);
     if (error) throw error;
-    filas.push(...((data ?? []) as RrhhEvento[]));
+    filas.push(...((data ?? []) as unknown as RrhhEvento[]));
     if ((data?.length ?? 0) < pagina) return filas;
   }
 }
