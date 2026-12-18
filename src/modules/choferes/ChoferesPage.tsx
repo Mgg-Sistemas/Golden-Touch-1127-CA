@@ -23,6 +23,8 @@ import { listPersonal } from '@/modules/rrhh/personal.repository';
 import { listDescansos, type Descanso } from '@/modules/rrhh/descansos.repository';
 import { listDocumentosDeTodos } from '@/modules/rrhh/documentos.repository';
 import { DescansosTab } from '@/modules/rrhh/DescansosTab';
+import { ReporteDinamicoGenericoModal } from '@/shared/ui/ReporteDinamicoGenericoModal';
+import { CONFIG_REPORTE_CHOFERES } from './choferesReporteDinamico';
 import { getTasaHoy } from '@/modules/tesoreria/tasas.repository';
 import {
   TABLAS_CHOFERES, esTablaFaltante, listConductores, listDocumentosChofer, listFlota, listPagos, listViajes, listViaticos,
@@ -98,6 +100,7 @@ export function ChoferesPage() {
   const [tasa, setTasa] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [sinInstalar, setSinInstalar] = useState(false);
+  const [reporteDinamicoOpen, setReporteDinamicoOpen] = useState(false);
   const hoy = useMemo(hoyVE, []);
 
   const recargar = useCallback(async () => {
@@ -156,11 +159,16 @@ export function ChoferesPage() {
 
   return (
     <div>
-      <div style={{ marginBottom: '1rem' }}>
-        <h1 style={{ margin: 0 }}>🚛 Choferes / Conductores</h1>
-        <p className="hint muted" style={{ margin: '.25rem 0 0' }}>
-          Flota y conductores: expediente con vigencias, órdenes de ruta, viáticos, pagos por viaje y descansos. Los conductores son fichas de RRHH.
-        </p>
+      <div style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '.75rem', flexWrap: 'wrap' }}>
+        <div>
+          <h1 style={{ margin: 0 }}>🚛 Choferes / Conductores</h1>
+          <p className="hint muted" style={{ margin: '.25rem 0 0' }}>
+            Flota y conductores: expediente con vigencias, órdenes de ruta, viáticos, pagos por viaje y descansos. Los conductores son fichas de RRHH.
+          </p>
+        </div>
+        <button type="button" className="btn btn-ghost" onClick={() => setReporteDinamicoOpen(true)}>
+          📊 Reporte dinámico
+        </button>
       </div>
 
       {sinInstalar && (
@@ -186,6 +194,12 @@ export function ChoferesPage() {
       {vista === 'descansos' && (
         <DescansosTab canWrite={canWrite} actor={actor} actorName={actorName} empresa="GT"
           soloPersonal={soloChoferes} claveConfig={CLAVE_DESCANSOS_CHOFERES} etiquetaGente="conductores activos" />
+      )}
+      {reporteDinamicoOpen && (
+        <ReporteDinamicoGenericoModal
+          config={CONFIG_REPORTE_CHOFERES}
+          onClose={() => setReporteDinamicoOpen(false)}
+        />
       )}
     </div>
   );

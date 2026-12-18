@@ -45,6 +45,8 @@ import { AdjuntosSalida, SelectorAdjuntos } from '@/modules/salidas/AdjuntosSali
 import { adjuntosMercado, MODULO_LISTA_MERCADO, REGLA_LISTA_MERCADO } from './listaMercado';
 import { adjuntosCocina, MODULO_ADJUNTO_COCINA } from './adjuntosCocina.repository';
 import { CategoriasCocinaModal } from './CategoriasCocinaModal';
+import { ReporteDinamicoGenericoModal } from '@/shared/ui/ReporteDinamicoGenericoModal';
+import { CONFIG_REPORTE_COCINA } from './cocinaReporteDinamico';
 import { SearchSelect } from '@/shared/ui/SearchSelect';
 import { norm } from '@/shared/lib/texto';
 import { disponibleParaConsumo, mensajeExcedeStock, superaStock, viveresConsumibles } from './consumoStock';
@@ -89,7 +91,7 @@ export function CocinaPage() {
   const [movs, setMovs] = useState<CocinaMovimiento[]>([]);
   const [viveres, setViveres] = useState<Producto[]>([]);
   const [loading, setLoading] = useState(true);
-  const [modal, setModal] = useState<'none' | 'add' | 'resumen' | 'alerta' | 'historico' | 'control' | 'categorias'>('none');
+  const [modal, setModal] = useState<'none' | 'add' | 'resumen' | 'alerta' | 'historico' | 'control' | 'categorias' | 'dinamico'>('none');
   const [editando, setEditando] = useState<CocinaMovimiento | null>(null);
   const [aEliminar, setAEliminar] = useState<CocinaMovimiento | null>(null);
   // Cuántas fotos tiene cada comida (las que se sacan desde la vista de teléfono).
@@ -440,6 +442,7 @@ export function CocinaPage() {
               en MGG: la cabecera queda para lo que se hace todos los días. */}
           {puedeVista('comidas') && <Link to="/app/cocina/telefono" className="btn btn-ghost" title="La pantalla para cargar las comidas desde el celular, con botones grandes">📱 Vista teléfono</Link>}
           <button className="btn btn-ghost" onClick={() => setModal('resumen')}>📊 Consumo / Resumen</button>
+          <button className="btn btn-ghost" onClick={() => setModal('dinamico')}>📊 Reporte dinámico</button>
           <button className="btn btn-ghost" onClick={() => setModal('control')} title="Control diario por producto con lote óptimo de compra (EOQ) y punto de reorden">📋 Control de distribución</button>
           <button className="btn btn-ghost" onClick={() => setModal('historico')} title="Ver los mercados ya cerrados: visualizar, editar y sacar reportes">🗂 Mercados cerrados</button>
           <button className="btn btn-ghost" onClick={() => setModal('categorias')} title="Qué categorías del inventario entran a Cocina (comida o limpieza)">⚙ Categorías de cocina</button>
@@ -702,6 +705,12 @@ export function CocinaPage() {
       )}
       {modal === 'resumen' && (
         <ResumenModal viveres={viveres} onClose={() => setModal('none')} />
+      )}
+      {modal === 'dinamico' && (
+        <ReporteDinamicoGenericoModal
+          config={CONFIG_REPORTE_COCINA}
+          onClose={() => setModal('none')}
+        />
       )}
       {modal === 'control' && <ControlDistribucionModal onClose={() => setModal('none')} />}
       {modal === 'categorias' && (

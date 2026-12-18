@@ -1,4 +1,6 @@
 import { ImportarAsignacionesModal } from './ImportarAsignacionesModal';
+import { ReporteDinamicoGenericoModal } from '@/shared/ui/ReporteDinamicoGenericoModal';
+import { CONFIG_REPORTE_ASIGNACIONES } from './asignacionesReporteDinamico';
 import { SelectorEmpresaAsignaciones, useEmpresasAsignaciones } from './empresasAsignaciones';
 /* ============================================================
    Golden Touch · Asignaciones
@@ -47,6 +49,7 @@ export function AsignacionesPage() {
   const hoy = useMemo(hoyVenezuela, []);
 
   const [importando, setImportando] = useState(false);
+  const [reporteDinamicoOpen, setReporteDinamicoOpen] = useState(false);
   const [listaCompleta, setLista] = useState<Asignacion[]>([]);
   const { empresa, empresas, error: errorEmpresas, elegir: elegirEmpresa, recargar: recargarEmpresas } = useEmpresasAsignaciones();
   const lista = useMemo(() => empresa ? listaCompleta.filter((a) => a.empresa_clave === empresa.clave) : listaCompleta, [listaCompleta, empresa]);
@@ -156,6 +159,7 @@ export function AsignacionesPage() {
         </div>
         <SelectorEmpresaAsignaciones empresas={empresas} empresa={empresa} error={errorEmpresas}
           elegir={(clave) => { setImportando(false); elegirEmpresa(clave); }} gestionar={can('administracion', 'full')} recargar={recargarEmpresas} />
+        <button type="button" className="btn btn-ghost" onClick={() => setReporteDinamicoOpen(true)}>📊 Reporte dinámico</button>
         {canWrite && <button type="button" className="btn btn-ghost"
           onClick={() => setImportando(true)}>Importar asignaciones</button>}
       </div>
@@ -408,6 +412,12 @@ export function AsignacionesPage() {
           onAbrir={(a) => { setListaModal(null); setModal({ abierto: true, asignacion: a }); }}
           onPersona={(p) => { setListaModal(null); setHistorial(p); }}
           onClose={() => setListaModal(null)} />
+      )}
+      {reporteDinamicoOpen && (
+        <ReporteDinamicoGenericoModal
+          config={CONFIG_REPORTE_ASIGNACIONES}
+          onClose={() => setReporteDinamicoOpen(false)}
+        />
       )}
     </div>
   );

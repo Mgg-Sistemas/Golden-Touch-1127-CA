@@ -28,6 +28,8 @@ import { descargarSalidaDineroPdf, descargarTrasladoDineroPdf, descargarOrdenSal
 import { SalidaMaterialForm } from './SalidaMaterialForm';
 import { TrasladoMaterialForm } from './TrasladoMaterialForm';
 import { SalidasTemporalesView } from './SalidasTemporalesView';
+import { ReporteDinamicoGenericoModal } from '@/shared/ui/ReporteDinamicoGenericoModal';
+import { CONFIG_REPORTE_SALIDAS } from './salidasReporteDinamico';
 import { SalidaDineroForm } from './SalidaDineroForm';
 import { TrasladoDineroForm } from './TrasladoDineroForm';
 import { ConciliarMineralModal } from './ConciliarMineralModal';
@@ -123,6 +125,7 @@ export function SalidasPage() {
   const [fUsuario, setFUsuario] = useState('');
   const [fSolic, setFSolic] = useState('');
   const [modal, setModal] = useState<Modal>({ kind: 'none' });
+  const [reporteDinamicoOpen, setReporteDinamicoOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const [productos, setProductos] = useState<Producto[]>([]);
@@ -233,6 +236,7 @@ export function SalidasPage() {
           <p className="muted hint">Toda salida o traslado de <strong>material por almacén</strong> se crea como <strong>solicitud</strong>: se registra, un usuario con <strong>control full</strong> la <strong>aprueba</strong>, y quien tenga <strong>escritura</strong> la <strong>ejecuta</strong> (ahí se descuenta el stock).</p>
         </div>
         <div className="actions">
+          <button className="btn btn-ghost" onClick={() => setReporteDinamicoOpen(true)}>📊 Reporte dinámico</button>
           {!esTemporales && (
             <>
               <button className="btn btn-ghost" onClick={() => setModal({ kind: 'resumen-unidad' })}>📊 Resumen de gasto (material)</button>
@@ -370,6 +374,12 @@ export function SalidasPage() {
       )}
       {modal.kind === 'resumen-unidad' && (
         <ResumenUnidadModal solicitudes={solicitudes} defaultEmail={actor} nombreDe={nombreDe} onClose={() => setModal({ kind: 'none' })} />
+      )}
+      {reporteDinamicoOpen && (
+        <ReporteDinamicoGenericoModal
+          config={CONFIG_REPORTE_SALIDAS}
+          onClose={() => setReporteDinamicoOpen(false)}
+        />
       )}
     </div>
   );

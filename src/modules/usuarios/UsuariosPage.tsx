@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
+import { ReporteDinamicoGenericoModal } from '@/shared/ui/ReporteDinamicoGenericoModal';
+import { CONFIG_REPORTE_USUARIOS } from './usuariosReporteDinamico';
 import { StatusBadge } from '@/shared/ui/StatusBadge';
 import { toast } from '@/shared/ui/Toast';
 import { notify } from '@/shared/lib/notify';
@@ -66,6 +68,7 @@ type ModalKind =
   | { kind: 'edit'; usuario: Usuario }
   | { kind: 'detail'; usuario: Usuario }
   | { kind: 'actividad' }
+  | { kind: 'dinamico' }
   | { kind: 'reset-confirm'; usuario: Usuario }
   | { kind: 'desbloquear-confirm'; usuario: Usuario }
   | { kind: 'clave-temporal'; titulo: string; email: string; clave: string }
@@ -204,6 +207,9 @@ export function UsuariosPage() {
             🛡 Roles y permisos
           </button>
         </div>
+        <button type="button" className="btn btn-ghost" onClick={() => setModal({ kind: 'dinamico' })}>
+          📊 Reporte dinámico
+        </button>
       </div>
 
       {error && (
@@ -564,6 +570,12 @@ export function UsuariosPage() {
 
       {modal.kind === 'actividad' && (
         <ResumenActividadModal onClose={() => setModal({ kind: 'none' })} />
+      )}
+      {modal.kind === 'dinamico' && (
+        <ReporteDinamicoGenericoModal
+          config={CONFIG_REPORTE_USUARIOS}
+          onClose={() => setModal({ kind: 'none' })}
+        />
       )}
 
       {modal.kind === 'reset-confirm' && (
