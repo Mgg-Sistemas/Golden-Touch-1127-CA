@@ -124,50 +124,85 @@ async function _resolverTasaHoy(): Promise<TasaHoy> {
   // PRIORIDAD 1: Corrección manual activa para hoy o día siguiente/futuro (fecha >= hoy con fuente 'manual').
   // La corrección manual del administrador SIEMPRE manda sobre cualquier API o snapshot.
   const manualUsd = usdRows.find((r) => r.fecha >= hoy && r.fuente === 'manual');
+  const manualEur = eurRows.find((r) => r.fecha >= hoy && r.fuente === 'manual');
   if (manualUsd) {
-    const manualEur = eurRows.find((r) => r.fecha === manualUsd.fecha && r.fuente === 'manual')
+    const eurRes = manualEur
       ?? eurRows.find((r) => r.fecha === manualUsd.fecha)
       ?? eurRows[0];
+    const fv = info.esBancario && manualUsd.fecha === hoy ? fechaEfectiva : manualUsd.fecha;
     return {
       usd: Number(manualUsd.tasa),
-      eur: manualEur ? Number(manualEur.tasa) : null,
+      eur: eurRes ? Number(eurRes.tasa) : null,
       fecha: manualUsd.fecha,
+      fechaValor: fv,
       fuente: 'manual',
+      esBancario: info.esBancario,
+      motivoBancario: info.motivo,
+      diaNombre,
+      etiquetaBancaria: info.esBancario ? `Tasa efectiva para el ${diaNombre}` : null,
     };
   }
 
   // PRIORIDAD 2: Tasa del día siguiente disponible (fecha > hoy).
   // Clave en feriados bancarios (ej. lunes bancario) o fines de semana donde ya está
-  // disponible la tasa con fecha valor del siguiente día hábil (ej. martes).
+  // disponible la tasa con fecha valor del siguiente día hábil (ej. lunes/martes).
   const siguienteUsd = usdRows.find((r) => r.fecha > hoy);
   if (siguienteUsd) {
     const siguienteEur = eurRows.find((r) => r.fecha === siguienteUsd.fecha) ?? eurRows[0];
+    const hoyUsd = usdRows.find((r) => r.fecha === hoy);
+    const hoyEur = eurRows.find((r) => r.fecha === hoy);
+    // En fines de semana/feriados, garantizar siempre el mayor valor entre hoy y el próximo día hábil
+    const usdFinal = info.esBancario && hoyUsd
+      ? Math.max(Number(siguienteUsd.tasa), Number(hoyUsd.tasa))
+      : Number(siguienteUsd.tasa);
+    const eurBase = info.esBancario && hoyEur && siguienteEur
+      ? Math.max(Number(siguienteEur.tasa), Number(hoyEur.tasa))
+      : (siguienteEur ? Number(siguienteEur.tasa) : null);
+    const eurFinal = manualEur ? Number(manualEur.tasa) : eurBase;
     return {
-      usd: Number(siguienteUsd.tasa),
-      eur: siguienteEur ? Number(siguienteEur.tasa) : null,
+      usd: usdFinal,
+      eur: eurFinal,
       fecha: siguienteUsd.fecha,
+      fechaValor: siguienteUsd.fecha,
       fuente: siguienteUsd.fuente ?? 'bcv',
+      esBancario: info.esBancario,
+      motivoBancario: info.motivo,
+      diaNombre,
+      etiquetaBancaria: info.esBancario ? `Tasa efectiva para el ${diaNombre}` : null,
     };
   }
 
   // PRIORIDAD 3: Tasa de hoy (fecha === hoy) en tasa_cambio.
-  const hoyUsd = usdRows.find((r) => r.fecha === hoy);
-  if (hoyUsd) {
-    const hoyEur = eurRows.find((r) => r.fecha === hoy) ?? eurRows[0];
-    return {
-      usd: Number(hoyUsd.tasa),
-      eur: hoyEur ? Number(hoyEur.tasa) : null,
-      fecha: hoy,
-      fuente: hoyUsd.fuente ?? 'bcv',
-    };
+  // Solo aplica en días hábiles bancarios: en fines de semana/feriados debemos resolver primero
+  // la tasa efectiva del próximo día hábil (ej. lunes) antes de quedarnos con una fila local del sábado.
+  if (!info.esBancario) {
+    const hoyUsd = usdRows.find((r) => r.fecha === hoy);
+    if (hoyUsd) {
+      const hoyEur = manualEur ?? eurRows.find((r) => r.fecha === hoy) ?? eurRows[0];
+      return {
+        usd: Number(hoyUsd.tasa),
+        eur: hoyEur ? Number(hoyEur.tasa) : null,
+        fecha: hoy,
+        fechaValor: hoy,
+        fuente: hoyUsd.fuente ?? 'bcv',
+        esBancario: false,
+        motivoBancario: null,
+        diaNombre,
+        etiquetaBancaria: null,
+      };
+    }
   }
 
-  // PRIORIDAD 4: Snapshot en config (si ya tiene fecha >= hoy).
+  // PRIORIDAD 4: Snapshot en config (en día no hábil solo si ya corresponde a fechaEfectiva del lunes/próximo hábil).
   let snap: TasaHoy | null = null;
   try { snap = await leerSnapshot(); } catch { /* ignore */ }
-  if (snap && snap.fecha && (snap.fecha === fechaEfectiva || snap.fecha >= hoy) && snap.usd != null) {
+  const snapVigente = info.esBancario
+    ? Boolean(snap?.fecha && snap.fecha === fechaEfectiva)
+    : Boolean(snap?.fecha && (snap.fecha === fechaEfectiva || snap.fecha >= hoy));
+  if (snap && snapVigente && snap.usd != null) {
     return {
       ...snap,
+      eur: manualEur ? Number(manualEur.tasa) : snap.eur,
       fecha: fechaEfectiva,
       fechaValor: fechaEfectiva,
       esBancario: info.esBancario,
@@ -209,7 +244,10 @@ async function _resolverTasaHoy(): Promise<TasaHoy> {
       const dataApi = (await res.json()) as { promedio?: number; price?: number };
       const valorUsd = Number(dataApi?.promedio ?? dataApi?.price);
       if (Number.isFinite(valorUsd) && valorUsd > 0) {
-        const u = round2(valorUsd);
+        const mayorBd = info.esBancario
+          ? Math.max(0, ...usdRows.filter((r) => r.fecha >= hoy).map((r) => Number(r.tasa)))
+          : 0;
+        const u = round2(Math.max(valorUsd, mayorBd));
         void Promise.resolve(supabase.from('config').upsert(
           { key: CONFIG_KEY, value: { usd: u, eur: snap?.eur ?? null, fecha: fechaEfectiva }, updated_at: new Date().toISOString() },
           { onConflict: 'key' },
@@ -340,15 +378,33 @@ export async function getTasaUsdDeFecha(fecha: string): Promise<number | null> {
     .eq('moneda', 'USD').eq('fecha', fecha);
   if (error) throw error;
   const rows = (data ?? []) as Array<{ tasa: number; fuente: string | null }>;
-  const r = rows.find((x) => x.fuente === 'manual') ?? rows[0];
-  if (r) return Number(r.tasa);
+  const manual = rows.find((x) => x.fuente === 'manual');
+  if (manual) return Number(manual.tasa);
 
   const hoy = hoyVE();
   const info = infoDiaBancario(hoy);
   if (fecha === hoy || (info.esBancario && fecha === info.fechaEfectivaBcv)) {
     const hoyTasa = await getTasaHoy();
-    if (hoyTasa.usd != null) return hoyTasa.usd;
+    if (hoyTasa.usd != null) {
+      const local = rows[0] ? Number(rows[0].tasa) : 0;
+      return info.esBancario ? Math.max(hoyTasa.usd, local) : hoyTasa.usd;
+    }
   }
+
+  // Si la fecha consultada es fin de semana/feriado bancario, priorizar la tasa efectiva del próximo día hábil (lunes)
+  const infoFecha = infoDiaBancario(fecha);
+  if (infoFecha.esBancario && infoFecha.fechaEfectivaBcv !== fecha) {
+    const { data: lunData } = await supabase.from('tasa_cambio').select('tasa, fuente')
+      .eq('moneda', 'USD').eq('fecha', infoFecha.fechaEfectivaBcv);
+    const lunRows = (lunData ?? []) as Array<{ tasa: number; fuente: string | null }>;
+    const lunR = lunRows.find((x) => x.fuente === 'manual') ?? lunRows[0];
+    if (lunR) {
+      const local = rows[0] ? Number(rows[0].tasa) : 0;
+      return Math.max(Number(lunR.tasa), local);
+    }
+  }
+
+  if (rows[0]) return Number(rows[0].tasa);
 
   // Fallback para fechas no hábiles pasadas (ej. sábado/domingo): tomar la tasa más cercana anterior
   const { data: antData } = await supabase.from('tasa_cambio').select('tasa, fuente')
@@ -396,9 +452,9 @@ export async function setTasaManual(input: { moneda: string; tasa: number; fecha
     .upsert({ fecha, moneda: input.moneda, tasa, fuente: 'manual' }, { onConflict: 'fecha,moneda,fuente' });
   if (error) throw error;
 
-  // Si es la tasa de hoy o una fecha siguiente/futura (ej. feriado bancario cargando la tasa de mañana),
+  // Si es la tasa de hoy o una fecha siguiente/futura de BCV (USD/EUR),
   // actualizamos de inmediato el snapshot en config para que los chips y el sistema la tomen.
-  if (fecha >= hoyVE()) {
+  if ((input.moneda === 'USD' || input.moneda === 'EUR') && fecha >= hoyVE()) {
     const snap = (await leerSnapshot()) ?? { usd: null, eur: null, fecha };
     const nuevo = {
       usd: input.moneda === 'USD' ? tasa : snap.usd,
@@ -416,9 +472,15 @@ export async function setTasaManual(input: { moneda: string; tasa: number; fecha
     }
   }
 
-  // USDT/COP cargadas a mano también alimentan el gráfico (serie histórica).
+  // USDT/COP/BRL cargadas a mano también alimentan el gráfico (serie histórica).
   const par = input.moneda === 'USDT' ? 'USDT_VES' : input.moneda === 'COP' ? 'COP_USD' : input.moneda === 'BRL' ? 'BRL_USD' : null;
-  if (par) await supabase.from('tasa_snapshot').insert({ par, tasa, fuente: 'manual' });
+  if (par) {
+    try {
+      await supabase.from('tasa_snapshot').insert({ par, tasa, fuente: 'manual' });
+    } catch (e) {
+      console.warn('setTasaManual: tasa_snapshot no pudo ser actualizado:', e);
+    }
+  }
 
   bustTasasCache();
 }
@@ -552,7 +614,8 @@ export async function refrescarBrl(): Promise<{ tasa: number; fecha: string }> {
   if (error) throw new Error(await mensajeDeFuncion(error, 'No se pudo actualizar la tasa del Real'));
   if (!data || 'error' in data) throw new Error((data as { error?: string })?.error || 'Respuesta inválida');
   bustTasasCache();
-  return { tasa: data.brl_usd, fecha: data.fecha };
+  const manualBrl = await tasaManualVigente('BRL').catch(() => null);
+  return manualBrl ?? { tasa: data.brl_usd, fecha: data.fecha };
 }
 
 /**

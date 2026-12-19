@@ -33,6 +33,73 @@ function precio(monitor: unknown): number | null {
   return positivo(monitor);
 }
 
+/** Convierte un número con formato venezolano ("1.011,4472") a number. */
+function parsearNumeroBcv(raw: string | undefined | null): number | null {
+  if (!raw) return null;
+  const limpio = raw.trim().replace(/\./g, '').replace(',', '.');
+  return positivo(limpio);
+}
+
+/** Extrae USD, EUR y Fecha Valor (YYYY-MM-DD) desde el HTML oficial del BCV. */
+function parsearHtmlBcv(html: string): { usd: number | null; eur: number | null; fechaValor: string | null } | null {
+  const mUsd = html.match(/id=["']dolar["'][\s\S]{0,900}?<strong[^>]*>\s*([\d.,]+)\s*<\/strong>/i);
+  const mEur = html.match(/id=["']euro["'][\s\S]{0,900}?<strong[^>]*>\s*([\d.,]+)\s*<\/strong>/i);
+  const mFecha = html.match(/Fecha\s*Valor\s*:[\s\S]{0,220}?content=["'](\d{4}-\d{2}-\d{2})/i);
+
+  const usd = parsearNumeroBcv(mUsd?.[1]);
+  const eur = parsearNumeroBcv(mEur?.[1]);
+  const fechaValor = mFecha?.[1] ?? null;
+
+  if (usd == null && eur == null) return null;
+  return { usd, eur, fechaValor };
+}
+
+/** Extrae YYYY-MM-DD de campos de fecha en APIs JSON (ej. fechaActualizacion). */
+function fechaIsoDeApi(monitor: unknown): string | null {
+  if (!monitor || typeof monitor !== 'object') return null;
+  const m = monitor as Record<string, unknown>;
+  const raw = m.fechaActualizacion ?? m.fecha ?? m.date ?? m.updatedAt;
+  if (typeof raw !== 'string') return null;
+  const match = raw.match(/(\d{4}-\d{2}-\d{2})/);
+  return match?.[1] ?? null;
+}
+
+interface CandidatoTasa {
+  usd: number;
+  eur: number | null;
+  fecha: string | null;
+  origen: 'bcv-web' | 'dolarapi';
+}
+
+function elegirMejorCandidato(
+  candidatos: CandidatoTasa[],
+  esBancario: boolean,
+): CandidatoTasa | null {
+  if (!candidatos.length) return null;
+  if (candidatos.length === 1) return candidatos[0];
+
+  const ordenado = [...candidatos].sort((a, b) => {
+    // 1) Si ambos traen fecha, la más reciente manda (ej. lunes 2026-12-21 > viernes 2026-12-18)
+    if (a.fecha && b.fecha && a.fecha !== b.fecha) {
+      return b.fecha.localeCompare(a.fecha);
+    }
+    // 2) En fines de semana/feriados o misma fecha, priorizar mayor valor
+    if (esBancario && b.usd !== a.usd) {
+      return b.usd - a.usd;
+    }
+    // 3) Si empatan, preferir la web oficial del BCV
+    if (a.origen !== b.origen) return a.origen === 'bcv-web' ? -1 : 1;
+    return b.usd - a.usd;
+  });
+
+  const ganador = ordenado[0];
+  if (ganador.eur == null) {
+    const conEur = ordenado.find((c) => c.eur != null);
+    if (conEur) return { ...ganador, eur: conEur.eur };
+  }
+  return ganador;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -57,9 +124,11 @@ Deno.serve(async (req) => {
     if (cfgErr) console.error('tasa-bcv: leer config', cfgErr);
     const v = cfg?.value as { usd?: number; eur?: number; fecha?: string } | undefined;
     if (v && typeof v.usd === 'number') {
-      const delDia = v.fecha === fecha || v.fecha === fechaHoy;
+      const delDia = infoBancario.esBancario
+        ? v.fecha === fecha
+        : (v.fecha === fecha || v.fecha === fechaHoy);
       const reciente = esReciente(cfg?.updated_at ? { at: String(cfg.updated_at) } : null);
-      if ((!pideForce && delDia) || reciente) {
+      if (delDia && (!pideForce || reciente)) {
         return json({
           ok: true,
           usd: v.usd,
@@ -74,14 +143,16 @@ Deno.serve(async (req) => {
     }
   }
 
-  // 2) Consultar la API pública del BCV (USD y EUR oficiales, endpoints separados).
-  //    Por defecto ve.dolarapi.com; configurable por env. Acepta también un único
-  //    endpoint estilo pydolarve (monitors.usd/eur) vía BCV_API_URL.
+  // 2) Consultar BCV oficial (web directa) y API pública en paralelo.
+  //    En fines de semana/feriados el BCV publica la tasa del próximo día hábil (lunes)
+  //    con "Fecha Valor" adelantada, mientras ve.dolarapi.com suele quedarse con la del viernes.
+  const bcvWebUrl = Deno.env.get('BCV_WEB_URL') ?? 'https://www.bcv.org.ve/';
   const usdUrl = Deno.env.get('BCV_USD_URL') ?? 'https://ve.dolarapi.com/v1/dolares/oficial';
   const eurUrl = Deno.env.get('BCV_EUR_URL') ?? 'https://ve.dolarapi.com/v1/euros/oficial';
   const singleUrl = Deno.env.get('BCV_API_URL'); // opcional: un endpoint con ambas
   let usd: number | null = null;
   let eur: number | null = null;
+  let fechaFuente: string | null = null;
   try {
     if (singleUrl) {
       const resp = await fetchT(singleUrl, { headers: { accept: 'application/json' } });
@@ -91,13 +162,54 @@ Deno.serve(async (req) => {
       usd = precio(monitors.usd) ?? precio(data?.usd);
       eur = precio(monitors.eur) ?? precio(data?.eur);
     } else {
-      const [ru, re] = await Promise.all([
-        fetchT(usdUrl, { headers: { accept: 'application/json' } }),
-        fetchT(eurUrl, { headers: { accept: 'application/json' } }).catch(() => null),
+      const [webRes, apiRes] = await Promise.allSettled([
+        (async (): Promise<CandidatoTasa | null> => {
+          const res = await fetchT(bcvWebUrl, {
+            headers: {
+              'user-agent': 'Mozilla/5.0 (compatible; GoldenTouchBot/1.0)',
+              accept: 'text/html,application/xhtml+xml',
+            },
+          });
+          if (!res.ok) return null;
+          const html = await res.text();
+          const parsed = parsearHtmlBcv(html);
+          if (!parsed || parsed.usd == null) return null;
+          return {
+            usd: parsed.usd,
+            eur: parsed.eur,
+            fecha: parsed.fechaValor,
+            origen: 'bcv-web',
+          };
+        })(),
+        (async (): Promise<CandidatoTasa | null> => {
+          const [ru, re] = await Promise.all([
+            fetchT(usdUrl, { headers: { accept: 'application/json' } }),
+            fetchT(eurUrl, { headers: { accept: 'application/json' } }).catch(() => null),
+          ]);
+          if (!ru.ok) return null;
+          const uJson = await ru.json().catch(() => null);
+          const uVal = precio(uJson);
+          if (uVal == null) return null;
+          let eVal: number | null = null;
+          if (re && re.ok) eVal = precio(await re.json().catch(() => null));
+          return {
+            usd: uVal,
+            eur: eVal,
+            fecha: fechaIsoDeApi(uJson),
+            origen: 'dolarapi',
+          };
+        })(),
       ]);
-      if (!ru.ok) return json({ error: `API BCV (USD) respondió HTTP ${ru.status}` }, 502);
-      usd = precio(await ru.json());
-      if (re && re.ok) eur = precio(await re.json().catch(() => null));
+
+      const candidatos: CandidatoTasa[] = [];
+      if (webRes.status === 'fulfilled' && webRes.value) candidatos.push(webRes.value);
+      if (apiRes.status === 'fulfilled' && apiRes.value) candidatos.push(apiRes.value);
+
+      const mejor = elegirMejorCandidato(candidatos, infoBancario.esBancario);
+      if (!mejor) return json({ error: 'No se pudo obtener una tasa válida del BCV' }, 502);
+      usd = mejor.usd;
+      eur = mejor.eur;
+      fechaFuente = mejor.fecha;
     }
   } catch (e) {
     console.error('tasa-bcv: consultar API', e);
@@ -107,6 +219,25 @@ Deno.serve(async (req) => {
   if (positivo(usd) == null) return json({ error: 'La API no devolvió la tasa USD del BCV' }, 502);
   usd = round2(usd as number);
   eur = positivo(eur) != null ? round2(eur as number) : null;
+
+  // En fines de semana/feriados, evitar degradar una tasa ya guardada para el próximo día hábil
+  // si la fuente consultada solo devolvió una fecha atrasada (ej. viernes) o un valor menor.
+  if (infoBancario.esBancario) {
+    const { data: existentes } = await supabase
+      .from('tasa_cambio')
+      .select('moneda, tasa, fuente')
+      .eq('fecha', fecha)
+      .eq('fuente', 'bcv')
+      .in('moneda', ['USD', 'EUR']);
+    const exUsd = (existentes ?? []).find((r) => r.moneda === 'USD');
+    const exEur = (existentes ?? []).find((r) => r.moneda === 'EUR');
+    if (exUsd && Number(exUsd.tasa) > usd && (!fechaFuente || fechaFuente < fecha)) {
+      usd = round2(Number(exUsd.tasa));
+      if (exEur && Number(exEur.tasa) > (eur ?? 0)) {
+        eur = round2(Number(exEur.tasa));
+      }
+    }
+  }
 
   // 3) Guardar en historial (upsert por fecha+moneda+fuente).
   const fechasAGuardar = new Set<string>([fecha]);

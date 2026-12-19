@@ -303,8 +303,12 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
   }
 
   async function guardarManual() {
-    const v = Number(mTasa);
-    if (!Number.isFinite(v) || v <= 0) { toast('Indica una tasa válida', 'error'); return; }
+    const limpio = mTasa.trim();
+    const normalizado = limpio.includes(',')
+      ? limpio.replace(/\./g, '').replace(',', '.')
+      : limpio;
+    const v = Number(normalizado);
+    if (!Number.isFinite(v) || v <= 0) { toast('Indica una tasa válida (ej. 947,40)', 'error'); return; }
     setBusyBcv(true);
     try {
       bustTasasCache();
@@ -317,9 +321,43 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
       setTasaActual(nueva);
       onRefreshed?.(nueva);
       await Promise.all([cargarMercado(), reload()]);
-      toast(`Tasa manual guardada para ${date(f)}: ${fmtTasa(mMoneda, v)}`, 'success');
+      toast(`Tasa manual guardada (${etiquetaMonedaManual(mMoneda)}) para ${date(f)}: ${fmtTasa(mMoneda, v)}`, 'success');
     } catch (e) { toast(e instanceof Error ? e.message : 'No se pudo guardar', 'error'); }
     finally { setBusyBcv(false); }
+  }
+
+  function etiquetaMonedaManual(m: string): string {
+    switch (m) {
+      case 'USD': return '🇺🇸 USD · BCV (Dólar oficial)';
+      case 'EUR': return '🇪🇺 EUR · BCV (Euro oficial)';
+      case 'USDT': return '🟡 USDT · Binance P2P';
+      case 'COP': return '🇨🇴 COP · TRM Colombia';
+      case 'BRL': return '🇧🇷 BRL · Real brasileño';
+      default: return m;
+    }
+  }
+
+  function valorActualDeMoneda(m: string): string | null {
+    switch (m) {
+      case 'USD': return tasaActual?.usd != null ? bs(tasaActual.usd) : null;
+      case 'EUR': return tasaActual?.eur != null ? bs(tasaActual.eur) : null;
+      case 'USDT': return usdtVes != null ? bs(usdtVes) : null;
+      case 'COP': return copUsd != null ? copUsdFmt(copUsd) : null;
+      case 'BRL': return brlUsd != null ? brlUsdFmt(brlUsd) : null;
+      default: return null;
+    }
+  }
+
+  function abrirAjusteManual(moneda: string) {
+    setMMoneda(moneda);
+    setManualAbierto(true);
+    setMTasa('');
+    setMTasaKey((k) => k + 1);
+    setTimeout(() => {
+      const el = document.querySelector<HTMLInputElement>('input[name="m-tasa"]');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      el?.focus();
+    }, 40);
   }
 
   // ── Calculadora multimoneda ───────────────────────────────────────────────
@@ -576,34 +614,55 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
         <>
           {/* Tarjetas ejecutivas por divisa con refresco puntual */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '.7rem', marginBottom: '1rem' }}>
-            <div className="card" style={{ padding: '.85rem .95rem' }}>
+            <div className="card" style={{ padding: '.85rem .95rem', borderColor: isAdmin && manualAbierto && mMoneda === 'USD' ? 'var(--primary)' : undefined }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.25rem' }}>
                 <span className="muted" style={{ fontSize: '.72rem', fontWeight: 700 }}>🇺🇸 USD · BCV</span>
-                <button type="button" className="btn btn-xs btn-ghost" onClick={actualizarBcv} disabled={anyBusy} title="Actualizar BCV">
-                  {busyBcv ? '⏳' : '↻'}
-                </button>
+                <div style={{ display: 'flex', gap: '.15rem' }}>
+                  {isAdmin && (
+                    <button type="button" className="btn btn-xs btn-ghost" onClick={() => abrirAjusteManual('USD')} disabled={anyBusy} title="Ajustar manualmente USD · BCV">
+                      ✎
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-xs btn-ghost" onClick={actualizarBcv} disabled={anyBusy} title="Actualizar BCV">
+                    {busyBcv ? '⏳' : '↻'}
+                  </button>
+                </div>
               </div>
               <div className="mono" style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--primary)' }}>{bs(tasaActual?.usd)}</div>
               <div className="muted" style={{ fontSize: '.7rem', marginTop: '.15rem' }}>Oficial Venezuela</div>
             </div>
 
-            <div className="card" style={{ padding: '.85rem .95rem' }}>
+            <div className="card" style={{ padding: '.85rem .95rem', borderColor: isAdmin && manualAbierto && mMoneda === 'EUR' ? 'var(--primary)' : undefined }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.25rem' }}>
                 <span className="muted" style={{ fontSize: '.72rem', fontWeight: 700 }}>🇪🇺 EUR · BCV</span>
-                <button type="button" className="btn btn-xs btn-ghost" onClick={actualizarBcv} disabled={anyBusy} title="Actualizar BCV">
-                  {busyBcv ? '⏳' : '↻'}
-                </button>
+                <div style={{ display: 'flex', gap: '.15rem' }}>
+                  {isAdmin && (
+                    <button type="button" className="btn btn-xs btn-ghost" onClick={() => abrirAjusteManual('EUR')} disabled={anyBusy} title="Ajustar manualmente EUR · BCV">
+                      ✎
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-xs btn-ghost" onClick={actualizarBcv} disabled={anyBusy} title="Actualizar BCV">
+                    {busyBcv ? '⏳' : '↻'}
+                  </button>
+                </div>
               </div>
               <div className="mono" style={{ fontSize: '1.2rem', fontWeight: 800 }}>{bs(tasaActual?.eur)}</div>
               <div className="muted" style={{ fontSize: '.7rem', marginTop: '.15rem' }}>Oficial Venezuela</div>
             </div>
 
-            <div className="card" style={{ padding: '.85rem .95rem', borderColor: 'rgba(245, 158, 11, 0.35)' }}>
+            <div className="card" style={{ padding: '.85rem .95rem', borderColor: isAdmin && manualAbierto && mMoneda === 'USDT' ? 'var(--primary)' : 'rgba(245, 158, 11, 0.35)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.25rem' }}>
                 <span className="muted" style={{ fontSize: '.72rem', fontWeight: 700 }}>🟡 USDT · BINANCE</span>
-                <button type="button" className="btn btn-xs btn-ghost" onClick={actualizarBinance} disabled={anyBusy} title="Actualizar Binance P2P ahora">
-                  {busyBin ? '⏳' : '↻'}
-                </button>
+                <div style={{ display: 'flex', gap: '.15rem' }}>
+                  {isAdmin && (
+                    <button type="button" className="btn btn-xs btn-ghost" onClick={() => abrirAjusteManual('USDT')} disabled={anyBusy} title="Ajustar manualmente USDT · Binance">
+                      ✎
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-xs btn-ghost" onClick={actualizarBinance} disabled={anyBusy} title="Actualizar Binance P2P ahora">
+                    {busyBin ? '⏳' : '↻'}
+                  </button>
+                </div>
               </div>
               <div className="mono" style={{ fontSize: '1.2rem', fontWeight: 800, color: '#fbbf24' }}>{bs(usdtVes)}</div>
               <div className="muted" style={{ fontSize: '.7rem', marginTop: '.15rem' }}>
@@ -614,23 +673,37 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
               </div>
             </div>
 
-            <div className="card" style={{ padding: '.85rem .95rem' }}>
+            <div className="card" style={{ padding: '.85rem .95rem', borderColor: isAdmin && manualAbierto && mMoneda === 'COP' ? 'var(--primary)' : undefined }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.25rem' }}>
                 <span className="muted" style={{ fontSize: '.72rem', fontWeight: 700 }}>🇨🇴 COP · TRM</span>
-                <button type="button" className="btn btn-xs btn-ghost" onClick={actualizarCop} disabled={anyBusy} title="Actualizar TRM Colombia">
-                  {busyCop ? '⏳' : '↻'}
-                </button>
+                <div style={{ display: 'flex', gap: '.15rem' }}>
+                  {isAdmin && (
+                    <button type="button" className="btn btn-xs btn-ghost" onClick={() => abrirAjusteManual('COP')} disabled={anyBusy} title="Ajustar manualmente COP · TRM">
+                      ✎
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-xs btn-ghost" onClick={actualizarCop} disabled={anyBusy} title="Actualizar TRM Colombia">
+                    {busyCop ? '⏳' : '↻'}
+                  </button>
+                </div>
               </div>
               <div className="mono" style={{ fontSize: '1.12rem', fontWeight: 800 }}>{copUsdFmt(copUsd)}</div>
               <div className="muted" style={{ fontSize: '.7rem', marginTop: '.15rem' }}>Pesos por 1 USD</div>
             </div>
 
-            <div className="card" style={{ padding: '.85rem .95rem' }}>
+            <div className="card" style={{ padding: '.85rem .95rem', borderColor: isAdmin && manualAbierto && mMoneda === 'BRL' ? 'var(--primary)' : undefined }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.25rem' }}>
                 <span className="muted" style={{ fontSize: '.72rem', fontWeight: 700 }}>🇧🇷 BRL · REAL</span>
-                <button type="button" className="btn btn-xs btn-ghost" onClick={actualizarBrl} disabled={anyBusy} title="Actualizar Real brasileño">
-                  {busyBrl ? '⏳' : '↻'}
-                </button>
+                <div style={{ display: 'flex', gap: '.15rem' }}>
+                  {isAdmin && (
+                    <button type="button" className="btn btn-xs btn-ghost" onClick={() => abrirAjusteManual('BRL')} disabled={anyBusy} title="Ajustar manualmente BRL · Real">
+                      ✎
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-xs btn-ghost" onClick={actualizarBrl} disabled={anyBusy} title="Actualizar Real brasileño">
+                    {busyBrl ? '⏳' : '↻'}
+                  </button>
+                </div>
               </div>
               <div className="mono" style={{ fontSize: '1.12rem', fontWeight: 800 }}>{brlUsdFmt(brlUsd)}</div>
               <div className="muted" style={{ fontSize: '.7rem', marginTop: '.15rem' }}>Reales por 1 USD</div>
@@ -685,23 +758,35 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
                       </div>
                     </div>
                     <div className="form-row" style={{ margin: 0 }}>
-                      <label>Moneda</label>
+                      <label>Tasa / Tarjeta a ajustar</label>
                       <select className="select" value={mMoneda} onChange={(e) => setMMoneda(e.target.value)}>
-                        {monedasTasa.map((m) => <option key={m} value={m}>{m}</option>)}
+                        {monedasTasa.map((m) => (
+                          <option key={m} value={m}>{etiquetaMonedaManual(m)}</option>
+                        ))}
                       </select>
                     </div>
                     <div className="form-row" style={{ margin: 0 }}>
-                      <label>{mMoneda === 'COP' ? 'Tasa (COP por $)' : mMoneda === 'BRL' ? 'Tasa (R$ por $)' : 'Tasa (Bs)'}</label>
+                      <label>
+                        {mMoneda === 'COP'
+                          ? 'Nuevo valor (COP por 1 USD)'
+                          : mMoneda === 'BRL'
+                            ? 'Nuevo valor (R$ por 1 USD)'
+                            : `Nuevo valor en Bs (${mMoneda})`}
+                        {valorActualDeMoneda(mMoneda) && (
+                          <span className="muted" style={{ fontWeight: 400, marginLeft: '.4rem' }}>
+                            · Actual: {valorActualDeMoneda(mMoneda)}
+                          </span>
+                        )}
+                      </label>
                       <input
                         key={mTasaKey}
                         name="m-tasa"
                         className="input mono"
-                        type="number"
-                        min={0}
-                        step={mMoneda === 'BRL' ? '0.0001' : '0.01'}
+                        type="text"
+                        inputMode="decimal"
                         defaultValue={mTasa}
                         onChange={(e) => setMTasa(e.target.value)}
-                        placeholder="0,00"
+                        placeholder={mMoneda === 'BRL' ? 'Ej. 5,7658' : 'Ej. 947,40'}
                       />
                     </div>
                     <button className="btn btn-sm btn-primary" onClick={guardarManual} disabled={anyBusy}>
