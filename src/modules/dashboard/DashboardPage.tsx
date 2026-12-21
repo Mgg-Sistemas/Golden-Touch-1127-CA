@@ -74,6 +74,24 @@ function verboAccionMovil(accionLabel: string): string {
   return '+ Crear';
 }
 
+function formatEstadoOrden(estado: string): string {
+  const map: Record<string, string> = {
+    revision_almacen: 'Revisión almacén',
+    pendiente: 'SP pendiente',
+    aprobada: 'SP aprobada',
+    oc_creada: 'OC por firmar',
+    confirmada_metodo: 'Confirmada',
+    oc_aprobada: 'OC aprobada',
+    por_recibir: 'Por recibir',
+    recibida: 'Recibida',
+    pagada: 'Pagada',
+    finalizada: 'Finalizada',
+    cancelada: 'Cancelada',
+    rechazada: 'Rechazada',
+  };
+  return map[estado] ?? estado.replace(/_/g, ' ');
+}
+
 function formatBs(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return '—';
   return `Bs ${n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -369,8 +387,8 @@ export function DashboardPage() {
         modulo: 'compras',
         codigo: r.codigo,
         titulo: r.proveedor,
-        estado: r.estado.replace(/_/g, ' '),
-        badgeCls: 'badge warning',
+        estado: formatEstadoOrden(r.estado),
+        badgeCls: `badge${r.estado === 'oc_creada' ? ' warning' : ''}`,
         meta: 'Compras',
         ruta: '/app/pedidos',
       });
@@ -621,12 +639,13 @@ export function DashboardPage() {
       if (can('solicitud_pedido', 'escritura') || can('compras', 'escritura')) {
         secondaryBtn = { label: '+ Nueva SP', ruta: '/app/pedidos?accion=nueva_sp' };
       }
-      rightTitle = `Órdenes recientes (${d.recientes.length})`;
-      rightContent = d.recientes.length === 0 ? (
-        <div className="dash-empty-calm"><span className="dash-empty-check">✓</span><div><strong>Sin órdenes recientes</strong></div></div>
+      const visiblesHero = d.recientes.slice(0, 4);
+      rightTitle = `Pendientes recientes (${visiblesHero.length})`;
+      rightContent = visiblesHero.length === 0 ? (
+        <div className="dash-empty-calm"><span className="dash-empty-check">✓</span><div><strong>Sin órdenes pendientes</strong></div></div>
       ) : (
         <div className="dash-task-list">
-          {d.recientes.slice(0, 4).map((r) => (
+          {visiblesHero.map((r) => (
             <div
               key={r.id}
               className="dash-task-item"
@@ -637,7 +656,7 @@ export function DashboardPage() {
                 <div className="dash-task-title mono">{r.codigo}</div>
                 <div className="dash-task-sub">{r.proveedor}</div>
               </div>
-              <span className="badge">{r.estado.replace(/_/g, ' ')}</span>
+              <span className={`badge${r.estado === 'oc_creada' ? ' warning' : ''}`}>{formatEstadoOrden(r.estado)}</span>
             </div>
           ))}
         </div>
@@ -781,7 +800,7 @@ export function DashboardPage() {
           {d.recientes.slice(0, 4).map((r) => (
             <div key={r.id} className="dash-task-item" style={{ gridTemplateColumns: 'minmax(0,1fr) auto', cursor: 'pointer' }} onClick={() => navigate(`/app/pedidos?detalle=${encodeURIComponent(r.id)}`)}>
               <div className="dash-task-title mono">{r.codigo}</div>
-              <span className="badge">{r.estado.replace(/_/g, ' ')}</span>
+              <span className="badge">{formatEstadoOrden(r.estado)}</span>
             </div>
           ))}
         </div>
@@ -968,7 +987,7 @@ export function DashboardPage() {
                       <div className="dash-task-title mono">{r.codigo}{isWide ? ` · ${r.proveedor}` : ''}</div>
                       {!isWide && <div className="dash-task-sub">{r.proveedor}</div>}
                     </div>
-                    <span className="badge" style={{ justifySelf: isWide ? undefined : 'start' }}>{r.estado.replace(/_/g, ' ')}</span>
+                    <span className="badge" style={{ justifySelf: isWide ? undefined : 'start' }}>{formatEstadoOrden(r.estado)}</span>
                   </div>
                 ))}
               </div>
@@ -1257,7 +1276,7 @@ export function DashboardPage() {
                     onClick={() => navigate('/app/pedidos')}
                   >
                     <div className="dash-task-title mono">{r.codigo}</div>
-                    <span className="badge" style={{ justifySelf: isWide ? undefined : 'start' }}>{r.estado.replace(/_/g, ' ')}</span>
+                    <span className="badge" style={{ justifySelf: isWide ? undefined : 'start' }}>{formatEstadoOrden(r.estado)}</span>
                   </div>
                 ))}
               </div>
@@ -1439,7 +1458,7 @@ export function DashboardPage() {
                       <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => navigate('/app/pedidos')}>
                         <td className="mono">{r.codigo}</td>
                         <td>{r.proveedor}</td>
-                        <td><span className="badge">{r.estado.replace(/_/g, ' ')}</span></td>
+                        <td><span className="badge">{formatEstadoOrden(r.estado)}</span></td>
                       </tr>
                     ))}
                   </tbody>
@@ -1543,7 +1562,7 @@ export function DashboardPage() {
             >
               {editMode ? '✓ Listo' : 'Personalizar'}
             </button>
-            {primaryAction && (
+            {primaryAction && !principalWidget && (
               <button type="button" className="btn btn-primary" onClick={() => navigate(primaryAction.ruta)}>
                 {primaryAction.label}
               </button>

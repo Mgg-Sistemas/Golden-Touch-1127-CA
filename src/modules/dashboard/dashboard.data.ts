@@ -151,12 +151,13 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
   }
 
   if (can('compras', 'lectura')) {
+    const estadosEnGestion = ['revision_almacen', 'pendiente', 'aprobada', 'oc_creada', 'confirmada_metodo', 'oc_aprobada', 'por_recibir'];
     run('compras', async () => {
       const [pendRes, aprobRes, recRes] = await Promise.all([
         supabase
           .from('ordenes')
           .select('id', { count: 'exact', head: true })
-          .in('estado', ['revision_almacen', 'pendiente', 'aprobada', 'oc_creada', 'confirmada_metodo', 'oc_aprobada', 'por_recibir']),
+          .in('estado', estadosEnGestion),
         supabase
           .from('ordenes')
           .select('id', { count: 'exact', head: true })
@@ -164,6 +165,7 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
         supabase
           .from('ordenes')
           .select('id, codigo, oc_codigo, estado, solicitante, proveedor:proveedores(razon_social)')
+          .in('estado', estadosEnGestion)
           .order('created_at', { ascending: false })
           .limit(6),
       ]);
