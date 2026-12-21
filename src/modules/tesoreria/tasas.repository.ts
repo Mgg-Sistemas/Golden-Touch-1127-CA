@@ -565,6 +565,17 @@ export async function refrescarBinanceP2P(force = true): Promise<Binance3> {
 
 /** Últimas 3 tasas Binance guardadas (compra/venta/promedio). La manual vigente manda sobre la API. */
 export async function getBinance3(): Promise<Binance3> {
+  const { data: compartida } = await supabase.from('binance_turno_v2')
+    .select('tasa,buy,sell,at').order('fecha', { ascending: false })
+    .order('hora', { ascending: false }).limit(1).maybeSingle();
+  if (compartida) {
+    return {
+      buy: compartida.buy == null ? null : Number(compartida.buy),
+      sell: compartida.sell == null ? null : Number(compartida.sell),
+      promedio: Number(compartida.tasa),
+      at: compartida.at,
+    };
+  }
   const [{ data }, manualUsdt] = await Promise.all([
     supabase
       .from('tasa_snapshot')
@@ -641,18 +652,13 @@ export async function getTasasMercado(): Promise<TasasMercado> {
 }
 
 async function _resolverTasasMercado(): Promise<TasasMercado> {
-  // Binance USDT/VES: la fuente de verdad es el ÚLTIMO snapshot en vivo
-  // (par USDT_VES, por timestamp), el MISMO que muestra la Vista de Tasas.
-  // Así el chip del navbar y la tarjeta "Promedio" nunca se desincronizan.
-  // Fallback: el valor del día en `tasa_cambio` (por fecha) y, si no hay nada,
-  // se dispara el Edge Function.
-  const [bcv, usdtSnap, usdtDia, cop] = await Promise.all([
+  const [bcv, binance, usdtDia, cop] = await Promise.all([
     getTasaHoy().catch(() => ({ usd: null, eur: null, fecha: null } as TasaHoy)),
-    ultimoSnapshot('USDT_VES'),
+    getBinance3(),
     ultimaTasaMoneda('USDT'),
     ultimaTasaMoneda('COP'),
   ]);
-  let usdtVes = usdtDia?.fuente === 'manual' ? usdtDia.tasa : (usdtSnap?.tasa ?? usdtDia?.tasa ?? null);
+  let usdtVes = binance.promedio ?? usdtDia?.tasa ?? null;
   if (usdtVes == null) {
     try { usdtVes = (await refrescarBinanceP2P()).promedio; } catch { /* sin función desplegada */ }
   }

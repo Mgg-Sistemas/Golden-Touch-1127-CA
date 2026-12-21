@@ -7,14 +7,13 @@
 // solo en P2P (C2C). Se consulta el endpoint público de búsqueda de anuncios.
 //
 // Salvaguardas (18/09/2026):
-//   · Throttle: si ya hay un USDT_VES de hace < 10 min se devuelve ese (salvo
-//     force de un admin).
+//   · Una muestra canónica por turno.
 //   · Cada lado (compra/venta) necesita al menos 3 ofertas válidas.
 //   · Si el promedio se aleja más de 30 % del último snapshot guardado, se
 //     descarta (no se guarda). Si el mercado realmente saltó, un admin carga la
 //     tasa a mano (setTasaManual) y eso pasa a ser la nueva referencia.
 //
-// Body opcional: { rows?: number, force?: boolean }
+// El cliente recibe la muestra del turno vigente.
 // Respuesta: { ok: true, promedio, buy, sell, usdt_ves, fecha, at, cached }
 //
 // Env: SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY
@@ -22,13 +21,12 @@
 //      TASAS_CRON_SECRET · TASAS_EXIGIR_AUTH (ver _shared/tasas.ts)
 
 import {
-  CORS, json, identificarLlamador, forceDeAdmin, fetchT, leerPayload,
-  ultimosSnapshots, esReciente, fechaHoyVE, round2,
+  CORS, json, identificarLlamador, fetchT,
+  ultimosSnapshots, fechaHoyVE, round2,
 } from '../_shared/tasas.ts';
 
 const MIN_MUESTRAS = 3;
 const MAX_DESVIO = 0.30;
-const PARES = ['USDT_VES', 'USDT_VES_BUY', 'USDT_VES_SELL'];
 
 /** Mediana robusta (descarta no finitos / no positivos); null con < MIN_MUESTRAS. */
 function mediana(nums: number[]): number | null {
@@ -60,31 +58,34 @@ Deno.serve(async (req) => {
   if (llamador instanceof Response) return llamador;
   const supabase = llamador.db;
 
-  const payload = await leerPayload<{ rows?: number; force?: boolean }>(req);
-  const forzar = Boolean(payload.force) || forceDeAdmin(llamador, payload);
+  const fecha = fechaHoyVE();
+  const hora = Number(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Caracas', hour: '2-digit', hourCycle: 'h23',
+  }).format(new Date()));
+  const { data: ultimoTurno, error: errorTurno } = await supabase.from('binance_turno_v2')
+    .select('fecha,hora,at,tasa,buy,sell').order('fecha', { ascending: false })
+    .order('hora', { ascending: false }).limit(1).maybeSingle();
+  if (errorTurno) return json({ error: 'No se pudo leer el turno compartido' }, 500);
 
-  // Últimos guardados: sirven para el throttle y para el control de desvío.
-  let previos;
-  try {
-    previos = await ultimosSnapshots(supabase, PARES);
-  } catch (e) {
-    console.error('tasa-binance-p2p: leer snapshots', e);
-    return json({ error: 'No se pudo leer la última tasa guardada' }, 500);
-  }
-  const ultimo = previos.get('USDT_VES');
-
-  if (!forzar && ultimo && esReciente(ultimo)) {
-    const buy = previos.get('USDT_VES_BUY')?.tasa ?? null;
-    const sell = previos.get('USDT_VES_SELL')?.tasa ?? null;
+  // Solo se toma una muestra durante la hora de cada turno.
+  if (![8, 12, 16].includes(hora) || (ultimoTurno?.fecha === fecha && ultimoTurno.hora === hora)) {
+    if (!ultimoTurno) return json({ error: 'Aún no hay una tasa compartida' }, 503);
     return json({
-      ok: true, promedio: ultimo.tasa, buy, sell, usdt_ves: ultimo.tasa,
-      fecha: fechaHoyVE(), at: ultimo.at, cached: true,
+      ok: true, promedio: ultimoTurno.tasa, usdt_ves: ultimoTurno.tasa,
+      buy: ultimoTurno.buy, sell: ultimoTurno.sell, fecha: ultimoTurno.fecha, at: ultimoTurno.at, cached: true,
     });
+  }
+
+  let ultimo;
+  try {
+    ultimo = (await ultimosSnapshots(supabase, ['USDT_VES'])).get('USDT_VES');
+  } catch {
+    return json({ error: 'No se pudo leer la última tasa guardada' }, 500);
   }
 
   const url = Deno.env.get('BINANCE_P2P_URL')
     ?? 'https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search';
-  const rows = Math.min(20, Math.max(MIN_MUESTRAS, Number(payload.rows) || 10));
+  const rows = 10;
 
   // 3 tasas de referencia del P2P: VENTA (SELL), COMPRA (BUY) y PROMEDIO (midpoint).
   const [sellArr, buyArr] = await Promise.all([
@@ -115,30 +116,23 @@ Deno.serve(async (req) => {
     }
   }
 
-  const fecha = fechaHoyVE();
-  const nowIso = new Date().toISOString();
-
-  // Histórico del día: el PROMEDIO es la tasa USDT/VES de referencia.
-  const { error: upErr } = await supabase.from('tasa_cambio').upsert(
-    { fecha, moneda: 'USDT', tasa: promedio, fuente: 'binance_p2p' },
-    { onConflict: 'fecha,moneda,fuente' },
-  );
-  if (upErr) {
-    console.error('tasa-binance-p2p: guardar histórico', upErr);
-    return json({ error: 'No se pudo guardar el histórico' }, 500);
+  const at = new Date().toISOString();
+  const { data: guardado, error } = await supabase.rpc('guardar_binance_turno_v2', {
+    p_fecha: fecha, p_hora: hora, p_at: at, p_tasa: promedio, p_buy: buy, p_sell: sell,
+  });
+  if (error) {
+    console.error('guardar_binance_turno_v2', error.code);
+    return json({ error: 'No se pudo guardar el turno compartido' }, 500);
+  }
+  if (!guardado) {
+    const { data } = await supabase.from('binance_turno_v2')
+      .select('fecha,hora,at,tasa,buy,sell').eq('fecha', fecha).eq('hora', hora).single();
+    if (!data) return json({ error: 'No se pudo leer el turno compartido' }, 500);
+    return json({
+      ok: true, promedio: data.tasa, usdt_ves: data.tasa,
+      buy: data.buy, sell: data.sell, fecha: data.fecha, at: data.at, cached: true,
+    });
   }
 
-  // Snapshots de las 3 tasas para el gráfico (barras).
-  const snaps: Array<{ par: string; tasa: number; fuente: string; at: string }> = [
-    { par: 'USDT_VES', tasa: promedio, fuente: 'binance_p2p', at: nowIso },
-  ];
-  if (buy != null) snaps.push({ par: 'USDT_VES_BUY', tasa: buy, fuente: 'binance_p2p', at: nowIso });
-  if (sell != null) snaps.push({ par: 'USDT_VES_SELL', tasa: sell, fuente: 'binance_p2p', at: nowIso });
-  const { error: snapErr } = await supabase.from('tasa_snapshot').insert(snaps);
-  if (snapErr) {
-    console.error('tasa-binance-p2p: guardar snapshots', snapErr);
-    return json({ error: 'No se pudo guardar la tasa en el historial del gráfico' }, 500);
-  }
-
-  return json({ ok: true, promedio, buy, sell, usdt_ves: promedio, fecha, at: nowIso, cached: false });
+  return json({ ok: true, promedio, buy, sell, usdt_ves: promedio, fecha, at, cached: false });
 });
