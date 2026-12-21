@@ -249,6 +249,18 @@ export function DashboardPage() {
         ctaLectura: 'Ver',
       });
     }
+    if (snap.tesoreria && snap.tesoreria.porPagar > 0) {
+      out.push({
+        id: 'tes-pagar',
+        modulo: 'tesoreria',
+        titulo: `${num(snap.tesoreria.porPagar)} obligación(es) por pagar en Tesorería`,
+        detalle: `${num(snap.tesoreria.creditos)} crédito(s) · ${num(snap.tesoreria.nominaPend)} renglón(es) de nómina`,
+        color: '#38bdf8',
+        ruta: '/app/tesoreria?ver=porpagar',
+        ctaEscritura: 'Gestionar',
+        ctaLectura: 'Ver',
+      });
+    }
     if (snap.compras && snap.compras.porAprobar > 0) {
       out.push({
         id: 'comp-aprob',
@@ -666,19 +678,36 @@ export function DashboardPage() {
     } else if (w.id === 'kpi.tesoreria' && snap.tesoreria) {
       const d = snap.tesoreria;
       const spread = d.usdBcv && d.usdtVes && d.usdBcv > 0 ? ((d.usdtVes / d.usdBcv) - 1) * 100 : null;
-      kpiVal = formatBs(d.usdBcv);
-      badgeText = 'USD · BCV';
-      badgeCls = 'badge info';
-      subText = d.fechaValor ? `Referencia vigente · Valor: ${d.fechaValor}` : 'Referencia cambiaria del día';
-      primaryBtn = { label: 'Tasas del día →', ruta: '/app/tesoreria?ver=tasas' };
-      secondaryBtn = { label: 'Abrir Tesorería →', ruta: '/app/tesoreria' };
-      rightTitle = 'Comparativa en vivo';
+      kpiVal = num(d.porPagar);
+      badgeText = d.porPagar > 0 ? 'Por pagar' : 'Sin pendientes';
+      badgeCls = `badge ${d.porPagar > 0 ? 'warning' : 'success'}`;
+      subText = d.fechaValor ? `Órdenes y obligaciones pendientes · Tasa valor ${d.fechaValor}` : 'Órdenes, créditos, cuentas por cobrar y nómina';
+      chips = [
+        { l: 'Créditos / CxP', v: num(d.creditos) },
+        { l: 'Por cobrar', v: num(d.porCobrar) },
+        { l: 'Nómina pend.', v: num(d.nominaPend) },
+      ];
+      primaryBtn = { label: canWrite ? 'Abrir Por pagar →' : 'Abrir Tesorería →', ruta: canWrite ? '/app/tesoreria?ver=porpagar' : '/app/tesoreria' };
+      secondaryBtn = { label: 'Tasas del día', ruta: '/app/tesoreria?ver=tasas' };
+      rightTitle = 'Obligaciones y referencia cambiaria';
       rightContent = (
         <div className="dash-subgrid" style={{ marginTop: 0, paddingTop: 0, borderTop: 'none', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-          <div className="dash-subbox"><div className="sl">USDT · Binance</div><div className="sv" style={{ color: '#fbbf24' }}>{formatBs(d.usdtVes)}</div></div>
-          <div className="dash-subbox"><div className="sl">EUR · BCV</div><div className="sv">{formatBs(d.eurBcv)}</div></div>
-          <div className="dash-subbox"><div className="sl">Compra Binance</div><div className="sv">{formatBs(d.usdtBuy)}</div></div>
-          <div className="dash-subbox"><div className="sl">Brecha USDT/BCV</div><div className="sv" style={{ color: spread != null && spread > 10 ? 'var(--warning)' : 'var(--success)' }}>{spread != null ? `${spread >= 0 ? '+' : ''}${spread.toFixed(1)}%` : '—'}</div></div>
+          <div className="dash-subbox" style={{ cursor: 'pointer' }} onClick={() => navigate('/app/tesoreria?ver=creditos')}>
+            <div className="sl">Créditos / CxP</div>
+            <div className="sv" style={{ color: d.creditos > 0 ? 'var(--warning)' : 'var(--success)' }}>{num(d.creditos)}</div>
+          </div>
+          <div className="dash-subbox" style={{ cursor: 'pointer' }} onClick={() => navigate('/app/tesoreria?ver=cobrar')}>
+            <div className="sl">Por cobrar (CxC)</div>
+            <div className="sv">{num(d.porCobrar)}</div>
+          </div>
+          <div className="dash-subbox" style={{ cursor: 'pointer' }} onClick={() => navigate('/app/tesoreria?ver=tasas')}>
+            <div className="sl">USD · BCV</div>
+            <div className="sv" style={{ color: 'var(--primary-2)' }}>{formatBs(d.usdBcv)}</div>
+          </div>
+          <div className="dash-subbox" style={{ cursor: 'pointer' }} onClick={() => navigate('/app/tesoreria?ver=tasas')}>
+            <div className="sl">USDT · Binance {spread != null ? `(${spread >= 0 ? '+' : ''}${spread.toFixed(1)}%)` : ''}</div>
+            <div className="sv" style={{ color: '#fbbf24' }}>{formatBs(d.usdtVes)}</div>
+          </div>
         </div>
       );
     } else if (w.id === 'kpi.retenciones' && snap.retenciones) {
@@ -1001,43 +1030,50 @@ export function DashboardPage() {
       }
       case 'kpi.tesoreria': {
         const d = snap.tesoreria;
+        const porPagar = d?.porPagar ?? 0;
         const spread = d?.usdBcv && d?.usdtVes && d.usdBcv > 0
           ? ((d.usdtVes / d.usdBcv) - 1) * 100
           : null;
         return (
           <>
-            <div className="dash-subgrid" style={{ marginTop: 0, paddingTop: 0, borderTop: 'none', gridTemplateColumns: isWide ? 'repeat(auto-fit, minmax(150px, 1fr))' : 'repeat(2, minmax(0, 1fr))' }}>
-              <div className="dash-subbox"><div className="sl">USD · BCV</div><div className="sv" style={{ color: 'var(--primary-2)', fontSize: isLarge ? '1.35rem' : undefined }}>{formatBs(d?.usdBcv)}</div></div>
-              <div className="dash-subbox"><div className="sl">USDT · Binance</div><div className="sv" style={{ color: '#fbbf24', fontSize: isLarge ? '1.35rem' : undefined }}>{formatBs(d?.usdtVes)}</div></div>
-              {(isWide || isTall) && (
-                <div className="dash-subbox"><div className="sl">EUR · BCV</div><div className="sv" style={{ fontSize: isLarge ? '1.35rem' : undefined }}>{formatBs(d?.eurBcv)}</div></div>
-              )}
-              {(isTall || isLarge) && (
-                <>
-                  <div className="dash-subbox"><div className="sl">Binance Compra</div><div className="sv">{formatBs(d?.usdtBuy)}</div></div>
-                  <div className="dash-subbox"><div className="sl">Binance Venta</div><div className="sv">{formatBs(d?.usdtSell)}</div></div>
-                  <div className="dash-subbox">
-                    <div className="sl">Brecha USDT vs BCV</div>
-                    <div className="sv" style={{ color: spread != null && spread > 10 ? 'var(--warning)' : 'var(--success)' }}>
-                      {spread != null ? `${spread >= 0 ? '+' : ''}${spread.toFixed(1)}%` : '—'}
-                    </div>
-                  </div>
-                </>
-              )}
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '.45rem', flexWrap: 'wrap' }}>
+              <div className="dash-kpi-num" style={{ color: porPagar > 0 ? 'var(--warning)' : 'var(--success)' }}>
+                {num(porPagar)}
+              </div>
+              <span className={`badge ${porPagar > 0 ? 'warning' : 'success'}`}>
+                {porPagar > 0 ? 'Por pagar' : 'Sin pendientes'}
+              </span>
             </div>
-            {(isLarge || (isWide && isTall)) && (
-              <div className="muted" style={{ fontSize: '.74rem', marginTop: '.2rem' }}>
-                Referencia cambiaria consolidada para pagos, cotizaciones y retenciones. Haz clic en <b>Abrir Tesorería</b> para usar la calculadora multimoneda o revisar el historial.
+            <div className="muted" style={{ fontSize: '.73rem' }}>
+              Créditos: <b className="mono">{num(d?.creditos ?? 0)}</b> · CxC: <b className="mono">{num(d?.porCobrar ?? 0)}</b> · Nómina: <b className="mono">{num(d?.nominaPend ?? 0)}</b>
+            </div>
+            {showInlineStats && (
+              <div className="dash-inline-stats">
+                <span className="dash-inline-chip">BCV: <b>{formatBs(d?.usdBcv)}</b></span>
+                <span className="dash-inline-chip">USDT: <b>{formatBs(d?.usdtVes)}</b></span>
+                {spread != null && <span className="dash-inline-chip">Brecha: <b>{spread >= 0 ? '+' : ''}{spread.toFixed(1)}%</b></span>}
+              </div>
+            )}
+            {showSubgrid && (
+              <div className="dash-subgrid" style={{ gridTemplateColumns: isWide ? 'repeat(auto-fit, minmax(130px, 1fr))' : 'repeat(2, minmax(0, 1fr))' }}>
+                <div className="dash-subbox"><div className="sl">Créditos / CxP</div><div className="sv">{num(d?.creditos ?? 0)}</div></div>
+                <div className="dash-subbox"><div className="sl">Por cobrar (CxC)</div><div className="sv">{num(d?.porCobrar ?? 0)}</div></div>
+                <div className="dash-subbox"><div className="sl">Nómina pend.</div><div className="sv">{num(d?.nominaPend ?? 0)}</div></div>
+                <div className="dash-subbox"><div className="sl">USD · BCV</div><div className="sv" style={{ color: 'var(--primary-2)' }}>{formatBs(d?.usdBcv)}</div></div>
+                <div className="dash-subbox"><div className="sl">USDT · Binance</div><div className="sv" style={{ color: '#fbbf24' }}>{formatBs(d?.usdtVes)}</div></div>
+                <div className="dash-subbox"><div className="sl">EUR · BCV</div><div className="sv">{formatBs(d?.eurBcv)}</div></div>
               </div>
             )}
             <div className="dash-t-foot">
-              <span className="muted mono" style={{ fontSize: '.69rem' }}>{d?.fechaValor ? `Valor: ${d.fechaValor}` : 'Sin fecha'}</span>
-              <div style={{ display: 'flex', gap: '.35rem' }}>
-                {(isWide || isTall) && (
-                  <button type="button" className="btn btn-xs btn-ghost" onClick={() => void reload()}>↻ Refrescar</button>
-                )}
-                <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate(w.ruta)}>
-                  {canWrite ? 'Abrir Tesorería →' : 'Consultar →'}
+              <span className="muted mono" style={{ fontSize: '.68rem' }}>
+                BCV {formatBs(d?.usdBcv)}
+              </span>
+              <div style={{ display: 'flex', gap: '.3rem' }}>
+                <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate('/app/tesoreria?ver=tasas')}>
+                  Tasas
+                </button>
+                <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate(canWrite ? '/app/tesoreria?ver=porpagar' : w.ruta)}>
+                  {canWrite ? 'Por pagar →' : 'Abrir →'}
                 </button>
               </div>
             </div>
@@ -1392,7 +1428,7 @@ export function DashboardPage() {
     if (snap.compras) out.push({ id: 'kpi.compras', modulo: 'compras', icon: '🛒', accent: '#f59e0b', label: 'OC pendientes', value: num(snap.compras.pendientes), ruta: '/app/pedidos' });
     if (snap.inventario) out.push({ id: 'kpi.inventario', modulo: 'inventario', icon: '📦', accent: '#10b981', label: 'Bajo mínimo', value: num(snap.inventario.criticos.length), ruta: '/app/inventario' });
     if (snap.combustible) out.push({ id: 'kpi.combustible', modulo: 'combustible', icon: '⛽', accent: '#f43f5e', label: 'Combustible', value: `${num(snap.combustible.totalLitros)} L`, ruta: '/app/combustible' });
-    if (snap.tesoreria) out.push({ id: 'kpi.tesoreria', modulo: 'tesoreria', icon: '💱', accent: '#38bdf8', label: 'USD · BCV', value: formatBs(snap.tesoreria.usdBcv), ruta: '/app/tesoreria' });
+    if (snap.tesoreria) out.push({ id: 'kpi.tesoreria', modulo: 'tesoreria', icon: '💱', accent: '#38bdf8', label: 'Por pagar', value: num(snap.tesoreria.porPagar), ruta: '/app/tesoreria?ver=porpagar' });
     if (snap.administracion) out.push({ id: 'kpi.administracion', modulo: 'administracion', icon: '🏢', accent: '#818cf8', label: 'Serv. pend.', value: num(snap.administracion.pendientesPago), ruta: '/app/administracion' });
     if (snap.acopio) out.push({ id: 'kpi.acopio', modulo: 'acopio', icon: '🪨', accent: '#14b8a6', label: 'Casiterita', value: num(snap.acopio.abiertas), ruta: '/app/acopio' });
     if (snap.recepciones) out.push({ id: 'kpi.recepciones', modulo: 'recepciones', icon: '🧪', accent: '#06b6d4', label: 'Lab (mes)', value: num(snap.recepciones.totalMes), ruta: '/app/recepciones' });

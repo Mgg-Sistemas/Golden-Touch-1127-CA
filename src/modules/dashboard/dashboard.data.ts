@@ -9,6 +9,10 @@
 import { supabase } from '@/shared/lib/supabase';
 import type { ModuleKey } from '@/modules/usuarios/permisos.repository';
 import { getTasaHoy, getBinance3 } from '@/modules/tesoreria/tasas.repository';
+import { resumenPendientesPorPagar, contarCreditosPendientes } from '@/modules/pedidos/pedidos.repository';
+import { listCuentasPorPagar } from '@/modules/tesoreria/cuentasPorPagar.repository';
+import { listCuentasPorCobrar } from '@/modules/tesoreria/cuentasPorCobrar.repository';
+import { countRenglonesPorPagar } from '@/modules/rrhh/nomina.repository';
 import {
   calcularValorInventario,
   detectarCriticos,
@@ -42,6 +46,10 @@ export interface DashboardSnapshot {
     recientes: Array<{ id: string; codigo: string; estado: string }>;
   };
   tesoreria?: {
+    porPagar: number;
+    creditos: number;
+    porCobrar: number;
+    nominaPend: number;
     usdBcv: number | null;
     eurBcv: number | null;
     usdtVes: number | null;
@@ -194,11 +202,20 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
 
   if (can('tesoreria', 'lectura')) {
     run('tesoreria', async () => {
-      const [hoy, bin] = await Promise.all([
+      const [hoy, bin, pend, credOc, cxp, cxc, nomina] = await Promise.all([
         getTasaHoy().catch(() => null),
         getBinance3().catch(() => null),
+        resumenPendientesPorPagar().catch(() => ({ porPagar: 0, credito: 0 })),
+        contarCreditosPendientes().catch(() => 0),
+        listCuentasPorPagar(true).catch(() => []),
+        listCuentasPorCobrar(true).catch(() => []),
+        countRenglonesPorPagar().catch(() => 0),
       ]);
       snapshot.tesoreria = {
+        porPagar: pend.porPagar ?? 0,
+        creditos: (credOc ?? 0) + cxp.length,
+        porCobrar: cxc.length,
+        nominaPend: nomina ?? 0,
         usdBcv: hoy?.usd ?? null,
         eurBcv: hoy?.eur ?? null,
         usdtVes: bin?.promedio ?? null,
