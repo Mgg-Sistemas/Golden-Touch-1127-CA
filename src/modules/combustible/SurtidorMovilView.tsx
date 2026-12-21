@@ -16,7 +16,7 @@
    Corregir litros, equipo u hora es tarea de la PC.
    ============================================================ */
 import { useQuien } from '@/shared/lib/directorioUsuarios';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '@/modules/auth/authStore';
 import { usePermissions } from '@/modules/auth/PermissionsContext';
@@ -24,6 +24,7 @@ import { useAlertaCombustiblePush } from './useAlertaCombustiblePush';
 import { useRealtime } from '@/shared/lib/useRealtime';
 import { toast } from '@/shared/ui/Toast';
 import { Modal } from '@/shared/ui/Modal';
+import { CargaTelefono } from '@/modules/inventario/CargaTelefono';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { SearchSelect } from '@/shared/ui/SearchSelect';
 import { num, date, dateTime, money } from '@/shared/lib/format';
@@ -90,6 +91,8 @@ export function SurtidorMovilView() {
   const [todosMovs, setTodosMovs] = useState<MovimientoTanque[]>([]);
   const [conteo, setConteo] = useState<Map<string, number>>(new Map());
   const [loading, setLoading] = useState(true);
+  const turnoMovs = useRef(0);
+  const [cargaMovs, setCargaMovs] = useState<{ id: string; error: boolean } | null>(null);
   const [paso, setPaso] = useState<'inicio' | 'form'>('inicio');
   const [tipo, setTipo] = useState<TipoSurtidor>('uso');
   const [detalle, setDetalle] = useState<MovimientoTanque | null>(null);
@@ -110,13 +113,31 @@ export function SurtidorMovilView() {
   // Solo los últimos 10 del tanque, del más nuevo al más viejo: en el teléfono no se
   // lee un libro mayor, se mira lo que acaba de pasar.
   const reloadMovs = useCallback(async (id: string): Promise<MovimientoTanque[]> => {
-    if (!id) { setMovs([]); setTodosMovs([]); setConteo(new Map()); return []; }
-    const todos = await listMovimientosTanque(id);
+    const turno = ++turnoMovs.current;
+    if (!id) {
+      setMovs([]); setTodosMovs([]); setConteo(new Map()); setCargaMovs(null);
+      return [];
+    }
+    let todos: MovimientoTanque[];
+    try {
+      todos = await listMovimientosTanque(id);
+    } catch (e) {
+      if (turno === turnoMovs.current) {
+        setMovs([]);
+        setTodosMovs([]);
+        setCargaMovs({ id, error: true });
+      }
+      throw e;
+    }
+    if (turno !== turnoMovs.current) return [];
     setTodosMovs(todos);
     const ultimos = todos.slice(-ULTIMOS_EN_TELEFONO).reverse();
     setMovs(ultimos);
-    try { setConteo(await adjuntosCombustible.contar(MODULO_ADJUNTO_TANQUE, ultimos.map((m) => m.id))); }
-    catch { /* el contador de fotos es adorno: sin él la lista se muestra igual */ }
+    setCargaMovs({ id, error: false });
+    try {
+      const fotos = await adjuntosCombustible.contar(MODULO_ADJUNTO_TANQUE, ultimos.map((m) => m.id));
+      if (turno === turnoMovs.current) setConteo(fotos);
+    } catch { /* Las fotos no bloquean la lista de movimientos. */ }
     return ultimos;
   }, []);
 
@@ -156,7 +177,12 @@ export function SurtidorMovilView() {
         </div>
       </header>
 
-      {loading && <p className="muted">Cargando…</p>}
+      {loading && (
+        <>
+          <CargaTelefono etiqueta="Cargando tanques de combustible" />
+          {canWrite && <CargaTelefono acciones={4} primeraAncha />}
+        </>
+      )}
       {!loading && !tanques.length && <EmptyState icon="⛽" message="No hay tanques activos. Se crean desde el módulo en la PC." />}
 
       {!!tanques.length && (
@@ -193,7 +219,10 @@ export function SurtidorMovilView() {
           <div><strong>{sel.nombre} está sin litros.</strong> No se puede surtir ni pasar a otro tanque hasta que entre combustible.</div>
         </div>
       )}
-      {sel && paso === 'inicio' && canWrite && (
+      {!loading && paso === 'inicio' && canWrite && !!tanques.length && (!sel || cargaMovs?.id !== sel.id) && (
+        <CargaTelefono acciones={4} primeraAncha />
+      )}
+      {sel && cargaMovs?.id === sel.id && paso === 'inicio' && canWrite && (
         <div className="surt-acciones">
           <button type="button" className="surt-btn primario" onClick={() => abrirForm('uso')} disabled={tanqueSinLitros(sel.saldo_litros)}>
             <span className="icono" aria-hidden>⛽</span>
@@ -237,27 +266,35 @@ export function SurtidorMovilView() {
       {sel && (
         <section className="surt-lista">
           <h2>Últimos {ULTIMOS_EN_TELEFONO} movimientos · {sel.nombre}</h2>
-          {!movs.length && <p className="muted">Este tanque no tiene movimientos todavía.</p>}
-          {movs.map((m) => {
-            const entra = m.tipo === 'entrada' || m.tipo === 'retorno';
-            const n = conteo.get(m.id) ?? 0;
-            return (
-              <button key={m.id} type="button" className="surt-mov" onClick={() => setDetalle(m)}>
-                <span className="icono" aria-hidden>{ICONO[m.tipo]}</span>
-                <span style={{ minWidth: 0 }}>
-                  <div className="titulo">{m.equipo || m.observacion || NOMBRE_TIPO[m.tipo]}</div>
-                  <div className="sub">
-                    {NOMBRE_TIPO[m.tipo]} · {date(m.fecha)}{m.hora ? ` ${m.hora}` : ''}
-                    {m.autorizado_por ? ` · Aut.: ${m.autorizado_por}` : ''}
-                    {n > 0 ? ` · 📎 ${n}` : ''}
-                  </div>
-                </span>
-                <span className={`litros${entra ? ' entra' : ''}`}>{entra ? '+' : '−'}{num(m.litros)} L</span>
-              </button>
-            );
-          })}
-          {movs.length >= ULTIMOS_EN_TELEFONO && (
-            <p className="muted" style={{ fontSize: '.85rem' }}>Aquí se ven los últimos {ULTIMOS_EN_TELEFONO}. El libro completo está en el módulo de Combustible en la PC.</p>
+          {cargaMovs?.id !== sel.id ? (
+            <CargaTelefono etiqueta="Cargando movimientos del tanque" />
+          ) : cargaMovs.error ? (
+            <p className="muted" role="status">No se pudieron cargar los movimientos del tanque.</p>
+          ) : (
+            <>
+              {!movs.length && <p className="muted">Este tanque no tiene movimientos todavía.</p>}
+              {movs.map((m) => {
+                const entra = m.tipo === 'entrada' || m.tipo === 'retorno';
+                const n = conteo.get(m.id) ?? 0;
+                return (
+                  <button key={m.id} type="button" className="surt-mov" onClick={() => setDetalle(m)}>
+                    <span className="icono" aria-hidden>{ICONO[m.tipo]}</span>
+                    <span style={{ minWidth: 0 }}>
+                      <div className="titulo">{m.equipo || m.observacion || NOMBRE_TIPO[m.tipo]}</div>
+                      <div className="sub">
+                        {NOMBRE_TIPO[m.tipo]} · {date(m.fecha)}{m.hora ? ` ${m.hora}` : ''}
+                        {m.autorizado_por ? ` · Aut.: ${m.autorizado_por}` : ''}
+                        {n > 0 ? ` · 📎 ${n}` : ''}
+                      </div>
+                    </span>
+                    <span className={`litros${entra ? ' entra' : ''}`}>{entra ? '+' : '−'}{num(m.litros)} L</span>
+                  </button>
+                );
+              })}
+              {movs.length >= ULTIMOS_EN_TELEFONO && (
+                <p className="muted" style={{ fontSize: '.85rem' }}>Aquí se ven los últimos {ULTIMOS_EN_TELEFONO}. El libro completo está en el módulo de Combustible en la PC.</p>
+              )}
+            </>
           )}
         </section>
       )}

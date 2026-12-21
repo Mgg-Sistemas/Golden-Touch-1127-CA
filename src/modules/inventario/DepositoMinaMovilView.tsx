@@ -39,6 +39,7 @@ import { registrarMovimiento } from './movimientos.repository';
 import { ProductoDuplicadoModal } from './ProductoDuplicadoModal';
 import { movimientoSumarStockDuplicado, requiereValidacionDuplicados } from './duplicadosDeposito';
 import { coincideBusquedaProducto } from './busquedaProductos';
+import { CargaTelefono } from './CargaTelefono';
 import { PaginacionBarra } from './PaginacionBarra';
 import { ITEMS_POR_PAGINA_INVENTARIO, paginarLista } from './paginacionLista';
 import { esCategoriaReal } from './categoriaReal';
@@ -286,7 +287,9 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
         })}
       </div>}
 
-      {loading && <p className="muted">Cargando…</p>}
+      {loading && paso === 'inicio' && (
+        <CargaTelefono acciones={canWrite ? 5 : 3} primeraAncha />
+      )}
       {!loading && !canWrite && (
         <div className="aviso warning sm" style={{ margin: '.75rem 0' }}>
           <span className="aviso-icono">👁</span>
@@ -572,7 +575,7 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
       )}
 
       {(paso === 'inicio' || eligiendo) && (
-        <section className="surt-lista">
+        <section className="surt-lista" aria-busy={loading}>
           {eligiendo && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '.5rem 0' }}>
               <strong style={{ fontSize: '1.1rem' }}>
@@ -585,52 +588,58 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
           )}
           <input className="input surt-input" type="search" name="inv-movil-buscar" placeholder="🔍 Buscar producto…"
             value={busca} onChange={(e) => setBusca(e.target.value)} autoComplete="off" />
-          <h2>
-            {busca.trim()
-              ? `${lista.length} encontrado(s)`
-              : `Productos ${esMina ? 'del depósito' : 'del inventario'} (${productos.length})${productos.length > ITEMS_POR_PAGINA_INVENTARIO ? ` · página ${paginacion.pagina} de ${paginacion.totalPaginas}` : ''}`}
-          </h2>
-          {!loading && !productos.length && <p className="muted">{DEP.nombre} no tiene productos todavía. Carga el primero con «Producto nuevo».</p>}
-          {!lista.length && otros.length > 0 && (
-            <div className="surt-lista">
-              <h3>Encontrado en otros depósitos</h3>
-              {otros.map((p) => {
-                const destino = resolverDeposito(depositoDe(p));
-                return (
-                  <Link key={p.id} className="surt-mov"
-                    to={`${destino.rutaTelefono}?buscar=${encodeURIComponent(p.sku || p.nombre)}`}>
-                    <span>
-                      <span className="titulo">{p.nombre}</span>
-                      <span className="sub">{p.sku} · {destino.nombre}</span>
-                    </span>
-                  </Link>
-                );
-              })}
-            </div>
+          {loading ? (
+            <CargaTelefono etiqueta="Cargando productos" />
+          ) : (
+            <>
+              <h2>
+                {busca.trim()
+                  ? `${lista.length} encontrado(s)`
+                  : `Productos ${esMina ? 'del depósito' : 'del inventario'} (${productos.length})${productos.length > ITEMS_POR_PAGINA_INVENTARIO ? ` · página ${paginacion.pagina} de ${paginacion.totalPaginas}` : ''}`}
+              </h2>
+              {!loading && !productos.length && <p className="muted">{DEP.nombre} no tiene productos todavía. Carga el primero con «Producto nuevo».</p>}
+              {!lista.length && otros.length > 0 && (
+                <div className="surt-lista">
+                  <h3>Encontrado en otros depósitos</h3>
+                  {otros.map((p) => {
+                    const destino = resolverDeposito(depositoDe(p));
+                    return (
+                      <Link key={p.id} className="surt-mov"
+                        to={`${destino.rutaTelefono}?buscar=${encodeURIComponent(p.sku || p.nombre)}`}>
+                        <span>
+                          <span className="titulo">{p.nombre}</span>
+                          <span className="sub">{p.sku} · {destino.nombre}</span>
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+              {paginacion.items.map((p) => (
+                <button key={p.id} type="button" className="surt-mov"
+                  onClick={() => { if (canWrite) { setElegido(p); if (paso === 'inicio') setPaso('entrada'); } }}
+                  disabled={!canWrite || (pideStock && !(Number(p.stock) > 0))}>
+                  <span className="icono" aria-hidden>📦</span>
+                  <span style={{ minWidth: 0 }}>
+                    <div className="titulo">{p.nombre}</div>
+                    <div className="sub">{p.sku} · {p.categoria}</div>
+                  </span>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '1.1rem', textAlign: 'right' }}>
+                    {num(Number(p.stock) || 0)} <small style={{ fontWeight: 600 }}>{p.unidad}</small>
+                  </span>
+                </button>
+              ))}
+              <PaginacionBarra
+                pagina={paginacion.pagina}
+                totalPaginas={paginacion.totalPaginas}
+                totalItems={paginacion.totalItems}
+                desde={paginacion.desde}
+                hasta={paginacion.hasta}
+                onCambiarPagina={setPaginaLista}
+                compacto
+              />
+            </>
           )}
-          {paginacion.items.map((p) => (
-            <button key={p.id} type="button" className="surt-mov"
-              onClick={() => { if (canWrite) { setElegido(p); if (paso === 'inicio') setPaso('entrada'); } }}
-              disabled={!canWrite || (pideStock && !(Number(p.stock) > 0))}>
-              <span className="icono" aria-hidden>📦</span>
-              <span style={{ minWidth: 0 }}>
-                <div className="titulo">{p.nombre}</div>
-                <div className="sub">{p.sku} · {p.categoria}</div>
-              </span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '1.1rem', textAlign: 'right' }}>
-                {num(Number(p.stock) || 0)} <small style={{ fontWeight: 600 }}>{p.unidad}</small>
-              </span>
-            </button>
-          ))}
-          <PaginacionBarra
-            pagina={paginacion.pagina}
-            totalPaginas={paginacion.totalPaginas}
-            totalItems={paginacion.totalItems}
-            desde={paginacion.desde}
-            hasta={paginacion.hasta}
-            onCambiarPagina={setPaginaLista}
-            compacto
-          />
         </section>
       )}
     </div>
