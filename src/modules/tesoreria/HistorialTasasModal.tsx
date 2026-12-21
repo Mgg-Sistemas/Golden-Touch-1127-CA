@@ -282,18 +282,37 @@ export function HistorialTasasModal({ tasaHoy, onClose, onRefreshed }: {
         refrescarCop(),
         refrescarBrl(),
       ]);
+      const fallos: string[] = [];
       if (tRes.status === 'fulfilled') {
         setTasaActual(tRes.value);
         onRefreshed?.(tRes.value);
+      } else {
+        fallos.push(`BCV (${tRes.reason instanceof Error ? tRes.reason.message : 'error'})`);
       }
       if (bRes.status === 'fulfilled') {
         setBinance(bRes.value);
         if (bRes.value.promedio != null) setUsdtVes(bRes.value.promedio);
+      } else {
+        fallos.push(`Binance (${bRes.reason instanceof Error ? bRes.reason.message : 'error'})`);
       }
-      if (cRes.status === 'fulfilled') setCopUsd(cRes.value);
-      if (brlRes.status === 'fulfilled') setBrlUsd(brlRes.value.tasa);
+      if (cRes.status === 'fulfilled') {
+        setCopUsd(cRes.value);
+      } else {
+        fallos.push(`COP (${cRes.reason instanceof Error ? cRes.reason.message : 'error'})`);
+      }
+      if (brlRes.status === 'fulfilled') {
+        setBrlUsd(brlRes.value.tasa);
+      } else {
+        fallos.push(`BRL (${brlRes.reason instanceof Error ? brlRes.reason.message : 'error'})`);
+      }
       bustTasasCache();
-      toast('Todas las tasas actualizadas en vivo', 'success');
+      if (fallos.length === 0) {
+        toast('Todas las tasas actualizadas en vivo', 'success');
+      } else if (fallos.length < 4) {
+        toast(`Actualización parcial. Falló: ${fallos.join(' · ')}`, 'error');
+      } else {
+        toast(`No se pudieron actualizar las tasas: ${fallos.join(' · ')}`, 'error');
+      }
       await reload();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'No se pudieron actualizar todas las tasas', 'error');
