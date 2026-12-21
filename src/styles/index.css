@@ -27,6 +27,10 @@ body,
   position: relative;
   display: inline-flex;
 }
+@keyframes gtMenuIn {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
 .gt-menu-pop {
   position: absolute;
   min-width: 225px;
@@ -40,6 +44,7 @@ body,
   display: flex;
   flex-direction: column;
   gap: 2px;
+  animation: gtMenuIn .14s cubic-bezier(.22,1,.36,1) both;
 }
 .gt-menu-pop.down { top: calc(100% + 6px); }
 .gt-menu-pop.up { bottom: calc(100% + 8px); }

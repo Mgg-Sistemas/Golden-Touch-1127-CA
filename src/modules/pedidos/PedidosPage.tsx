@@ -10,6 +10,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
 import { MenuAcciones, type MenuAccionItem } from '@/shared/ui/MenuAcciones';
+import './compras-listas.css';
 import { useEsMovil } from '@/shared/ui/useEsMovil';
 import { MAX_MINIMIZADAS, fijarRestauradorModulo, intercambiarMinimizada, minimizar, quitarMinimizada, vaciarMinimizadas } from '@/shared/lib/minimizadas';
 import { StatusBadge } from '@/shared/ui/StatusBadge';
@@ -889,126 +890,67 @@ export function PedidosPage() {
           </p>
         </div>
         <div className="actions compras-acciones-cabecera" style={esMovil ? { display: 'flex', flexWrap: 'wrap', gap: '.4rem', width: '100%', alignItems: 'center' } : undefined}>
-          {canVerCompras && <ReintegrosProveedor canWrite={canManageProcurement} ocultarBoton={esMovil} abrirTrigger={abrirReintegrosKey} onCount={setReintegrosCount} />}
-          {canVerCompras && esMovil && <ExcedentesRecepcion ocultarBoton abrirTrigger={abrirExcedentesKey} onCount={setExcedentesCount} />}
-          {canVerCompras && <PendientesCotizar ocultarBoton={esMovil} abrirTrigger={abrirCotizarPendKey} onCount={setCotizarPendCount} />}
-          {esMovil ? (
-            <>
-              {(canVerCompras || canManageProcurement) && (
-                <MenuAcciones
-                  label="Reportes"
-                  icon="📊"
-                  alinear="left"
-                  variant="outline"
-                  items={[
-                    ...(canVerCompras ? [{ id: 'hist', label: 'Histórico', icon: '⌕', onClick: () => navigate('/app/pedidos/historico') }] : []),
-                    ...(canManageProcurement ? [
-                      { id: 'estado', label: 'Compras por estado', icon: '📋', onClick: () => setReporteComprasOpen(true) },
-                      { id: 'moldeable', label: 'Reporte dinámico', icon: '📄', onClick: () => setReporteMoldeableOpen(true) },
-                    ] : []),
-                  ]}
-                />
-              )}
-              {(canVerCompras || canManageProcurement || puedeCrearSolicitud) && (
-                <MenuAcciones
-                  label="Gestión"
-                  icon="⚙️"
-                  badge={reintegrosCount + excedentesCount + cotizarPendCount + fijasQueTocan.length}
-                  alinear="left"
-                  variant="outline"
-                  items={[
-                    ...(canVerCompras ? [
-                      { id: 'exc', label: 'Excedentes', icon: '📦', badge: excedentesCount, onClick: () => setAbrirExcedentesKey((k) => k + 1) },
-                      { id: 'rein', label: 'Reintegros proveedores', icon: '↩', badge: reintegrosCount, onClick: () => setAbrirReintegrosKey((k) => k + 1) },
-                      { id: 'pend', label: 'Pendientes de cotizar', icon: '⏳', badge: cotizarPendCount, onClick: () => setAbrirCotizarPendKey((k) => k + 1) },
-                    ] : []),
-                    ...(canManageProcurement && scope === 'pedidos' ? [
-                      { id: 'cat', label: 'Categorías', icon: '🗂', onClick: () => setCategoriasOpen(true) },
-                    ] : []),
-                    ...(puedeCrearSolicitud && scope === 'pedidos' ? [
-                      { id: 'new-serv', label: 'Nuevo servicio', icon: '🔧', onClick: () => setModal({ kind: 'create_servicio' }) },
-                    ] : []),
-                    ...(canManageProcurement && scope !== 'oc_lote' && scope !== 'almacen' ? [
-                      { id: 'fijas', label: 'Compras fijas', icon: '🔁', badge: fijasQueTocan.length || null, onClick: () => setComprasFijasOpen(true) },
-                    ] : []),
-                  ]}
-                />
-              )}
-              {puedeCrearSolicitud && scope === 'servicios' && (
-                <button
-                  className="btn btn-sm btn-primary"
-                  style={{ marginLeft: 'auto' }}
-                  onClick={() => setModal({ kind: 'create_servicio' })}
-                >
-                  + Nuevo servicio
-                </button>
-              )}
-              {puedeCrearSolicitud && scope !== 'compra_directa' && scope !== 'servicio_directo' && scope !== 'oc_lote' && scope !== 'servicios' && scope !== 'almacen' && (
-                <button
-                  className="btn btn-sm btn-primary"
-                  style={{ marginLeft: 'auto' }}
-                  onClick={() => setModal({ kind: 'create' })}
-                >
-                  + Nueva orden
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              {/* El Histórico lista TODAS las órdenes: solo para quien ve Compras (31/10/2026). */}
-              {canVerCompras && (
-                <Link to="/app/pedidos/historico" className="btn btn-ghost" title="Ver histórico filtrable de órdenes">
-                  ⌕ Histórico
-                </Link>
-              )}
-              {canManageProcurement && (
-                <button
-                  className="btn btn-ghost"
-                  onClick={() => setReporteComprasOpen(true)}
-                  title="Reporte por estado: Cuentas a crédito y Por pagar · PDF/Imprimir, Excel y WhatsApp"
-                >
-                  📋 Compras por estado
-                </button>
-              )}
-              {canManageProcurement && (
-                <button
-                  className="btn btn-ghost"
-                  onClick={() => setReporteMoldeableOpen(true)}
-                  title="Reporte moldeable de Compras: rango de fechas, filtros y analítica (gasto por departamento, ítem más comprado, categorías) · PDF, Excel, CSV y WhatsApp"
-                >
-                  📄 Reporte
-                </button>
-              )}
-              {canManageProcurement && scope === 'pedidos' && (
-                <button className="btn btn-ghost" onClick={() => setCategoriasOpen(true)} title="Gestionar clasificaciones y unidades solicitantes">
-                  🗂 Categorías
-                </button>
-              )}
-              {puedeCrearSolicitud && (scope === 'pedidos' || scope === 'servicios') && (
-                <button
-                  className={scope === 'servicios' ? 'btn btn-primary' : 'btn btn-ghost'}
-                  onClick={() => setModal({ kind: 'create_servicio' })}
-                  title="Solicitud de Servicio (recargas, mantenimientos…) → Control de Servicio"
-                >
-                  🔧 Nuevo servicio
-                </button>
-              )}
-              {/* La Solicitud de mercado se genera desde 🔁 Compras fijas › Mercado (12/11/2026). */}
-              {canManageProcurement && scope !== 'oc_lote' && scope !== 'almacen' && (
-                <button className="btn btn-ghost" onClick={() => setComprasFijasOpen(true)}
-                  title="Compras que se repiten (Mercado, Papelería, Carnes, Pollo…): se generan con las cantidades de la última vez">
-                  🔁 Compras fijas{fijasQueTocan.length ? ` · ${fijasQueTocan.length}` : ''}
-                </button>
-              )}
-              {puedeCrearSolicitud && scope !== 'compra_directa' && scope !== 'servicio_directo' && scope !== 'oc_lote' && scope !== 'servicios' && scope !== 'almacen' && (
-                <button
-                  className="btn btn-primary"
-                  onClick={() => setModal({ kind: 'create' })}
-                >
-                  + Nueva orden
-                </button>
-              )}
-            </>
+          {canVerCompras && <ReintegrosProveedor canWrite={canManageProcurement} ocultarBoton abrirTrigger={abrirReintegrosKey} onCount={setReintegrosCount} />}
+          {canVerCompras && <ExcedentesRecepcion ocultarBoton abrirTrigger={abrirExcedentesKey} onCount={setExcedentesCount} />}
+          {canVerCompras && <PendientesCotizar ocultarBoton abrirTrigger={abrirCotizarPendKey} onCount={setCotizarPendCount} />}
+          {(canVerCompras || canManageProcurement) && (
+            <MenuAcciones
+              label="Reportes"
+              icon="📊"
+              alinear={esMovil ? 'left' : 'right'}
+              variant="outline"
+              items={[
+                ...(canVerCompras ? [{ id: 'hist', label: 'Histórico', icon: '⌕', onClick: () => navigate('/app/pedidos/historico') }] : []),
+                ...(canManageProcurement ? [
+                  { id: 'estado', label: 'Compras por estado', icon: '📋', onClick: () => setReporteComprasOpen(true) },
+                  { id: 'moldeable', label: 'Reporte dinámico', icon: '📄', onClick: () => setReporteMoldeableOpen(true) },
+                ] : []),
+              ]}
+            />
+          )}
+          {(canVerCompras || canManageProcurement || puedeCrearSolicitud) && (
+            <MenuAcciones
+              label="Gestión"
+              icon="⚙️"
+              badge={reintegrosCount + excedentesCount + cotizarPendCount + fijasQueTocan.length}
+              alinear={esMovil ? 'left' : 'right'}
+              variant="outline"
+              items={[
+                ...(canVerCompras ? [
+                  { id: 'rein', label: 'Reintegros proveedores', icon: '↩', badge: reintegrosCount || null, onClick: () => setAbrirReintegrosKey((k) => k + 1) },
+                  { id: 'pend', label: 'Pendientes de cotizar', icon: '⏳', badge: cotizarPendCount || null, onClick: () => setAbrirCotizarPendKey((k) => k + 1) },
+                  { id: 'exc', label: 'Excedentes', icon: '📦', badge: excedentesCount || null, onClick: () => setAbrirExcedentesKey((k) => k + 1) },
+                ] : []),
+                ...(canManageProcurement && scope !== 'oc_lote' && scope !== 'almacen' ? [
+                  { id: 'fijas', label: 'Compras fijas', icon: '🔁', badge: fijasQueTocan.length || null, onClick: () => setComprasFijasOpen(true) },
+                ] : []),
+                ...(canManageProcurement && scope === 'pedidos' ? [
+                  { id: 'cat', label: 'Categorías', icon: '🗂', onClick: () => setCategoriasOpen(true) },
+                ] : []),
+                ...(puedeCrearSolicitud && scope === 'pedidos' ? [
+                  { id: 'new-serv', label: 'Nuevo servicio', icon: '🔧', onClick: () => setModal({ kind: 'create_servicio' }) },
+                ] : []),
+              ]}
+            />
+          )}
+          {puedeCrearSolicitud && scope === 'servicios' && (
+            <button
+              className={`btn btn-primary${esMovil ? ' btn-sm' : ''}`}
+              style={esMovil ? { marginLeft: 'auto' } : undefined}
+              onClick={() => setModal({ kind: 'create_servicio' })}
+            >
+              + Nuevo servicio
+            </button>
+          )}
+          {puedeCrearSolicitud && scope !== 'compra_directa' && scope !== 'servicio_directo' && scope !== 'oc_lote' && scope !== 'servicios' && scope !== 'almacen' && (
+            <button
+              className={`btn btn-primary${esMovil ? ' btn-sm' : ''}`}
+              style={esMovil ? { marginLeft: 'auto' } : undefined}
+              onClick={() => setModal({ kind: 'create' })}
+              title="Iniciar una Solicitud de Pedido (flujo SP → aprobación → cotización → OC)"
+            >
+              + Nueva SP
+            </button>
           )}
         </div>
       </div>
@@ -1288,28 +1230,59 @@ export function PedidosPage() {
       )}
 
       {loading ? (
-        <EmptyState message="Cargando órdenes..." icon="◔" />
-      ) : viewMode === 'kanban' ? (
-        <KanbanBoard
-          ordenes={filteredOrdenes}
-          proveedorMap={proveedorMap}
-          cols={kanbanColsVisibles}
-          onOpen={openDetail}
-          noLeidos={noLeidos}
-          analistaOferta={analistaOferta}
-          onConfirmarRetiro={canManageProcurement ? confirmarRetiroRapido : undefined}
-          onVerWhatsappRetiro={canManageProcurement ? verWhatsappRetiro : undefined}
-          confirmandoRetiro={confirmandoRetiro}
-        />
+        viewMode === 'kanban' ? (
+          <div className="compras-skel-board" aria-label="Cargando órdenes">
+            {[0, 1, 2, 3].map((col) => (
+              <div key={col} className="compras-skel-col">
+                <div className="compras-skel" style={{ height: 18, width: '58%' }} />
+                {[0, 1, 2].slice(0, col % 2 === 0 ? 3 : 2).map((card) => (
+                  <div key={card} className="compras-skel-card">
+                    <div className="compras-skel" style={{ height: 13, width: '44%' }} />
+                    <div className="compras-skel" style={{ height: 16, width: '86%' }} />
+                    <div className="compras-skel" style={{ height: 11, width: '62%' }} />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="compras-skel-table" aria-label="Cargando lista de órdenes">
+            {[0, 1, 2, 3, 4, 5].map((r) => (
+              <div key={r} className="compras-skel-row">
+                <div className="compras-skel" style={{ height: 14, width: '82%' }} />
+                <div className="compras-skel" style={{ height: 14, width: '74%' }} />
+                <div className="compras-skel" style={{ height: 14, width: '64%' }} />
+                <div className="compras-skel" style={{ height: 14, width: '70%' }} />
+                <div className="compras-skel" style={{ height: 22, width: '88%', borderRadius: 99 }} />
+              </div>
+            ))}
+          </div>
+        )
       ) : (
-        <OrdenesTable
-          ordenes={filteredOrdenes}
-          proveedorMap={proveedorMap}
-          canApproveSolicitud={puedeAprobarSolicitud}
-          onView={(id) => setModal({ kind: 'detail', ordenId: id })}
-          onApprove={(o) => setModal({ kind: 'approve', orden: o })}
-          noLeidos={noLeidos}
-        />
+        <div key={`${scope}-${viewMode}`} className="compras-view-enter">
+          {viewMode === 'kanban' ? (
+            <KanbanBoard
+              ordenes={filteredOrdenes}
+              proveedorMap={proveedorMap}
+              cols={kanbanColsVisibles}
+              onOpen={openDetail}
+              noLeidos={noLeidos}
+              analistaOferta={analistaOferta}
+              onConfirmarRetiro={canManageProcurement ? confirmarRetiroRapido : undefined}
+              onVerWhatsappRetiro={canManageProcurement ? verWhatsappRetiro : undefined}
+              confirmandoRetiro={confirmandoRetiro}
+            />
+          ) : (
+            <OrdenesTable
+              ordenes={filteredOrdenes}
+              proveedorMap={proveedorMap}
+              canApproveSolicitud={puedeAprobarSolicitud}
+              onView={(id) => setModal({ kind: 'detail', ordenId: id })}
+              onApprove={(o) => setModal({ kind: 'approve', orden: o })}
+              noLeidos={noLeidos}
+            />
+          )}
+        </div>
       )}
       </>
       )}

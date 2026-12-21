@@ -41,12 +41,31 @@ export function Modal({ title, size = 'md', compact = false, fullscreen = false,
   const uid = useId();
   const id = `ventana:${uid}`;
   const [oculto, setOculto] = useState(false);
+  const [cerrando, setCerrando] = useState(false);
   const [expandida, setExpandida] = useState<boolean | null>(null);
   const esFull = expandida ?? fullscreen;
   const titulo = (title ?? '').trim() || 'Ventana';
   const tituloAlOcultar = useRef(titulo);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const cierreTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (cierreTimerRef.current != null) window.clearTimeout(cierreTimerRef.current);
+  }, []);
+
+  const cerrarConAnimacion = useCallback(() => {
+    if (cerrando) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      onCloseRef.current();
+      return;
+    }
+    setCerrando(true);
+    cierreTimerRef.current = window.setTimeout(() => {
+      cierreTimerRef.current = null;
+      onCloseRef.current();
+    }, 150);
+  }, [cerrando]);
 
   const mostrar = useCallback(() => {
     quitarMinimizada(id);
@@ -85,9 +104,9 @@ export function Modal({ title, size = 'md', compact = false, fullscreen = false,
   // Regla del sistema: el modal NO se cierra por clic fuera ni con Escape; solo
   // con la ✕ (o un botón explícito del pie). Así no se pierde lo cargado por error.
   return createPortal(
-    <div className={`modal-backdrop ${className ? `${className}-backdrop` : ''}`.trim()} style={oculto ? { display: 'none' } : undefined}>
+    <div className={`modal-backdrop${cerrando ? ' is-closing' : ''} ${className ? `${className}-backdrop` : ''}`.trim()} style={oculto ? { display: 'none' } : undefined}>
       <div
-        className={`modal ${esFull ? 'modal-fullscreen' : compact ? 'modal-compact' : 'modal-en-ventana'} ${size === 'lg' ? 'modal-lg' : size === 'xl' ? 'modal-xl' : ''} ${className ?? ''}`.trim()}
+        className={`modal${cerrando ? ' is-closing' : ''} ${esFull ? 'modal-fullscreen' : compact ? 'modal-compact' : 'modal-en-ventana'} ${size === 'lg' ? 'modal-lg' : size === 'xl' ? 'modal-xl' : ''} ${className ?? ''}`.trim()}
         style={esFull ? undefined : style}
       >
         <div className="modal-header">
@@ -105,7 +124,7 @@ export function Modal({ title, size = 'md', compact = false, fullscreen = false,
             >
               {esFull ? '❐' : '⛶'}
             </button>
-            <button className="btn btn-icon btn-ghost" onClick={onClose} title="Cerrar" aria-label="Cerrar">✕</button>
+            <button className="btn btn-icon btn-ghost" onClick={cerrarConAnimacion} title="Cerrar" aria-label="Cerrar">✕</button>
           </div>
         </div>
         <div className="modal-body">{children}</div>
