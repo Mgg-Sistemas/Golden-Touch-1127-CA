@@ -399,8 +399,19 @@ export function ProveedoresPage() {
   // En vivo (multiusuario): altas/cambios de proveedores u órdenes se reflejan solos.
   useRealtime(['proveedores', 'ordenes'], () => { void refresh(); });
 
-  // Abrir el detalle de un proveedor desde el buscador global (?detalle=ID).
+  // Abrir el detalle de un proveedor desde el buscador global (?detalle=ID) o creación directa (?accion=nuevo).
   const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const accion = searchParams.get('accion');
+    if (!accion) return;
+    if (accion === 'nuevo' && canWrite) {
+      setEditingId(null);
+      setFormOpen(true);
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('accion');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, canWrite]);
   useEffect(() => {
     const id = searchParams.get('detalle');
     if (!id || !proveedores.length) return;

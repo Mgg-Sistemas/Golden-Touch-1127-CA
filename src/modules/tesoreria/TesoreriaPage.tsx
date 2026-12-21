@@ -237,7 +237,7 @@ export function TesoreriaPage({ movil = false }: { movil?: boolean }) {
     const ver = searchParams.get('ver');
     if (!ver) return;
     const validos = ['gasto', 'traslado', 'pago', 'cajas', 'tasas', 'porpagar', 'creditos', 'cobrar', 'conversor', 'calculadora', 'grafico', 'contrapartes', 'retencion', 'cierre', 'categorias', 'recibir_mgg'];
-    if (movil ? canWrite && (ver === 'porpagar' || ver === 'conversor') : validos.includes(ver)) {
+    if (movil ? (ver === 'tasas' || (canWrite && (ver === 'porpagar' || ver === 'conversor'))) : validos.includes(ver)) {
       setModal(ver as typeof modal);
     }
     const next = new URLSearchParams(searchParams);

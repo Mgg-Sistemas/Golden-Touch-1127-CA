@@ -1,5 +1,6 @@
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -206,6 +207,17 @@ export function TanquesView() {
   const [movs, setMovs] = useState<MovimientoTanque[]>([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState<'none' | 'mov' | 'tanque' | 'catalogos' | 'conciliacion' | 'consumo' | 'cubicacion' | 'calculadora' | 'consumoSemanal' | 'reporte' | 'transferencias' | 'exportarReporte' | 'contador'>('none');
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const accion = searchParams.get('accion');
+    if (!accion) return;
+    if (accion === 'mov' && can('combustible', 'escritura')) {
+      setModal('mov');
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('accion');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, can]);
   const [rangoReporte, setRangoReporte] = useState<{ desde: string; hasta: string } | undefined>(undefined);
   // GT-INT-11 · Envíos a MGG. Se cargan siempre (no solo al abrir el modal) para poder
   // avisar en la barra cuando alguno quedó sin llegar: el combustible ya salió del

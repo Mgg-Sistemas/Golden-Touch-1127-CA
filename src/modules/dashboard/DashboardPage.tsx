@@ -240,8 +240,8 @@ export function DashboardPage() {
         titulo: `${num(snap.combustible.bajos)} tanque(s) bajo 20% de capacidad`,
         detalle: `Saldo total: ${num(snap.combustible.totalLitros)} L`,
         color: 'var(--danger)',
-        ruta: '/app/combustible',
-        ctaEscritura: 'Reponer',
+        ruta: '/app/combustible?accion=mov',
+        ctaEscritura: 'Registrar',
         ctaLectura: 'Ver',
       });
     }
@@ -509,13 +509,28 @@ export function DashboardPage() {
 
   // Botón de acción rápida principal en cabecera (derivado del módulo principal si tiene Escritura+)
   const primaryAction = useMemo(() => {
-    if (principalWidget && principalWidget.modulo !== 'ANY_TASK' && principalWidget.modulo !== 'ANY_OPS') {
-      if (can(principalWidget.modulo, 'escritura') && principalWidget.accionLabel) {
-        return { label: principalWidget.accionLabel, ruta: principalWidget.accionRuta ?? principalWidget.ruta };
+    const principalMod = principalWidget && principalWidget.modulo !== 'ANY_TASK' && principalWidget.modulo !== 'ANY_OPS'
+      ? principalWidget.modulo
+      : null;
+    if (principalMod === 'compras' || principalMod === 'solicitud_pedido') {
+      if (can('solicitud_pedido', 'escritura') || can('compras', 'escritura')) {
+        return { label: '+ Nueva SP', ruta: '/app/pedidos?accion=nueva_sp' };
+      }
+      if (can('compras', 'lectura')) {
+        return { label: 'Revisar OC', ruta: '/app/pedidos?tab=oc' };
       }
     }
-    const writable = allowedModsMeta.find((m) => can(m.key, 'escritura'));
-    if (writable) return { label: writable.accionLabel, ruta: writable.accionRuta ?? writable.ruta };
+    if (principalWidget && principalMod && can(principalMod, 'escritura') && principalWidget.accionLabel) {
+      const lbl = principalWidget.accionLabel;
+      const prefix = /^(nueva|nuevo|registrar|emitir|crear)/i.test(lbl) ? '+ ' : '';
+      return { label: `${prefix}${lbl}`, ruta: principalWidget.accionRuta ?? principalWidget.ruta };
+    }
+    const writable = allowedModsMeta.find((m) => can(m.key, 'escritura') && m.accionRuta);
+    if (writable?.accionRuta) {
+      const lbl = writable.accionLabel;
+      const prefix = /^(nueva|nuevo|registrar|emitir|crear)/i.test(lbl) ? '+ ' : '';
+      return { label: `${prefix}${lbl}`, ruta: writable.accionRuta };
+    }
     return null;
   }, [principalWidget, allowedModsMeta, can]);
 
@@ -562,15 +577,21 @@ export function DashboardPage() {
     switch (w.id) {
       case 'kpi.compras': {
         const d = snap.compras;
+        const pend = d?.pendientes ?? 0;
+        const aprob = d?.porAprobar ?? 0;
+        const badgeText = aprob > 0
+          ? `${num(aprob)} por firmar`
+          : pend > 0
+            ? 'En curso'
+            : 'Sin pendientes';
+        const badgeCls = aprob > 0 ? 'warning' : pend > 0 ? 'info' : 'success';
         return (
           <>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '.5rem', flexWrap: 'wrap' }}>
-              <div className="dash-kpi-num" style={{ color: (d?.pendientes ?? 0) > 0 ? 'var(--warning)' : 'var(--success)' }}>
-                {num(d?.pendientes ?? 0)}
+              <div className="dash-kpi-num" style={{ color: aprob > 0 ? 'var(--warning)' : pend > 0 ? 'var(--info)' : 'var(--success)' }}>
+                {num(pend)}
               </div>
-              <span className={`badge ${(d?.porAprobar ?? 0) > 0 ? 'warning' : 'success'}`}>
-                {(d?.porAprobar ?? 0) > 0 ? `${num(d?.porAprobar ?? 0)} por aprobar` : 'Al día'}
-              </span>
+              <span className={`badge ${badgeCls}`}>{badgeText}</span>
             </div>
             <div className="muted" style={{ fontSize: '.74rem' }}>Solicitudes y órdenes en gestión</div>
             {showInlineStats && d && (
@@ -608,7 +629,7 @@ export function DashboardPage() {
             <div className="dash-t-foot">
               <span className="muted" style={{ fontSize: '.7rem' }}>{TIER_LABEL[lvl]}</span>
               <button type="button" className={`btn btn-xs ${canWrite ? 'btn-primary' : 'btn-ghost'}`} onClick={() => navigate(w.ruta)}>
-                {isFull ? 'Gestionar / Aprobar →' : canWrite ? 'Cotizar →' : 'Consultar →'}
+                {isFull ? 'Gestionar / Firmar →' : canWrite ? 'Revisar OC →' : 'Consultar →'}
               </button>
             </div>
           </>
@@ -967,10 +988,15 @@ export function DashboardPage() {
         );
       }
       case 'chart.inventario':
+        return (
+          <Suspense fallback={<div className="dash-skel" style={{ height: 140, width: '100%' }} />}>
+            <DashboardCharts mode="inventario" embedded />
+          </Suspense>
+        );
       case 'chart.produccion':
         return (
           <Suspense fallback={<div className="dash-skel" style={{ height: 140, width: '100%' }} />}>
-            <DashboardCharts />
+            <DashboardCharts mode="produccion" embedded />
           </Suspense>
         );
       case 'ops.tabla': {
@@ -1121,12 +1147,11 @@ export function DashboardPage() {
             <h1>Tu espacio de trabajo</h1>
           </div>
           <div className="dash-head-actions">
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => void reload()} title="Actualizar datos">
-              ↻ Actualizar
-            </button>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setCatalogOpen(true)}>
-              + Bloques
-            </button>
+            {editMode && (
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setCatalogOpen(true)}>
+                + Bloques
+              </button>
+            )}
             <button
               type="button"
               className={`btn btn-sm${editMode ? ' btn-primary' : ''}`}
@@ -1136,46 +1161,48 @@ export function DashboardPage() {
             </button>
             {primaryAction && (
               <button type="button" className="btn btn-primary" onClick={() => navigate(primaryAction.ruta)}>
-                + {primaryAction.label}
+                {primaryAction.label}
               </button>
             )}
           </div>
         </header>
 
-        <div className="dash-toolbar">
-          <div className="dash-toolbar-group">
-            <span className="muted" style={{ fontSize: '.69rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.04em', marginRight: '.2rem' }}>
-              Vistas:
-            </span>
-            {([
-              ['bento', 'Bento ideal'],
-              ['tres', '3 por fila'],
-              ['dos', '2 por fila'],
-              ['procesos', 'Enfoque procesos'],
-            ] as Array<[Exclude<LayoutPresetId, 'custom'>, string]>).map(([id, lbl]) => (
-              <button
-                key={id}
-                type="button"
-                className={`dash-preset-pill${layout.presetId === id ? ' active' : ''}`}
-                onClick={() => applyPreset(id)}
-              >
-                {lbl}
-              </button>
-            ))}
-            {layout.presetId === 'custom' && <span className="badge">Personalizado</span>}
-          </div>
-
-          <div className="dash-toolbar-group">
-            <div className="dash-seg" title="Densidad visual del panel">
-              <button type="button" className={layout.density === 'comfy' ? 'active' : ''} onClick={() => setDensity('comfy')}>Cómodo</button>
-              <button type="button" className={layout.density === 'compact' ? 'active' : ''} onClick={() => setDensity('compact')}>Compacto</button>
+        {editMode && (
+          <div className="dash-toolbar">
+            <div className="dash-toolbar-group">
+              <span className="muted" style={{ fontSize: '.69rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.04em', marginRight: '.2rem' }}>
+                Vistas:
+              </span>
+              {([
+                ['bento', 'Bento ideal'],
+                ['tres', '3 por fila'],
+                ['dos', '2 por fila'],
+                ['procesos', 'Enfoque procesos'],
+              ] as Array<[Exclude<LayoutPresetId, 'custom'>, string]>).map(([id, lbl]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`dash-preset-pill${layout.presetId === id ? ' active' : ''}`}
+                  onClick={() => applyPreset(id)}
+                >
+                  {lbl}
+                </button>
+              ))}
+              {layout.presetId === 'custom' && <span className="badge">Personalizado</span>}
             </div>
-            <span className="dash-save-pill">{saveLabel === 'saving' ? '● Guardando…' : '✓ Guardado'}</span>
-            <button type="button" className="btn btn-xs btn-ghost" onClick={() => applyPreset('bento')} title="Volver a la vista recomendada">
-              ↺ Restablecer
-            </button>
+
+            <div className="dash-toolbar-group">
+              <div className="dash-seg" title="Densidad visual del panel">
+                <button type="button" className={layout.density === 'comfy' ? 'active' : ''} onClick={() => setDensity('comfy')}>Cómodo</button>
+                <button type="button" className={layout.density === 'compact' ? 'active' : ''} onClick={() => setDensity('compact')}>Compacto</button>
+              </div>
+              <span className="dash-save-pill">{saveLabel === 'saving' ? '● Guardando…' : '✓ Guardado'}</span>
+              <button type="button" className="btn btn-xs btn-ghost" onClick={() => applyPreset('bento')} title="Volver a la vista recomendada">
+                ↺ Restablecer
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {editMode && (
           <div className="dash-edit-banner">
@@ -1315,17 +1342,20 @@ export function DashboardPage() {
                     </div>
                   )}
 
+                  {isP && <span className="dash-p-watermark" aria-hidden="true">{w.icon}</span>}
+
                   <div className="dash-t-head">
                     <div style={{ minWidth: 0 }}>
                       <div className="dash-t-meta">
+                        {isP && <span className="dash-p-pill">★ Principal</span>}
                         <span className="dash-mod-tag">{w.icon} {w.labelModulo}</span>
-                        <span className="dash-t-kicker">{isP ? '★ Principal · ' : ''}{w.kicker}</span>
+                        <span className="dash-t-kicker">{w.kicker}</span>
                       </div>
                       <div className="dash-t-title">{w.titulo}</div>
                     </div>
-                    {w.canPrincipal && !editMode && (
+                    {w.canPrincipal && !editMode && !isP && (
                       <button type="button" className="dash-pin-btn" onClick={() => setPrincipal(w.id)}>
-                        {isP ? '★ Principal' : '☆ Destacar'}
+                        ☆ Destacar
                       </button>
                     )}
                   </div>
@@ -1402,9 +1432,6 @@ export function DashboardPage() {
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => setCatalogOpen(true)} style={{ minHeight: 40 }} title="Personalizar bloques y orden">
               ✎
             </button>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => void reload()} style={{ minHeight: 40 }} title="Actualizar datos">
-              ↻
-            </button>
           </div>
         </div>
 
@@ -1435,6 +1462,7 @@ export function DashboardPage() {
               if (!heroChip) return null;
               const wr = can(heroChip.modulo, 'escritura');
               const meta = MODULOS_QUICK_META.find((m) => m.key === heroChip.modulo);
+              const tieneAccionDirecta = Boolean(wr && meta?.accionRuta);
               return (
                 <section className="dash-mob-hero" style={{ '--m-accent': heroChip.accent } as CSSProperties}>
                   <div className="dash-mob-hero-top">
@@ -1453,10 +1481,10 @@ export function DashboardPage() {
                   <div className="dash-mob-hero-val">{heroChip.value}</div>
                   <button
                     type="button"
-                    className={`dash-mob-hero-cta${wr ? '' : ' ghost'}`}
-                    onClick={() => navigate(heroChip.ruta)}
+                    className={`dash-mob-hero-cta${tieneAccionDirecta ? '' : ' ghost'}`}
+                    onClick={() => navigate(tieneAccionDirecta && meta?.accionRuta ? meta.accionRuta : heroChip.ruta)}
                   >
-                    {wr && meta ? `⚡ ${meta.accionLabel}` : `Ver ${meta?.label ?? 'módulo'}`}
+                    {tieneAccionDirecta && meta ? `⚡ ${meta.accionLabel}` : `Abrir ${meta?.label ?? 'módulo'}`}
                   </button>
                 </section>
               );
@@ -1551,26 +1579,31 @@ export function DashboardPage() {
               </section>
             )}
 
-            {can('inventario', 'lectura') && (
-              <section>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  style={{ width: '100%', minHeight: 44, justifyContent: 'space-between' }}
-                  onClick={() => setMobTrendsOpen((v) => !v)}
-                >
-                  <span>📈 Tendencias rápidas</span>
-                  <span>{mobTrendsOpen ? 'Ocultar ▴' : 'Ver ▾'}</span>
-                </button>
-                {mobTrendsOpen && (
-                  <div style={{ marginTop: '.55rem' }}>
-                    <Suspense fallback={<div className="dash-skel" style={{ height: 140 }} />}>
-                      <DashboardCharts />
-                    </Suspense>
-                  </div>
-                )}
-              </section>
-            )}
+            {(can('inventario', 'lectura') || can('produccion', 'lectura')) && (() => {
+              const canInv = can('inventario', 'lectura');
+              const canProd = can('produccion', 'lectura');
+              const chartMode = canInv && canProd ? 'ambas' : canInv ? 'inventario' : 'produccion';
+              return (
+                <section>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ width: '100%', minHeight: 44, justifyContent: 'space-between' }}
+                    onClick={() => setMobTrendsOpen((v) => !v)}
+                  >
+                    <span>📈 Tendencias rápidas</span>
+                    <span>{mobTrendsOpen ? 'Ocultar ▴' : 'Ver ▾'}</span>
+                  </button>
+                  {mobTrendsOpen && (
+                    <div style={{ marginTop: '.55rem' }}>
+                      <Suspense fallback={<div className="dash-skel" style={{ height: 140 }} />}>
+                        <DashboardCharts mode={chartMode} />
+                      </Suspense>
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
           </>
         )}
 
@@ -1592,9 +1625,9 @@ export function DashboardPage() {
                       <div className="muted" style={{ fontSize: '.68rem', marginTop: 2 }}>{TIER_SHORT[lvl]}</div>
                     </div>
                     <div className="dash-mob-app-actions">
-                      {wr ? (
+                      {wr && m.accionRuta ? (
                         <>
-                          <button type="button" className="dash-mob-app-btn act" onClick={() => navigate(m.accionRuta ?? m.ruta)}>
+                          <button type="button" className="dash-mob-app-btn act" onClick={() => navigate(m.accionRuta!)}>
                             {verboAccionMovil(m.accionLabel)}
                           </button>
                           <button type="button" className="dash-mob-app-btn" onClick={() => navigate(m.ruta)}>
@@ -1603,7 +1636,7 @@ export function DashboardPage() {
                         </>
                       ) : (
                         <button type="button" className="dash-mob-app-btn" onClick={() => navigate(m.ruta)}>
-                          Ver módulo
+                          Abrir módulo
                         </button>
                       )}
                     </div>

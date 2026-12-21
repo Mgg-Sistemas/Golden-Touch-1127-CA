@@ -133,20 +133,42 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
   if (can('compras', 'lectura')) {
     run('compras', async () => {
       const [pendRes, aprobRes, recRes] = await Promise.all([
-        supabase.from('ordenes').select('id', { count: 'exact', head: true }).in('estado', ['pendiente', 'cotizando', 'en_revision']),
-        supabase.from('ordenes').select('id', { count: 'exact', head: true }).in('estado', ['oc_pendiente', 'por_aprobar']),
-        supabase.from('ordenes').select('id, codigo, estado, proveedor_nombre').order('created_at', { ascending: false }).limit(5),
+        supabase
+          .from('ordenes')
+          .select('id', { count: 'exact', head: true })
+          .in('estado', ['revision_almacen', 'pendiente', 'aprobada', 'oc_creada', 'confirmada_metodo', 'oc_aprobada', 'por_recibir']),
+        supabase
+          .from('ordenes')
+          .select('id', { count: 'exact', head: true })
+          .eq('estado', 'oc_creada'),
+        supabase
+          .from('ordenes')
+          .select('id, codigo, oc_codigo, estado, solicitante, proveedor:proveedores(razon_social)')
+          .order('created_at', { ascending: false })
+          .limit(6),
       ]);
       if (pendRes.error) throw pendRes.error;
+      if (aprobRes.error) throw aprobRes.error;
+      if (recRes.error) throw recRes.error;
       snapshot.compras = {
         pendientes: pendRes.count ?? 0,
         porAprobar: aprobRes.count ?? 0,
-        recientes: ((recRes.data ?? []) as Array<{ id: string; codigo?: string | null; estado?: string | null; proveedor_nombre?: string | null }>).map((r) => ({
-          id: r.id,
-          codigo: r.codigo ?? '—',
-          proveedor: r.proveedor_nombre ?? 'Sin proveedor',
-          estado: r.estado ?? 'pendiente',
-        })),
+        recientes: ((recRes.data ?? []) as Array<{
+          id: string;
+          codigo?: string | null;
+          oc_codigo?: string | null;
+          estado?: string | null;
+          solicitante?: string | null;
+          proveedor?: { razon_social?: string | null } | Array<{ razon_social?: string | null }> | null;
+        }>).map((r) => {
+          const provObj = Array.isArray(r.proveedor) ? r.proveedor[0] : r.proveedor;
+          return {
+            id: r.id,
+            codigo: r.oc_codigo || r.codigo || '—',
+            proveedor: provObj?.razon_social || r.solicitante || 'Sin proveedor',
+            estado: r.estado ?? 'pendiente',
+          };
+        }),
       };
     });
   }
@@ -154,10 +176,11 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
   if (can('solicitud_pedido', 'lectura')) {
     run('solicitud_pedido', async () => {
       const [cntRes, recRes] = await Promise.all([
-        supabase.from('ordenes').select('id', { count: 'exact', head: true }).in('estado', ['pendiente', 'en_revision_almacen', 'aprobada']),
-        supabase.from('ordenes').select('id, codigo, estado').order('created_at', { ascending: false }).limit(4),
+        supabase.from('ordenes').select('id', { count: 'exact', head: true }).in('estado', ['revision_almacen', 'pendiente', 'aprobada']),
+        supabase.from('ordenes').select('id, codigo, estado').order('created_at', { ascending: false }).limit(6),
       ]);
       if (cntRes.error) throw cntRes.error;
+      if (recRes.error) throw recRes.error;
       snapshot.solicitud_pedido = {
         enCurso: cntRes.count ?? 0,
         recientes: ((recRes.data ?? []) as Array<{ id: string; codigo?: string | null; estado?: string | null }>).map((r) => ({
@@ -189,22 +212,23 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
   if (can('retenciones', 'lectura')) {
     run('retenciones', async () => {
       const [cntRes, recRes] = await Promise.all([
-        supabase.from('retencion_documentos').select('id', { count: 'exact', head: true }),
+        supabase.from('retenciones').select('id', { count: 'exact', head: true }).neq('estado', 'anulada'),
         supabase
-          .from('retencion_documentos')
-          .select('id, comprobante_nro, tipo, proveedor_nombre, estado')
+          .from('retenciones')
+          .select('*')
           .order('created_at', { ascending: false })
           .limit(8),
       ]);
       if (cntRes.error) throw cntRes.error;
+      if (recRes.error) throw recRes.error;
       snapshot.retenciones = {
         totalRegistradas: cntRes.count ?? 0,
-        recientes: ((recRes.data ?? []) as Array<{ id: string; comprobante_nro?: string | null; tipo?: string | null; proveedor_nombre?: string | null; estado?: string | null }>).map((r) => ({
-          id: r.id,
-          comprobante: r.comprobante_nro ?? 'En cola',
-          tipo: r.tipo ?? '—',
-          proveedor: r.proveedor_nombre ?? '—',
-          estado: r.estado ?? 'registrada',
+        recientes: ((recRes.data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+          id: String(r.id ?? ''),
+          comprobante: String(r.comprobante_nro ?? 'En cola'),
+          tipo: String(r.tipo ?? '—').toUpperCase(),
+          proveedor: String(r.proveedor_nombre ?? r.contraparte_nombre ?? '—'),
+          estado: String(r.estado ?? 'registrada'),
         })),
       };
     });
@@ -212,10 +236,12 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
 
   if (can('combustible', 'lectura')) {
     run('combustible', async () => {
-      const { data, error } = await supabase.from('combustible_tanques').select('id, saldo_litros, capacidad_litros, activo');
+      const { data, error } = await supabase
+        .from('combustible_tanques')
+        .select('id, saldo_litros, capacidad_litros, estado');
       if (error) throw error;
-      const rows = ((data ?? []) as Array<{ saldo_litros?: number | null; capacidad_litros?: number | null; activo?: boolean | null }>)
-        .filter((t) => t.activo !== false);
+      const rows = ((data ?? []) as Array<{ saldo_litros?: number | null; capacidad_litros?: number | null; estado?: string | null }>)
+        .filter((t) => (t.estado ?? 'activo') !== 'inactivo');
       const totalLitros = rows.reduce((s, t) => s + (Number(t.saldo_litros) || 0), 0);
       const bajos = rows.filter((t) => {
         const cap = Number(t.capacidad_litros) || 0;
@@ -280,7 +306,7 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
     run('produccion', async () => {
       const [totRes, actRes] = await Promise.all([
         supabase.from('produccion').select('id', { count: 'exact', head: true }),
-        supabase.from('produccion').select('id', { count: 'exact', head: true }).in('estado', ['abierta', 'en_proceso', 'activa']),
+        supabase.from('produccion').select('id', { count: 'exact', head: true }).eq('estado', 'produccion'),
       ]);
       if (totRes.error) throw totRes.error;
       snapshot.produccion = {
@@ -292,10 +318,10 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
 
   if (can('maquinaria', 'lectura')) {
     run('maquinaria', async () => {
-      const { data, error } = await supabase.from('maquinaria_equipos').select('id, estado');
+      const { data, error } = await supabase.from('maquinaria_equipos').select('id, status');
       if (error) throw error;
-      const rows = (data ?? []) as Array<{ estado?: string | null }>;
-      const enTaller = rows.filter((r) => /taller|mantenimiento|inoperativ/i.test(String(r.estado ?? ''))).length;
+      const rows = (data ?? []) as Array<{ status?: string | null }>;
+      const enTaller = rows.filter((r) => /taller|mantenimiento|inoperativ/i.test(String(r.status ?? ''))).length;
       snapshot.maquinaria = { total: rows.length, enTaller };
     });
   }
@@ -318,7 +344,7 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
       const { count, error } = await supabase
         .from('cocina_movimientos')
         .select('id', { count: 'exact', head: true })
-        .gte('created_at', hoy.toISOString());
+        .gte('at', hoy.toISOString());
       if (error) throw error;
       snapshot.cocina = { movimientosHoy: count ?? 0 };
     });
@@ -337,7 +363,7 @@ export function tablasRealtimePermitidas(can: CanFn): string[] {
     solicitud_pedido: ['ordenes'],
     produccion: ['produccion'],
     tesoreria: ['tasa_cambio', 'tasa_snapshot'],
-    retenciones: ['retencion_documentos'],
+    retenciones: ['retenciones'],
     combustible: ['combustible_tanques'],
     administracion: ['servicios_directos'],
     acopio: ['acopio_recepciones', 'acopio_gastos_por_aceptar'],

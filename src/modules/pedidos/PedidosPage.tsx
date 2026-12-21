@@ -706,6 +706,26 @@ export function PedidosPage() {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
+  // Abrir directamente el modal de Solicitud de Pedido / Servicio desde el Dashboard (?accion=nueva_sp|nuevo_servicio).
+  useEffect(() => {
+    const accion = searchParams.get('accion');
+    if (!accion) return;
+    if (puedeCrearSolicitud) {
+      if (accion === 'nueva_sp') {
+        scopeDefaulted.current = true;
+        setScope('pedidos');
+        setModal({ kind: 'create' });
+      } else if (accion === 'nuevo_servicio') {
+        scopeDefaulted.current = true;
+        setScope('servicios');
+        setModal({ kind: 'create_servicio' });
+      }
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('accion');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, puedeCrearSolicitud]);
+
   const [equiposMap, setEquiposMap] = useState<Map<string, { equipo: string; marca?: string | null; modelo?: string | null; repuestos?: string[] }>>(new Map());
   useEffect(() => {
     listEquipos().then((eqs) => {

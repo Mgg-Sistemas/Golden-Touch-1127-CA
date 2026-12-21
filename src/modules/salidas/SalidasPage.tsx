@@ -1,6 +1,7 @@
 import { quienSync } from '@/shared/lib/directorioUsuarios';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Modal as ModalUI } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -125,6 +126,17 @@ export function SalidasPage() {
   const [fUsuario, setFUsuario] = useState('');
   const [fSolic, setFSolic] = useState('');
   const [modal, setModal] = useState<Modal>({ kind: 'none' });
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const accion = searchParams.get('accion');
+    if (!accion) return;
+    if (accion === 'crear' || accion === 'nueva') {
+      if (canWrite) setModal({ kind: 'salida-material' });
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('accion');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, canWrite]);
   const [reporteDinamicoOpen, setReporteDinamicoOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
