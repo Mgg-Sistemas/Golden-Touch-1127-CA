@@ -29,6 +29,15 @@ describe('búsqueda de productos por palabras', () => {
     expect(coincideBusquedaProducto(TIZA, 'TIZA DE CARPINTERÍA')).toBe(false);
   });
 
+  it('busca Axion por cualquier orden de palabras y por datos de la ficha', () => {
+    const producto = {
+      sku: 'VIV-068', nombre: 'Lavaplatos en crema', marca: 'Axión',
+      fabricante: 'Fabricante X', presentacion: 'Galón', ubicacion_fisica: 'Estante B',
+    };
+    expect(coincideBusquedaProducto(producto, 'axion crema')).toBe(true);
+    expect(coincideBusquedaProducto(producto, 'galon fabricante estante')).toBe(true);
+    expect(coincideBusquedaProducto(producto, 'axion jabón')).toBe(false);
+  });
   it('no convierte una búsqueda vacía o de solo conectores en «todos»', () => {
     expect(coincideBusquedaProducto(TIZA, '')).toBe(true);
     expect(tokensBusquedaProducto('de la')).toEqual(['de', 'la']);

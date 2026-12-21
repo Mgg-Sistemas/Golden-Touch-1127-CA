@@ -24,7 +24,7 @@
    en Inventario (realtime). Editar o desactivar productos es tarea de la PC.
    ============================================================ */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useSession } from '@/modules/auth/authStore';
 import { usePermissions } from '@/modules/auth/PermissionsContext';
 import { useRealtime } from '@/shared/lib/useRealtime';
@@ -32,7 +32,7 @@ import { toast } from '@/shared/ui/Toast';
 import { num } from '@/shared/lib/format';
 import type { Almacen, Producto } from '@/shared/lib/types';
 import {
-  createProducto, findBySku, getCategorias, getUnidades, listProductos, nextSku,
+  createProducto, findBySku, getCategorias, getUnidades, listProductos, listProductosTodosLosDepositos, nextSku,
   buscarProductosParecidos, type ProductoParecido,
 } from './inventario.repository';
 import { registrarMovimiento } from './movimientos.repository';
@@ -47,6 +47,8 @@ import {
   ALMACEN_MINA,
   ALMACEN_REUTILIZABLES,
   DEPOSITOS_FIJOS,
+  depositoDe,
+  esDelDeposito,
   resolverDeposito,
   type InfoDeposito,
 } from './depositos';
@@ -133,7 +135,12 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
   } | null>(null);
   const [enviosMgg, setEnviosMgg] = useState(false);
   const [elegido, setElegido] = useState<Producto | null>(null);
-  const [busca, setBusca] = useState('');
+  const [paramsBusqueda] = useSearchParams();
+  const consultaEnlace = paramsBusqueda.get('buscar');
+  const [busca, setBusca] = useState(consultaEnlace ?? '');
+  useEffect(() => {
+    if (consultaEnlace != null) setBusca(consultaEnlace);
+  }, [consultaEnlace, deposito]);
   const [porRetornar, setPorRetornar] = useState<SalidaMina[]>([]);
   const [devolucionesCount, setDevolucionesCount] = useState(0);
   // 04/11/2026: lo que el delivery entregó en el almacén (Los Pinos = Inventario General) y falta recepcionar.
@@ -154,8 +161,11 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
   useEffect(() => { void cargarPresalidas(); }, [cargarPresalidas]);
   useRealtime(['inventario_presalidas'], () => { void cargarPresalidas(); });
 
+  const turnoCarga = useRef(0);
   const reload = useCallback(async () => {
+    const turno = ++turnoCarga.current;
     const ps = await listProductos(deposito);
+    if (turno !== turnoCarga.current) return;
     setProductos(ps.filter((p) => p.estado === 'activo'));
     const [cats, uds, alms, ret, devs] = await Promise.all([
       getCategorias(ps),
@@ -164,6 +174,7 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
       listPorRetornarMina(DEP.almacen).catch(() => [] as SalidaMina[]),
       listDevolucionesPendientes('telefono').catch(() => [] as EntregaAlmacen[]),
     ]);
+    if (turno !== turnoCarga.current) return;
     setCategorias(cats);
     setUnidades(uds);
     setAlmacenesList(alms);
@@ -174,13 +185,14 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
 
   useEffect(() => {
     let cancel = false;
+    setLoading(true);
     reload().catch((e) => { if (!cancel) toast(errMsg(e, 'No se pudo cargar'), 'error'); })
       .finally(() => { if (!cancel) setLoading(false); });
     return () => { cancel = true; };
   }, [reload]);
 
   useRealtime(
-    ['deposito_mina_salidas', 'maquinaria_entregas_almacen', 'deposito_mina_retornos', 'movimientos'],
+    ['deposito_mina_salidas', 'maquinaria_entregas_almacen', 'deposito_mina_retornos', 'movimientos', 'productos', 'existencias'],
     () => { void reload().catch(() => {}); },
   );
 
@@ -208,6 +220,22 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
     // encontrar la ficha real «TIZA PARA HERRERÍA», no responder que no existe.
     return productos.filter((p) => coincideBusquedaProducto(p, busca));
   }, [productos, busca]);
+  const [otros, setOtros] = useState<Producto[]>([]);
+  useEffect(() => {
+    setOtros([]);
+    const q = busca.trim();
+    if (!q || loading || lista.length) return;
+    let vigente = true;
+    const timer = window.setTimeout(() => {
+      void listProductosTodosLosDepositos()
+        .then((todos) => {
+          if (!vigente) return;
+          setOtros(todos.filter((p) => p.estado === 'activo' && !esDelDeposito(p, deposito)
+            && puedeVerAlmacen(resolverDeposito(depositoDe(p)).almacen) && coincideBusquedaProducto(p, q)));
+        }).catch(() => {});
+    }, 180);
+    return () => { vigente = false; window.clearTimeout(timer); };
+  }, [busca, deposito, lista.length, loading, puedeVerAlmacen]);
   const [paginaLista, setPaginaLista] = useState(1);
   useEffect(() => {
     setPaginaLista(1);
@@ -563,6 +591,23 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
               : `Productos ${esMina ? 'del depósito' : 'del inventario'} (${productos.length})${productos.length > ITEMS_POR_PAGINA_INVENTARIO ? ` · página ${paginacion.pagina} de ${paginacion.totalPaginas}` : ''}`}
           </h2>
           {!loading && !productos.length && <p className="muted">{DEP.nombre} no tiene productos todavía. Carga el primero con «Producto nuevo».</p>}
+          {!lista.length && otros.length > 0 && (
+            <div className="surt-lista">
+              <h3>Encontrado en otros depósitos</h3>
+              {otros.map((p) => {
+                const destino = resolverDeposito(depositoDe(p));
+                return (
+                  <Link key={p.id} className="surt-mov"
+                    to={`${destino.rutaTelefono}?buscar=${encodeURIComponent(p.sku || p.nombre)}`}>
+                    <span>
+                      <span className="titulo">{p.nombre}</span>
+                      <span className="sub">{p.sku} · {destino.nombre}</span>
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
           {paginacion.items.map((p) => (
             <button key={p.id} type="button" className="surt-mov"
               onClick={() => { if (canWrite) { setElegido(p); if (paso === 'inicio') setPaso('entrada'); } }}

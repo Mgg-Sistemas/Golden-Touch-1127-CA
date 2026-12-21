@@ -1,3 +1,4 @@
+import { coincideBusquedaProducto } from './coincideProducto';
 import { ALMACEN_MINA, ALMACEN_REUTILIZABLES, ALMACEN_DANADOS } from './depositos';
 /* ============================================================
    Golden Touch · Depósito Mina · Salida y retorno en el teléfono (13/10/2026)
@@ -52,7 +53,7 @@ export function ItemsLoteMovil({ items, onChange, productos, lugar, disabled }: 
     const ya = new Set(items.map((it) => it.producto.id));
     const base = productos.filter((p) => !ya.has(p.id) && Number(p.stock) > 0);
     const q = sinAcentos(busca.trim());
-    return (q ? base.filter((p) => sinAcentos(`${p.nombre} ${p.sku} ${p.categoria}`).includes(q)) : base).slice(0, 15);
+    return (q ? base.filter((p) => coincideBusquedaProducto(p, busca)) : base).slice(0, 15);
   }, [items, productos, busca]);
   const cambiar = (i: number, cantidad: string) => onChange(items.map((it, j) => (j === i ? { ...it, cantidad } : it)));
   const cerrar = () => { setAgregando(false); setBusca(''); };
