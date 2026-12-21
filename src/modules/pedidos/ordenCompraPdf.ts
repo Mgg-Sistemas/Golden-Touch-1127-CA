@@ -227,7 +227,9 @@ export async function descargarOrdenCompraPdf(ordenId: string): Promise<void> {
   }
 
   // ─── Banner de CANCELACIÓN (si la OC fue cancelada) ───
-  const cancelEvent = (orden.historial ?? []).find((h) => h.evento === 'cancelada');
+  const cancelEvent = orden.estado === 'cancelada'
+    ? [...(orden.historial ?? [])].reverse().find((h) => h.evento === 'cancelada')
+    : undefined;
   if (cancelEvent) {
     const motivoCanc = (cancelEvent as { motivo?: string }).motivo?.trim() || '—';
     const motivoLines = doc.splitTextToSize(`Motivo: ${motivoCanc}`, PAGE_W - MARGIN * 2 - 24);

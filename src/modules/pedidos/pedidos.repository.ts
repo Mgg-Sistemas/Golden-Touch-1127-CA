@@ -3592,6 +3592,14 @@ const ESTADOS_CANCELABLES: EstadoOrden[] = [
   'desistida_proveedor',
 ];
 
+export async function reabrirOrdenCancelada(id: string, motivo: string): Promise<void> {
+  const { error } = await supabase.rpc('reabrir_orden_cancelada', {
+    p_orden_id: id,
+    p_motivo: motivo.trim(),
+  });
+  if (error) throw new Error(error.message);
+}
+
 export async function cancelarOrden(
   o: Orden,
   actorEmail: string,
@@ -3608,6 +3616,7 @@ export async function cancelarOrden(
     .from(TABLE)
     .update(patch)
     .eq('id', o.id)
+    .eq('estado', o.estado)
     .select('*')
     .single();
   if (error) throw error;

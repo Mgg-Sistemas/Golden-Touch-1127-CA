@@ -66,6 +66,7 @@ import {
   actualizarOrdenEditable,
   actualizarDetalleServicio,
   registrarAnticipoServicio,
+  reabrirOrdenCancelada,
   cancelarOrden,
   cancelarOcConReintegro,
   crearOrden,
@@ -221,7 +222,7 @@ const KANBAN_COLS_OC: KanbanCol[] = [
 // Tesorería), solo cambian las etiquetas para el contexto de servicios.
 const KANBAN_COLS_SERVICIOS: KanbanCol[] = [
   { key: 'pendiente', label: 'Solicitado', sinLimite: true },                 // SS creada → espera aprobación para cotizar
-  { key: 'aprobada', label: 'Aprobado (cotizar)', sinLimite: true },          // aprobada → cargar cotizaciones
+  { key: 'aprobada', label: 'Pendiente por cargar ofertas', sinLimite: true },          // aprobada → cargar cotizaciones
   { key: 'oc_creada', label: 'Ordenes pendiente por aprobar' },  // oferta elegida → espera aprobación
   { key: 'cuenta_abierta', label: 'Crédito / cuentas abiertas' },             // a crédito → abonos hasta saldar
   { key: 'confirmada_metodo', label: 'Confirmado (indicar método de pago)' }, // gerente confirmó → falta método
@@ -255,6 +256,7 @@ function eventLabel(ev: string): string {
       orden_modificada: 'Orden modificada',
       items_actualizados: 'Ítems actualizados',
       total_corregido: 'Total corregido (IVA que no se había sumado)',
+      cancelada_reabierta: 'Orden reabierta · pendiente por cargar ofertas',
       eleccion_reabierta: 'Elección de oferta reabierta (reelegir)',
       op_repartida: 'Repartida entre varios proveedores',
       op_repartida_parcial: 'Repartida en parte (quedaron ítems sin asignar)',
@@ -341,6 +343,7 @@ type ModalKind =
   | { kind: 'confirm-oc'; orden: Orden }
   | { kind: 'metodo-pago'; orden: Orden }
   | { kind: 'metodo-credito'; orden: Orden }
+  | { kind: 'reabrir-cancelada'; orden: Orden }
   | { kind: 'cancel'; orden: Orden }
   | { kind: 'desistir'; orden: Orden }
   | { kind: 'receive'; orden: Orden }
@@ -1336,6 +1339,7 @@ export function PedidosPage() {
           onEnviarPagar={() => setModal(currentDetail.estado === 'cuenta_abierta'
             ? { kind: 'metodo-credito', orden: currentDetail }
             : { kind: 'metodo-pago', orden: currentDetail })}
+          onReabrirCancelada={() => setModal({ kind: 'reabrir-cancelada', orden: currentDetail })}
           onCancel={() => setModal({ kind: 'cancel', orden: currentDetail })}
           onDesistir={() => setModal({ kind: 'desistir', orden: currentDetail })}
           onReceive={() => setModal({ kind: 'receive', orden: currentDetail })}
@@ -1458,6 +1462,27 @@ export function PedidosPage() {
         />
       )}
 
+      {modal.kind === 'reabrir-cancelada' && (
+        <MotivoModal
+          title={`Reabrir ${modal.orden.oc_codigo ?? modal.orden.codigo}`}
+          confirmText="Reabrir orden"
+          intro="La orden volverá a «Pendiente por cargar ofertas» con las cotizaciones que ya tiene."
+          label="Motivo de reapertura"
+          onClose={() => setModal({ kind: 'detail', ordenId: modal.orden.id })}
+          onConfirm={async (motivo) => {
+            try {
+              await reabrirOrdenCancelada(modal.orden.id, motivo);
+              await refresh();
+              setFilterEstado('');
+              setModal({ kind: 'detail', ordenId: modal.orden.id });
+              toast('Orden reabierta · Pendiente por cargar ofertas', 'success');
+            } catch (e) {
+              toast(e instanceof Error ? e.message : 'No se pudo reabrir la orden', 'error');
+            }
+          }}
+        />
+      )}
+
       {/* Modal: cancelar */}
       {modal.kind === 'cancel' && (
         <MotivoModal
@@ -1466,7 +1491,7 @@ export function PedidosPage() {
           danger
           intro="Cancelar la orden. Útil cuando el cliente solicita cancelar o la empresa desiste del proyecto."
           label="Motivo"
-          confirmacion={`¿Seguro que quieres cancelar ${modal.orden.oc_codigo ?? modal.orden.codigo}? Esta acción no se puede deshacer.`}
+          confirmacion={`¿Seguro que quieres cancelar ${modal.orden.oc_codigo ?? modal.orden.codigo}?`}
           onClose={() => setModal({ kind: 'none' })}
           onConfirm={async (motivo) => {
             try {
@@ -3595,6 +3620,7 @@ interface OrdenDetailModalProps {
   onApprove: () => void;
   onConfirmOc: () => void;
   onEnviarPagar: () => void;
+  onReabrirCancelada: () => void;
   onCancel: () => void;
   onDesistir: () => void;
   onReceive: () => void;
@@ -3625,6 +3651,7 @@ function OrdenDetailModal({
   onApprove,
   onConfirmOc,
   onEnviarPagar,
+  onReabrirCancelada,
   onCancel,
   onDesistir,
   onReceive,
@@ -3880,6 +3907,7 @@ function OrdenDetailModal({
   if (isCuentaAbierta && canManageProcurement && !o.recibida_en && !creditoSaldadoDet) masMovil.push({ id: 'rec-cred', label: 'Recibir mercancía (crédito)', icon: '📦', onClick: onReceive });
   if (isConfirmadaMetodo && canManageProcurement && !o.op_padre_id) masMovil.push({ id: 'reelegir', label: 'Reelegir oferta', icon: '🔄', onClick: () => setReelegirOpen(true) });
   if ((o.estado === 'desistida_proveedor' || isOcEmitida) && canManageProcurement) masMovil.push({ id: 'desistir', label: 'Proveedor desistió', icon: '⚠', onClick: onDesistir });
+  if (canManageProcurement && isCancelada) masMovil.push({ id: 'reabrir-cancelada', label: 'Reabrir orden', icon: '↺', onClick: onReabrirCancelada });
   if (canCancel) masMovil.push({ id: 'cancelar', label: 'Cancelar orden', icon: '✖', danger: true, onClick: onCancel });
   if (canCancelOc) masMovil.push({ id: 'cancelar-oc', label: `Cancelar ${ocLbl}`, icon: '✖', danger: true, onClick: onCancel });
   if (canCancelarConReintegro) masMovil.push({ id: 'reintegrar', label: `Cancelar ${ocLbl} y reintegrar`, icon: '↩', danger: true, onClick: () => setReintegrarOpen(true) });
@@ -3978,6 +4006,9 @@ function OrdenDetailModal({
         >
           📅 Editar crédito / fecha vigente
         </button>
+      )}
+      {canManageProcurement && isCancelada && (
+        <button type="button" className="btn btn-primary" onClick={onReabrirCancelada}>↺ Reabrir orden</button>
       )}
       {canCancel && (
         <button className="btn btn-danger" onClick={onCancel}>Cancelar orden</button>
