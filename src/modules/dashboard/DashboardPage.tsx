@@ -556,9 +556,7 @@ export function DashboardPage() {
       if (can('solicitud_pedido', 'escritura') || can('compras', 'escritura')) {
         return { label: '+ Nueva SP', ruta: '/app/pedidos?accion=nueva_sp' };
       }
-      if (can('compras', 'lectura')) {
-        return { label: 'Revisar OC', ruta: '/app/pedidos?tab=oc' };
-      }
+      return null;
     }
     if (principalWidget && principalMod && can(principalMod, 'escritura') && principalWidget.accionLabel) {
       const lbl = principalWidget.accionLabel;
@@ -616,7 +614,10 @@ export function DashboardPage() {
         { l: 'Por firmar', v: num(d.porAprobar) },
         { l: 'Permiso', v: TIER_SHORT[lvl] },
       ];
-      primaryBtn = { label: isFull ? 'Revisar y firmar OC →' : 'Revisar OC →', ruta: '/app/pedidos?tab=oc' };
+      primaryBtn = {
+        label: isFull ? 'Revisar y firmar OC →' : canWrite ? 'Revisar OC →' : 'Consultar órdenes →',
+        ruta: '/app/pedidos?tab=oc',
+      };
       if (can('solicitud_pedido', 'escritura') || can('compras', 'escritura')) {
         secondaryBtn = { label: '+ Nueva SP', ruta: '/app/pedidos?accion=nueva_sp' };
       }
@@ -653,7 +654,7 @@ export function DashboardPage() {
         ...(isFull && d.valorInventario != null ? [{ l: 'Valor total', v: money(d.valorInventario) }] : []),
       ];
       primaryBtn = { label: canWrite ? '+ Nuevo producto' : 'Consultar Inventario →', ruta: canWrite ? '/app/inventario?accion=crear' : '/app/inventario' };
-      secondaryBtn = { label: 'Abrir Inventario →', ruta: '/app/inventario' };
+      secondaryBtn = canWrite ? { label: 'Abrir Inventario →', ruta: '/app/inventario' } : null;
       rightTitle = `Alertas de stock (${d.criticos.length})`;
       rightContent = d.criticos.length === 0 ? (
         <div className="dash-empty-calm"><span className="dash-empty-check">✓</span><div><strong>Sin productos bajo stock mínimo</strong></div></div>
@@ -686,7 +687,7 @@ export function DashboardPage() {
         { l: 'En alerta', v: num(d.bajos) },
       ];
       primaryBtn = { label: canWrite ? '+ Registrar despacho' : 'Ver tanques →', ruta: canWrite ? '/app/combustible?accion=mov' : '/app/combustible' };
-      secondaryBtn = { label: 'Abrir Combustible →', ruta: '/app/combustible' };
+      secondaryBtn = canWrite ? { label: 'Abrir Combustible →', ruta: '/app/combustible' } : null;
       rightTitle = 'Estado rápido';
       rightContent = (
         <div className="dash-empty-calm">
@@ -695,7 +696,9 @@ export function DashboardPage() {
           </span>
           <div>
             <strong>{d.bajos > 0 ? `${d.bajos} tanque(s) requieren reposición` : 'Todos los tanques sobre 20%'}</strong>
-            <div className="muted" style={{ fontSize: '.74rem' }}>Registra salidas, entradas o conciliaciones directamente desde aquí.</div>
+            <div className="muted" style={{ fontSize: '.74rem' }}>
+              {canWrite ? 'Registra salidas, entradas o conciliaciones directamente desde aquí.' : 'Solo consulta: puedes revisar los saldos y alertas de tanques.'}
+            </div>
           </div>
         </div>
       );
@@ -769,7 +772,7 @@ export function DashboardPage() {
       badgeCls = `badge ${d.enCurso > 0 ? 'info' : 'success'}`;
       subText = 'Solicitudes de pedido en trámite antes de OC';
       primaryBtn = { label: canWrite ? '+ Nueva SP' : 'Ver solicitudes →', ruta: canWrite ? '/app/pedidos?accion=nueva_sp' : '/app/pedidos' };
-      secondaryBtn = { label: 'Abrir bandeja →', ruta: '/app/pedidos' };
+      secondaryBtn = canWrite ? { label: 'Abrir bandeja →', ruta: '/app/pedidos' } : null;
       rightTitle = `SP recientes (${d.recientes.length})`;
       rightContent = d.recientes.length === 0 ? (
         <div className="dash-empty-calm"><span className="dash-empty-check">✓</span><div><strong>Sin solicitudes en curso</strong></div></div>
@@ -1489,7 +1492,7 @@ export function DashboardPage() {
     if (snap.compras) out.push({ id: 'kpi.compras', modulo: 'compras', icon: '🛒', accent: '#f59e0b', label: 'OC en gestión', value: num(snap.compras.pendientes), ruta: '/app/pedidos?tab=oc' });
     if (snap.inventario) out.push({ id: 'kpi.inventario', modulo: 'inventario', icon: '📦', accent: '#10b981', label: 'Bajo mínimo', value: num(snap.inventario.criticos.length), ruta: '/app/inventario' });
     if (snap.combustible) out.push({ id: 'kpi.combustible', modulo: 'combustible', icon: '⛽', accent: '#f43f5e', label: 'Combustible', value: `${num(snap.combustible.totalLitros)} L`, ruta: '/app/combustible' });
-    if (snap.tesoreria) out.push({ id: 'kpi.tesoreria', modulo: 'tesoreria', icon: '💱', accent: '#38bdf8', label: 'Por pagar', value: num(snap.tesoreria.porPagar), ruta: '/app/tesoreria?ver=porpagar' });
+    if (snap.tesoreria) out.push({ id: 'kpi.tesoreria', modulo: 'tesoreria', icon: '💱', accent: '#38bdf8', label: 'Por pagar', value: num(snap.tesoreria.porPagar), ruta: '/app/tesoreria' });
     if (snap.administracion) out.push({ id: 'kpi.administracion', modulo: 'administracion', icon: '🏢', accent: '#818cf8', label: 'Docs alerta', value: num(snap.administracion.docsVencidos + snap.administracion.docsPorVencer), ruta: '/app/administracion' });
     if (snap.acopio) out.push({ id: 'kpi.acopio', modulo: 'acopio', icon: '🪨', accent: '#14b8a6', label: 'Casiterita', value: num(snap.acopio.abiertas), ruta: '/app/acopio' });
     if (snap.recepciones) out.push({ id: 'kpi.recepciones', modulo: 'recepciones', icon: '🧪', accent: '#06b6d4', label: 'Lab (mes)', value: `${num(snap.recepciones.pesoMesKg)} kg`, ruta: '/app/recepciones' });
@@ -1629,8 +1632,8 @@ export function DashboardPage() {
                       </div>
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '.35rem', marginTop: 'auto' }}>
-                      {wr && (
-                        <button type="button" className="dash-mod-action-btn" onClick={() => navigate(m.accionRuta ?? m.ruta)}>
+                      {wr && m.accionRuta && (
+                        <button type="button" className="dash-mod-action-btn" onClick={() => navigate(m.accionRuta!)}>
                           <span>⚡ {m.accionLabel}</span>
                           <span style={{ fontSize: '.66rem', opacity: 0.78 }}>Acción</span>
                         </button>
