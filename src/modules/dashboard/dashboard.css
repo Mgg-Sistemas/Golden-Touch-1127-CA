@@ -246,6 +246,114 @@
 .dash-tile.is-principal .dash-t-foot .btn.btn-ghost:hover {
   filter: brightness(1.08);
 }
+
+/* ── Franja Hero dedicada para el bloque Principal (PC) ── */
+.dash-hero-band {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--d-radius) + 4px);
+  border: 1px solid color-mix(in srgb, var(--tile-accent, var(--primary)) 58%, transparent);
+  background:
+    radial-gradient(640px 280px at 96% -10%, color-mix(in srgb, var(--tile-accent, var(--primary)) 26%, transparent), transparent 68%),
+    radial-gradient(420px 220px at 0% 105%, color-mix(in srgb, var(--tile-accent, var(--primary)) 12%, transparent), transparent 72%),
+    linear-gradient(145deg, #2b323e 0%, #191e25 100%);
+  box-shadow:
+    inset 4px 0 0 var(--tile-accent, var(--primary)),
+    0 16px 38px rgba(0, 0, 0, 0.42),
+    0 0 0 1px color-mix(in srgb, var(--tile-accent, var(--primary)) 16%, transparent);
+  padding: calc(var(--d-pad) + 4px) calc(var(--d-pad) + 6px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: stretch;
+}
+.dash-hero-band::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--tile-accent, var(--primary)) 0%, color-mix(in srgb, var(--tile-accent, var(--primary)) 65%, #fff) 42%, transparent 100%);
+  pointer-events: none;
+}
+.dash-hero-band > *:not(.dash-p-watermark) {
+  position: relative;
+  z-index: 1;
+}
+.dash-hero-left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+}
+.dash-hero-title {
+  margin: 0;
+  font-size: calc(var(--d-title-fs) + 0.42rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.dash-hero-kpi {
+  font-family: var(--font-mono);
+  font-size: calc(var(--d-kpi-p-fs) + 0.3rem);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+}
+.dash-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 0.45rem;
+}
+.dash-hero-cta {
+  background: var(--tile-accent, var(--primary));
+  color: #11151b;
+  border: none;
+  font-weight: 800;
+  padding: 0.48rem 0.98rem;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  transition: filter 0.14s ease, transform 0.12s ease;
+}
+.dash-hero-cta:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.dash-hero-right {
+  min-width: 0;
+  background: rgba(10, 13, 18, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 13px;
+  padding: 0.78rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.dash-hero-rhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+@media (max-width: 980px) {
+  .dash-hero-band {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
+  }
+}
 .dash-tile.is-editing {
   border-style: dashed;
   border-color: var(--border-strong);

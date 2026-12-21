@@ -216,19 +216,23 @@ export function DashboardPage() {
       .filter((w): w is DashboardWidgetDef => Boolean(w && allowedIds.has(w.id) && !layout.ocultos.includes(w.id)));
   }, [layout.orden, layout.ocultos, allowedIds]);
 
-  const { placed, gaps } = useMemo(
-    () => packGrid2D(visibles, layout.sizes, containerWidth),
-    [visibles, layout.sizes, containerWidth],
-  );
-
   const principalWidget = useMemo(() => {
     return (
       visibles.find((w) => w.id === layout.principalId && w.canPrincipal) ??
       visibles.find((w) => w.canPrincipal) ??
-      allowedWidgets.find((w) => w.canPrincipal) ??
       null
     );
-  }, [visibles, layout.principalId, allowedWidgets]);
+  }, [visibles, layout.principalId]);
+
+  const bentoVisibles = useMemo(
+    () => (principalWidget && visibles.length > 0 ? visibles.filter((w) => w.id !== principalWidget.id) : visibles),
+    [visibles, principalWidget],
+  );
+
+  const { placed, gaps } = useMemo(
+    () => packGrid2D(bentoVisibles, layout.sizes, containerWidth),
+    [bentoVisibles, layout.sizes, containerWidth],
+  );
 
   // Cola de tareas unificada construida solo con módulos permitidos
   const tareas = useMemo<TareaItem[]>(() => {
@@ -416,8 +420,8 @@ export function DashboardPage() {
   };
 
   const moveTile = (id: string, dir: -1 | 1) => {
-    const idx = visibles.findIndex((w) => w.id === id);
-    const swap = visibles[idx + dir];
+    const idx = bentoVisibles.findIndex((w) => w.id === id);
+    const swap = bentoVisibles[idx + dir];
     if (!swap) return;
     runWithFlip((prev) => {
       const arr = [...prev.orden];
@@ -544,6 +548,282 @@ export function DashboardPage() {
       <button type="button" className="btn btn-xs btn-ghost" onClick={() => void reload()}>↻ Reintentar</button>
     </div>
   );
+
+  // Franja Hero dedicada para el bloque Principal (muestra contexto y registros accionables sin estirar vecinos)
+  const renderHeroBand = (w: DashboardWidgetDef): ReactNode => {
+    const lvl = nivelWidget(w);
+    const canWrite = TIER_RANK[lvl] >= 2;
+    const isFull = lvl === 'full';
+    const modKey = w.modulo === 'ANY_TASK' || w.modulo === 'ANY_OPS' ? null : w.modulo;
+    const modErr = modKey ? snap.errors[modKey] : undefined;
+
+    let kpiVal = '—';
+    let badgeText = '';
+    let badgeCls = 'badge';
+    let subText = w.descripcion;
+    let chips: Array<{ l: string; v: string }> = [];
+    let primaryBtn: { label: string; ruta: string } = { label: `Abrir ${w.labelModulo} →`, ruta: w.ruta };
+    let secondaryBtn: { label: string; ruta: string } | null = null;
+    let rightTitle = 'Contexto operativo';
+    let rightContent: ReactNode = null;
+
+    if (modErr) {
+      rightContent = errorBox(modErr);
+    } else if (w.id === 'kpi.compras' && snap.compras) {
+      const d = snap.compras;
+      kpiVal = num(d.pendientes);
+      badgeText = d.porAprobar > 0 ? `${num(d.porAprobar)} por firmar` : d.pendientes > 0 ? 'En curso' : 'Sin pendientes';
+      badgeCls = `badge ${d.porAprobar > 0 ? 'warning' : d.pendientes > 0 ? 'info' : 'success'}`;
+      subText = 'Solicitudes y órdenes en gestión';
+      chips = [
+        { l: 'En gestión', v: num(d.pendientes) },
+        { l: 'Por firmar', v: num(d.porAprobar) },
+        { l: 'Permiso', v: TIER_SHORT[lvl] },
+      ];
+      primaryBtn = { label: isFull ? 'Revisar y firmar OC →' : 'Revisar OC →', ruta: '/app/pedidos?tab=oc' };
+      if (can('solicitud_pedido', 'escritura') || can('compras', 'escritura')) {
+        secondaryBtn = { label: '+ Nueva SP', ruta: '/app/pedidos?accion=nueva_sp' };
+      }
+      rightTitle = `Órdenes recientes (${d.recientes.length})`;
+      rightContent = d.recientes.length === 0 ? (
+        <div className="dash-empty-calm"><span className="dash-empty-check">✓</span><div><strong>Sin órdenes recientes</strong></div></div>
+      ) : (
+        <div className="dash-task-list">
+          {d.recientes.slice(0, 4).map((r) => (
+            <div
+              key={r.id}
+              className="dash-task-item"
+              style={{ gridTemplateColumns: 'minmax(0,1fr) auto', cursor: 'pointer' }}
+              onClick={() => navigate(`/app/pedidos?detalle=${encodeURIComponent(r.id)}`)}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div className="dash-task-title mono">{r.codigo}</div>
+                <div className="dash-task-sub">{r.proveedor}</div>
+              </div>
+              <span className="badge">{r.estado.replace(/_/g, ' ')}</span>
+            </div>
+          ))}
+        </div>
+      );
+    } else if (w.id === 'kpi.inventario' && snap.inventario) {
+      const d = snap.inventario;
+      kpiVal = num(d.criticos.length);
+      badgeText = d.criticos.length > 0 ? 'Bajo mínimo' : 'Stock OK';
+      badgeCls = `badge ${d.criticos.length > 0 ? 'danger' : 'success'}`;
+      subText = isFull && d.valorInventario != null ? `Valorización: ${money(d.valorInventario)}` : `${num(d.totalActivos)} SKUs activos`;
+      chips = [
+        { l: 'SKUs activos', v: num(d.totalActivos) },
+        { l: 'Bajo mínimo', v: num(d.criticos.length) },
+        ...(isFull && d.valorInventario != null ? [{ l: 'Valor total', v: money(d.valorInventario) }] : []),
+      ];
+      primaryBtn = { label: canWrite ? '+ Nuevo producto' : 'Consultar Inventario →', ruta: canWrite ? '/app/inventario?accion=crear' : '/app/inventario' };
+      secondaryBtn = { label: 'Abrir Inventario →', ruta: '/app/inventario' };
+      rightTitle = `Alertas de stock (${d.criticos.length})`;
+      rightContent = d.criticos.length === 0 ? (
+        <div className="dash-empty-calm"><span className="dash-empty-check">✓</span><div><strong>Sin productos bajo stock mínimo</strong></div></div>
+      ) : (
+        <div className="dash-task-list">
+          {d.criticos.slice(0, 4).map((p) => (
+            <div
+              key={p.id}
+              className="dash-task-item"
+              style={{ gridTemplateColumns: 'minmax(0,1fr) auto', cursor: 'pointer' }}
+              onClick={() => navigate(`/app/inventario?detalle=${encodeURIComponent(p.id)}`)}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div className="dash-task-title">{p.nombre}</div>
+                <div className="dash-task-sub mono">{p.sku} · {num(p.stock ?? 0)} / Mín. {num(p.stock_min ?? 0)}</div>
+              </div>
+              <span className="badge danger">Crítico</span>
+            </div>
+          ))}
+        </div>
+      );
+    } else if (w.id === 'kpi.combustible' && snap.combustible) {
+      const d = snap.combustible;
+      kpiVal = `${num(d.totalLitros)} L`;
+      badgeText = d.bajos > 0 ? `${d.bajos} bajo 20%` : 'Nivel normal';
+      badgeCls = `badge ${d.bajos > 0 ? 'danger' : 'success'}`;
+      subText = `${num(d.tanquesCount)} tanque(s) activo(s) en operación`;
+      chips = [
+        { l: 'Tanques activos', v: num(d.tanquesCount) },
+        { l: 'En alerta', v: num(d.bajos) },
+      ];
+      primaryBtn = { label: canWrite ? '+ Registrar despacho' : 'Ver tanques →', ruta: canWrite ? '/app/combustible?accion=mov' : '/app/combustible' };
+      secondaryBtn = { label: 'Abrir Combustible →', ruta: '/app/combustible' };
+      rightTitle = 'Estado rápido';
+      rightContent = (
+        <div className="dash-empty-calm">
+          <span className="dash-empty-check" style={{ background: d.bajos > 0 ? 'rgba(239,79,94,.16)' : undefined, color: d.bajos > 0 ? 'var(--danger)' : undefined }}>
+            {d.bajos > 0 ? '!' : '✓'}
+          </span>
+          <div>
+            <strong>{d.bajos > 0 ? `${d.bajos} tanque(s) requieren reposición` : 'Todos los tanques sobre 20%'}</strong>
+            <div className="muted" style={{ fontSize: '.74rem' }}>Registra salidas, entradas o conciliaciones directamente desde aquí.</div>
+          </div>
+        </div>
+      );
+    } else if (w.id === 'kpi.tesoreria' && snap.tesoreria) {
+      const d = snap.tesoreria;
+      const spread = d.usdBcv && d.usdtVes && d.usdBcv > 0 ? ((d.usdtVes / d.usdBcv) - 1) * 100 : null;
+      kpiVal = formatBs(d.usdBcv);
+      badgeText = 'USD · BCV';
+      badgeCls = 'badge info';
+      subText = d.fechaValor ? `Referencia vigente · Valor: ${d.fechaValor}` : 'Referencia cambiaria del día';
+      primaryBtn = { label: 'Tasas del día →', ruta: '/app/tesoreria?ver=tasas' };
+      secondaryBtn = { label: 'Abrir Tesorería →', ruta: '/app/tesoreria' };
+      rightTitle = 'Comparativa en vivo';
+      rightContent = (
+        <div className="dash-subgrid" style={{ marginTop: 0, paddingTop: 0, borderTop: 'none', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+          <div className="dash-subbox"><div className="sl">USDT · Binance</div><div className="sv" style={{ color: '#fbbf24' }}>{formatBs(d.usdtVes)}</div></div>
+          <div className="dash-subbox"><div className="sl">EUR · BCV</div><div className="sv">{formatBs(d.eurBcv)}</div></div>
+          <div className="dash-subbox"><div className="sl">Compra Binance</div><div className="sv">{formatBs(d.usdtBuy)}</div></div>
+          <div className="dash-subbox"><div className="sl">Brecha USDT/BCV</div><div className="sv" style={{ color: spread != null && spread > 10 ? 'var(--warning)' : 'var(--success)' }}>{spread != null ? `${spread >= 0 ? '+' : ''}${spread.toFixed(1)}%` : '—'}</div></div>
+        </div>
+      );
+    } else if (w.id === 'kpi.retenciones' && snap.retenciones) {
+      const d = snap.retenciones;
+      kpiVal = num(d.totalRegistradas);
+      badgeText = 'Vigentes';
+      badgeCls = 'badge';
+      subText = 'Comprobantes fiscales registrados (IVA / ISLR)';
+      primaryBtn = { label: 'Abrir Retenciones →', ruta: '/app/retenciones' };
+      rightTitle = `Últimos comprobantes (${d.recientes.length})`;
+      rightContent = d.recientes.length === 0 ? (
+        <div className="dash-empty-calm"><span className="dash-empty-check">✓</span><div><strong>Sin comprobantes recientes</strong></div></div>
+      ) : (
+        <div className="dash-task-list">
+          {d.recientes.slice(0, 4).map((r) => (
+            <div key={r.id} className="dash-task-item" style={{ gridTemplateColumns: 'minmax(0,1fr) auto', cursor: 'pointer' }} onClick={() => navigate('/app/retenciones')}>
+              <div style={{ minWidth: 0 }}>
+                <div className="dash-task-title mono">{r.comprobante}</div>
+                <div className="dash-task-sub">{r.tipo} · {r.proveedor}</div>
+              </div>
+              <span className="badge">{r.estado}</span>
+            </div>
+          ))}
+        </div>
+      );
+    } else if (w.id === 'kpi.sp' && snap.solicitud_pedido) {
+      const d = snap.solicitud_pedido;
+      kpiVal = num(d.enCurso);
+      badgeText = d.enCurso > 0 ? 'En curso' : 'Sin pendientes';
+      badgeCls = `badge ${d.enCurso > 0 ? 'info' : 'success'}`;
+      subText = 'Solicitudes de pedido en trámite antes de OC';
+      primaryBtn = { label: canWrite ? '+ Nueva SP' : 'Ver solicitudes →', ruta: canWrite ? '/app/pedidos?accion=nueva_sp' : '/app/pedidos' };
+      secondaryBtn = { label: 'Abrir bandeja →', ruta: '/app/pedidos' };
+      rightTitle = `SP recientes (${d.recientes.length})`;
+      rightContent = d.recientes.length === 0 ? (
+        <div className="dash-empty-calm"><span className="dash-empty-check">✓</span><div><strong>Sin solicitudes en curso</strong></div></div>
+      ) : (
+        <div className="dash-task-list">
+          {d.recientes.slice(0, 4).map((r) => (
+            <div key={r.id} className="dash-task-item" style={{ gridTemplateColumns: 'minmax(0,1fr) auto', cursor: 'pointer' }} onClick={() => navigate(`/app/pedidos?detalle=${encodeURIComponent(r.id)}`)}>
+              <div className="dash-task-title mono">{r.codigo}</div>
+              <span className="badge">{r.estado.replace(/_/g, ' ')}</span>
+            </div>
+          ))}
+        </div>
+      );
+    } else if (w.id === 'kpi.recepciones' && snap.recepciones) {
+      const d = snap.recepciones;
+      kpiVal = num(d.totalMes);
+      badgeText = 'Este mes';
+      badgeCls = 'badge info';
+      subText = 'Recepciones de laboratorio registradas';
+      primaryBtn = { label: 'Ir a Recepciones →', ruta: '/app/recepciones' };
+      rightTitle = `Últimas muestras (${d.recientes.length})`;
+      rightContent = d.recientes.length === 0 ? (
+        <div className="dash-empty-calm"><span className="dash-empty-check">✓</span><div><strong>Sin muestras este mes</strong></div></div>
+      ) : (
+        <div className="dash-task-list">
+          {d.recientes.slice(0, 4).map((r) => (
+            <div key={r.id} className="dash-task-item" style={{ gridTemplateColumns: 'minmax(0,1fr) auto', cursor: 'pointer' }} onClick={() => navigate('/app/recepciones')}>
+              <div style={{ minWidth: 0 }}>
+                <div className="dash-task-title">{r.procedencia}</div>
+                <div className="dash-task-sub mono">{r.fecha ? date(r.fecha) : '—'}</div>
+              </div>
+              <span className="badge mono">{num(r.pesoKg)} kg</span>
+            </div>
+          ))}
+        </div>
+      );
+    } else if (w.id === 'kpi.acopio' && snap.acopio) {
+      const d = snap.acopio;
+      kpiVal = num(d.abiertas);
+      badgeText = d.gastosPorAceptar > 0 ? `${d.gastosPorAceptar} gasto(s)` : 'Al día';
+      badgeCls = `badge ${d.gastosPorAceptar > 0 ? 'warning' : 'success'}`;
+      subText = 'Recepciones abiertas en PERAMANAL';
+      primaryBtn = { label: canWrite ? '+ Nueva recepción' : 'Ver Acopio →', ruta: canWrite ? '/app/acopio?accion=nueva' : '/app/acopio' };
+      rightContent = <div className="dash-empty-calm"><span className="dash-empty-check">🪨</span><div><strong>Centro de Costo · Casiterita</strong><div className="muted" style={{ fontSize: '.74rem' }}>{num(d.abiertas)} abierta(s) · {num(d.gastosPorAceptar)} gasto(s) por aceptar</div></div></div>;
+    } else if (w.id === 'kpi.administracion' && snap.administracion) {
+      const d = snap.administracion;
+      kpiVal = num(d.pendientesPago);
+      badgeText = `${num(d.activos)} servicios`;
+      badgeCls = `badge ${d.pendientesPago > 0 ? 'warning' : 'success'}`;
+      subText = 'Servicios directos pendientes por pago';
+      primaryBtn = { label: 'Abrir Administración →', ruta: '/app/administracion' };
+      rightContent = <div className="dash-empty-calm"><span className="dash-empty-check">🏢</span><div><strong>Gastos fijos y documentos</strong><div className="muted" style={{ fontSize: '.74rem' }}>Gestiona servicios y soportes desde Administración.</div></div></div>;
+    } else if (w.id === 'kpi.produccion' && snap.produccion) {
+      const d = snap.produccion;
+      kpiVal = num(d.activos);
+      badgeText = `${num(d.total)} históricos`;
+      badgeCls = 'badge info';
+      subText = 'Lotes actualmente en producción';
+      primaryBtn = { label: 'Abrir Producción →', ruta: '/app/produccion' };
+      rightContent = <div className="dash-empty-calm"><span className="dash-empty-check">🔥</span><div><strong>Seguimiento de planta</strong><div className="muted" style={{ fontSize: '.74rem' }}>{num(d.activos)} lote(s) activo(s)</div></div></div>;
+    } else {
+      rightContent = <div className="muted" style={{ fontSize: '.78rem' }}>{loading ? 'Cargando datos…' : 'Haz clic en Abrir para gestionar este módulo.'}</div>;
+    }
+
+    return (
+      <section className="dash-hero-band" style={{ '--tile-accent': w.accent } as CSSProperties}>
+        <span className="dash-p-watermark" aria-hidden="true">{w.icon}</span>
+        <div className="dash-hero-left">
+          <div className="dash-t-meta">
+            <span className="dash-p-pill">★ Principal</span>
+            <span className="dash-mod-tag">{w.icon} {w.labelModulo}</span>
+            <span className="dash-t-kicker">{TIER_LABEL[lvl]}</span>
+          </div>
+          <h2 className="dash-hero-title">{w.titulo}</h2>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: '.6rem', flexWrap: 'wrap' }}>
+            <span className="dash-hero-kpi">{kpiVal}</span>
+            {badgeText && <span className={badgeCls}>{badgeText}</span>}
+          </div>
+          <div className="muted" style={{ fontSize: '.78rem' }}>{subText}</div>
+          {chips.length > 0 && (
+            <div className="dash-inline-stats">
+              {chips.map((c) => (
+                <span key={c.l} className="dash-inline-chip">{c.l}: <b>{c.v}</b></span>
+              ))}
+            </div>
+          )}
+          <div className="dash-hero-actions">
+            <button type="button" className="dash-hero-cta" onClick={() => navigate(primaryBtn.ruta)}>
+              {primaryBtn.label}
+            </button>
+            {secondaryBtn && (
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => navigate(secondaryBtn.ruta)}>
+                {secondaryBtn.label}
+              </button>
+            )}
+            {editMode && (
+              <button type="button" className="btn btn-xs btn-ghost" onClick={() => hideTile(w.id)} style={{ marginLeft: 'auto' }}>
+                ✕ Ocultar foco
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="dash-hero-right">
+          <div className="dash-hero-rhead">
+            <span>{rightTitle}</span>
+            <span className="muted" style={{ fontSize: '.62rem', textTransform: 'none', letterSpacing: 0 }}>Cambia con ☆ Destacar</span>
+          </div>
+          {rightContent}
+        </div>
+      </section>
+    );
+  };
 
   // Renderizado del cuerpo de cada widget respetando permisos (L / E / F)
   // Y escalando la información ESTRICTAMENTE según el tamaño real (effectiveW × h):
@@ -1265,10 +1545,12 @@ export function DashboardPage() {
             </div>
           </section>
         ) : (
+          <>
+          {principalWidget && renderHeroBand(principalWidget)}
           <main ref={bentoRef} className="dash-bento">
             {placed.map(({ widget: w, size, effectiveW, row, col, canAlign }) => {
-              const visIdx = visibles.findIndex((x) => x.id === w.id);
-              const isP = principalWidget?.id === w.id && w.canPrincipal;
+              const visIdx = bentoVisibles.findIndex((x) => x.id === w.id);
+              const isP = false;
               return (
                 <article
                   key={w.id}
@@ -1295,7 +1577,7 @@ export function DashboardPage() {
                             ⠿ Mover
                           </span>
                           <button type="button" className="dash-mc" disabled={visIdx <= 0} onClick={() => moveTile(w.id, -1)}>◀</button>
-                          <button type="button" className="dash-mc" disabled={visIdx >= visibles.length - 1} onClick={() => moveTile(w.id, 1)}>▶</button>
+                          <button type="button" className="dash-mc" disabled={visIdx >= bentoVisibles.length - 1} onClick={() => moveTile(w.id, 1)}>▶</button>
                         </div>
                         <div className="dash-edit-grp">
                           {w.canPrincipal && (
@@ -1415,6 +1697,7 @@ export function DashboardPage() {
               );
             })}
           </main>
+          </>
         )}
       </div>
 
