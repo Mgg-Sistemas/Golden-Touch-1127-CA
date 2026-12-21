@@ -942,7 +942,7 @@ export function PedidosPage() {
               + Nuevo servicio
             </button>
           )}
-          {puedeCrearSolicitud && scope !== 'compra_directa' && scope !== 'servicio_directo' && scope !== 'oc_lote' && scope !== 'servicios' && scope !== 'almacen' && (
+          {puedeCrearSolicitud && scope === 'pedidos' && (
             <button
               className={`btn btn-primary${esMovil ? ' btn-sm' : ''}`}
               style={esMovil ? { marginLeft: 'auto' } : undefined}
