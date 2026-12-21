@@ -14,16 +14,13 @@ import {
 } from './bentoEngine';
 import {
   cargarLayoutUsuario,
-  getTierColor,
   guardarLayoutUsuario,
   loadDashboardByPermissions,
   tablasRealtimePermitidas,
   type DashboardSnapshot,
 } from './dashboard.data';
 import {
-  TIER_LABEL,
   TIER_RANK,
-  TIER_SHORT,
   VALID_HEIGHTS,
   VALID_WIDTHS,
   type DashboardDensity,
@@ -124,7 +121,7 @@ export function DashboardPage() {
   );
   const allowedIds = useMemo(() => new Set(allowedWidgets.map((w) => w.id)), [allowedWidgets]);
   const allowedModsMeta = useMemo(
-    () => MODULOS_QUICK_META.filter((m) => can(m.key, 'lectura')),
+    () => MODULOS_QUICK_META.filter((m) => can(m.key, 'lectura') || (can(m.key, 'escritura') && Boolean(m.accionRuta))),
     [can],
   );
 
@@ -143,8 +140,11 @@ export function DashboardPage() {
   // Rebalancear automáticamente si el usuario está en una vista predefinida y cambian sus permisos
   useEffect(() => {
     setLayout((prev) => {
-      if (prev.presetId === 'custom') return prev;
-      return makePreset(prev.presetId, DASHBOARD_WIDGETS, allowedIds, prev.density, prev.mobile);
+      if (prev.presetId === 'custom' || prev.presetId === 'accesos') return prev;
+      return {
+        ...makePreset(prev.presetId, DASHBOARD_WIDGETS, allowedIds, prev.density, prev.mobile),
+        ...(prev.combustibleTanquesIds ? { combustibleTanquesIds: prev.combustibleTanquesIds } : {}),
+      };
     });
   }, [allowedIds]);
 
@@ -242,9 +242,11 @@ export function DashboardPage() {
     );
   }, [visibles, layout.principalId]);
 
+  const heroWidget = layout.mobile.showHero ? principalWidget : null;
+
   const bentoVisibles = useMemo(
-    () => (principalWidget && visibles.length > 0 ? visibles.filter((w) => w.id !== principalWidget.id) : visibles),
-    [visibles, principalWidget],
+    () => (heroWidget && visibles.length > 0 ? visibles.filter((w) => w.id !== heroWidget.id) : visibles),
+    [visibles, heroWidget],
   );
 
   const { placed, gaps } = useMemo(
@@ -252,15 +254,48 @@ export function DashboardPage() {
     [bentoVisibles, layout.sizes, containerWidth],
   );
 
+  // Selección de tanques para la tarjeta Combustible (defecto: tanques 1 y 3)
+  const tanquesDisp = useMemo(() => snap.combustible?.tanques ?? [], [snap.combustible]);
+  const defaultTanqueIds = useMemo(() => {
+    if (!tanquesDisp.length) return [] as string[];
+    const porNombre = tanquesDisp.filter((t) => /(?:^|\D)(?:0?1|0?3)(?:\D|$)/.test(t.nombre)).map((t) => t.id);
+    if (porNombre.length >= 2) return porNombre.slice(0, 2);
+    const idxs = [0, 2].filter((i) => i < tanquesDisp.length);
+    return idxs.map((i) => tanquesDisp[i].id);
+  }, [tanquesDisp]);
+  const activeTanqueIds = useMemo(() => {
+    const validos = new Set(tanquesDisp.map((t) => t.id));
+    const saved = layout.combustibleTanquesIds?.filter((id) => validos.has(id)) ?? [];
+    return saved.length > 0 ? saved : defaultTanqueIds;
+  }, [tanquesDisp, layout.combustibleTanquesIds, defaultTanqueIds]);
+  const combustibleSel = useMemo(() => {
+    const set = new Set(activeTanqueIds);
+    const elegidos = tanquesDisp.filter((t) => set.has(t.id));
+    const lista = elegidos.length > 0 ? elegidos : tanquesDisp;
+    const totalLitros = lista.reduce((s, t) => s + t.saldoLitros, 0);
+    const bajos = lista.filter((t) => t.capacidadLitros > 0 && t.saldoLitros / t.capacidadLitros < 0.2).length;
+    return { lista, totalLitros, bajos, tanquesCount: lista.length };
+  }, [tanquesDisp, activeTanqueIds]);
+
+  const toggleTanqueComb = (id: string) => {
+    setLayout((prev) => {
+      const base = activeTanqueIds;
+      const exists = base.includes(id);
+      if (exists && base.length <= 1) return prev; // mantener al menos 1 tanque seleccionado
+      const next = exists ? base.filter((x) => x !== id) : [...base, id];
+      return { ...prev, combustibleTanquesIds: next };
+    });
+  };
+
   // Cola de tareas unificada construida solo con módulos permitidos
   const tareas = useMemo<TareaItem[]>(() => {
     const out: TareaItem[] = [];
-    if (snap.combustible && snap.combustible.bajos > 0) {
+    if (snap.combustible && combustibleSel.bajos > 0) {
       out.push({
         id: 'comb-bajo',
         modulo: 'combustible',
-        titulo: `${num(snap.combustible.bajos)} tanque(s) bajo 20% de capacidad`,
-        detalle: `Saldo total: ${num(snap.combustible.totalLitros)} L`,
+        titulo: `${num(combustibleSel.bajos)} tanque(s) bajo 20% de capacidad`,
+        detalle: `Saldo (${combustibleSel.lista.map((t) => t.nombre).join(' + ')}): ${num(combustibleSel.totalLitros)} L`,
         color: 'var(--danger)',
         ruta: '/app/combustible?accion=mov',
         ctaEscritura: 'Registrar',
@@ -376,7 +411,7 @@ export function DashboardPage() {
       });
     }
     return out;
-  }, [snap, can]);
+  }, [snap, can, combustibleSel.bajos, combustibleSel.lista, combustibleSel.totalLitros]);
 
   // Registros resumidos para móvil (sin tablas CRUD)
   const registrosMovil = useMemo<RegistroMovil[]>(() => {
@@ -434,12 +469,16 @@ export function DashboardPage() {
 
   // Acciones de personalización
   const applyPreset = (kind: Exclude<LayoutPresetId, 'custom'>) => {
-    runWithFlip((prev) => makePreset(kind, DASHBOARD_WIDGETS, allowedIds, prev.density, prev.mobile));
+    runWithFlip((prev) => ({
+      ...makePreset(kind, DASHBOARD_WIDGETS, allowedIds, prev.density, prev.mobile),
+      ...(prev.combustibleTanquesIds ? { combustibleTanquesIds: prev.combustibleTanquesIds } : {}),
+    }));
     const names: Record<Exclude<LayoutPresetId, 'custom'>, string> = {
-      bento: 'Bento ideal',
+      bento: 'Panel ideal',
       tres: '3 por fila',
       dos: '2 por fila',
       procesos: 'Enfoque procesos',
+      accesos: 'Accesos rápidos',
     };
     toast(`Vista "${names[kind]}" ajustada a tus permisos`, 'info');
   };
@@ -630,7 +669,6 @@ export function DashboardPage() {
       chips = [
         { l: 'En gestión', v: num(d.pendientes) },
         { l: 'Por firmar', v: num(d.porAprobar) },
-        { l: 'Permiso', v: TIER_SHORT[lvl] },
       ];
       primaryBtn = {
         label: isFull ? 'Revisar y firmar OC →' : canWrite ? 'Revisar OC →' : 'Consultar órdenes →',
@@ -696,29 +734,37 @@ export function DashboardPage() {
         </div>
       );
     } else if (w.id === 'kpi.combustible' && snap.combustible) {
-      const d = snap.combustible;
+      const d = combustibleSel;
       kpiVal = `${num(d.totalLitros)} L`;
       badgeText = d.bajos > 0 ? `${d.bajos} bajo 20%` : 'Nivel normal';
       badgeCls = `badge ${d.bajos > 0 ? 'danger' : 'success'}`;
-      subText = `${num(d.tanquesCount)} tanque(s) activo(s) en operación`;
+      subText = d.lista.map((t) => t.nombre).join(' · ') || 'Sin tanques activos';
       chips = [
-        { l: 'Tanques activos', v: num(d.tanquesCount) },
+        { l: 'Mostrando', v: `${num(d.tanquesCount)} de ${num(snap.combustible.tanquesCount)}` },
         { l: 'En alerta', v: num(d.bajos) },
       ];
       primaryBtn = { label: canWrite ? '+ Registrar despacho' : 'Ver tanques →', ruta: canWrite ? '/app/combustible?accion=mov' : '/app/combustible' };
       secondaryBtn = canWrite ? { label: 'Abrir Combustible →', ruta: '/app/combustible' } : null;
-      rightTitle = 'Estado rápido';
+      rightTitle = `Tanques seleccionados (${d.tanquesCount})`;
       rightContent = (
-        <div className="dash-empty-calm">
-          <span className="dash-empty-check" style={{ background: d.bajos > 0 ? 'rgba(239,79,94,.16)' : undefined, color: d.bajos > 0 ? 'var(--danger)' : undefined }}>
-            {d.bajos > 0 ? '!' : '✓'}
-          </span>
-          <div>
-            <strong>{d.bajos > 0 ? `${d.bajos} tanque(s) requieren reposición` : 'Todos los tanques sobre 20%'}</strong>
-            <div className="muted" style={{ fontSize: '.74rem' }}>
-              {canWrite ? 'Registra salidas, entradas o conciliaciones directamente desde aquí.' : 'Solo consulta: puedes revisar los saldos y alertas de tanques.'}
-            </div>
-          </div>
+        <div className="dash-task-list">
+          {d.lista.map((t) => {
+            const pct = t.capacidadLitros > 0 ? Math.min(100, Math.round((t.saldoLitros / t.capacidadLitros) * 100)) : null;
+            const bajo = pct != null && pct < 20;
+            return (
+              <div key={t.id} className="dash-task-item" style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}>
+                <div style={{ minWidth: 0 }}>
+                  <div className="dash-task-title">{t.nombre}</div>
+                  <div className="dash-task-sub mono">
+                    {num(t.saldoLitros)} L{t.capacidadLitros > 0 ? ` / ${num(t.capacidadLitros)} L` : ''}
+                  </div>
+                </div>
+                <span className={`badge mono ${bajo ? 'danger' : 'success'}`}>
+                  {pct != null ? `${pct}%` : 'Activo'}
+                </span>
+              </div>
+            );
+          })}
         </div>
       );
     } else if (w.id === 'kpi.tesoreria' && snap.tesoreria) {
@@ -869,7 +915,6 @@ export function DashboardPage() {
           <div className="dash-t-meta">
             <span className="dash-p-pill">★ Principal</span>
             <span className="dash-mod-tag">{w.icon} {w.labelModulo}</span>
-            <span className="dash-t-kicker">{TIER_LABEL[lvl]}</span>
           </div>
           <h2 className="dash-hero-title">{w.titulo}</h2>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '.6rem', flexWrap: 'wrap' }}>
@@ -895,7 +940,7 @@ export function DashboardPage() {
             )}
             {editMode && (
               <button type="button" className="btn btn-xs btn-ghost" onClick={() => hideTile(w.id)} style={{ marginLeft: 'auto' }}>
-                ✕ Ocultar foco
+                ✕ Ocultar tarjeta
               </button>
             )}
           </div>
@@ -963,15 +1008,13 @@ export function DashboardPage() {
             {showInlineStats && d && (
               <div className="dash-inline-stats">
                 <span className="dash-inline-chip">Activas: <b>{num(d.pendientes)}</b></span>
-                <span className="dash-inline-chip">Por aprobar: <b>{num(d.porAprobar)}</b></span>
-                <span className="dash-inline-chip">Permiso: <b>{TIER_SHORT[lvl]}</b></span>
+                <span className="dash-inline-chip">Por firmar: <b>{num(d.porAprobar)}</b></span>
               </div>
             )}
             {showSubgrid && d && (
               <div className="dash-subgrid" style={{ gridTemplateColumns: isWide ? undefined : 'repeat(2, minmax(0, 1fr))' }}>
                 <div className="dash-subbox"><div className="sl">Activas</div><div className="sv">{num(d.pendientes)}</div></div>
-                <div className="dash-subbox"><div className="sl">Por aprobar</div><div className="sv">{num(d.porAprobar)}</div></div>
-                <div className="dash-subbox"><div className="sl">Permiso</div><div className="sv" style={{ fontSize: '.78rem' }}>{TIER_SHORT[lvl]}</div></div>
+                <div className="dash-subbox"><div className="sl">Por firmar</div><div className="sv">{num(d.porAprobar)}</div></div>
               </div>
             )}
             {listCap > 0 && d && d.recientes.length > 0 && (
@@ -993,8 +1036,7 @@ export function DashboardPage() {
               </div>
             )}
             <div className="dash-t-foot">
-              <span className="muted" style={{ fontSize: '.7rem' }}>{TIER_LABEL[lvl]}</span>
-              <button type="button" className={`btn btn-xs ${canWrite ? 'btn-primary' : 'btn-ghost'}`} onClick={() => navigate(w.ruta)}>
+              <button type="button" className={`btn btn-xs ${canWrite ? 'btn-primary' : 'btn-ghost'}`} style={{ marginLeft: 'auto' }} onClick={() => navigate(w.ruta)}>
                 {isFull ? 'Gestionar / Firmar →' : canWrite ? 'Revisar OC →' : 'Consultar →'}
               </button>
             </div>
@@ -1055,8 +1097,7 @@ export function DashboardPage() {
               </div>
             )}
             <div className="dash-t-foot">
-              <span className="muted" style={{ fontSize: '.7rem' }}>{isFull ? 'Incluye valor ($)' : 'Sin montos ($)'}</span>
-              <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate(w.ruta)}>
+              <button type="button" className="btn btn-xs btn-ghost" style={{ marginLeft: 'auto' }} onClick={() => navigate(w.ruta)}>
                 {canWrite ? 'Ir a Inventario →' : 'Consultar →'}
               </button>
             </div>
@@ -1064,21 +1105,29 @@ export function DashboardPage() {
         );
       }
       case 'kpi.combustible': {
-        const d = snap.combustible;
+        const d = combustibleSel;
         return (
           <>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '.45rem', flexWrap: 'wrap' }}>
-              <div className="dash-kpi-num" style={{ color: (d?.bajos ?? 0) > 0 ? 'var(--danger)' : 'var(--success)' }}>
-                {num(d?.totalLitros ?? 0)} L
+              <div className="dash-kpi-num" style={{ color: d.bajos > 0 ? 'var(--danger)' : 'var(--success)' }}>
+                {num(d.totalLitros)} L
               </div>
-              <span className={`badge ${(d?.bajos ?? 0) > 0 ? 'danger' : 'success'}`}>
-                {(d?.bajos ?? 0) > 0 ? `${d?.bajos} bajo 20%` : 'Normal'}
+              <span className={`badge ${d.bajos > 0 ? 'danger' : 'success'}`}>
+                {d.bajos > 0 ? `${d.bajos} bajo 20%` : 'Normal'}
               </span>
             </div>
-            <div className="muted" style={{ fontSize: '.73rem' }}>{num(d?.tanquesCount ?? 0)} tanque(s) activo(s)</div>
+            <div className="muted" style={{ fontSize: '.73rem' }}>
+              {d.lista.map((t) => t.nombre).join(' · ') || 'Sin tanques'}
+            </div>
+            {(showInlineStats || showSubgrid) && d.lista.length > 0 && (
+              <div className="dash-inline-stats">
+                {d.lista.map((t) => (
+                  <span key={t.id} className="dash-inline-chip">{t.nombre}: <b>{num(t.saldoLitros)} L</b></span>
+                ))}
+              </div>
+            )}
             <div className="dash-t-foot">
-              <span className="muted" style={{ fontSize: '.7rem' }}>{TIER_SHORT[lvl]}</span>
-              <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate(w.ruta)}>
+              <button type="button" className="btn btn-xs btn-ghost" style={{ marginLeft: 'auto' }} onClick={() => navigate(w.ruta)}>
                 {canWrite ? 'Despacho / Ver →' : 'Ver →'}
               </button>
             </div>
@@ -1172,8 +1221,7 @@ export function DashboardPage() {
               </div>
             )}
             <div className="dash-t-foot">
-              <span className="muted" style={{ fontSize: '.7rem' }}>{TIER_SHORT[lvl]}</span>
-              <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate(w.ruta)}>
+              <button type="button" className="btn btn-xs btn-ghost" style={{ marginLeft: 'auto' }} onClick={() => navigate(w.ruta)}>
                 {canWrite ? 'Gestionar →' : 'Reportes →'}
               </button>
             </div>
@@ -1199,8 +1247,7 @@ export function DashboardPage() {
               Documentos legales · <b className="mono">{num(d?.pendientesPago ?? 0)}</b> serv. por pagar
             </div>
             <div className="dash-t-foot">
-              <span className="muted" style={{ fontSize: '.7rem' }}>{TIER_SHORT[lvl]}</span>
-              <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate(w.ruta)}>
+              <button type="button" className="btn btn-xs btn-ghost" style={{ marginLeft: 'auto' }} onClick={() => navigate(w.ruta)}>
                 {canWrite ? 'Gestionar →' : 'Consultar →'}
               </button>
             </div>
@@ -1217,8 +1264,7 @@ export function DashboardPage() {
             </div>
             <div className="muted" style={{ fontSize: '.73rem' }}>Recepciones abiertas en PERAMANAL</div>
             <div className="dash-t-foot">
-              <span className="muted" style={{ fontSize: '.7rem' }}>{TIER_SHORT[lvl]}</span>
-              <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate(w.ruta)}>
+              <button type="button" className="btn btn-xs btn-ghost" style={{ marginLeft: 'auto' }} onClick={() => navigate(w.ruta)}>
                 {canWrite ? 'Abrir Acopio →' : 'Ver →'}
               </button>
             </div>
@@ -1252,8 +1298,7 @@ export function DashboardPage() {
               </div>
             )}
             <div className="dash-t-foot">
-              <span className="muted" style={{ fontSize: '.7rem' }}>{TIER_SHORT[lvl]}</span>
-              <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate(w.ruta)}>
+              <button type="button" className="btn btn-xs btn-ghost" style={{ marginLeft: 'auto' }} onClick={() => navigate(w.ruta)}>
                 {canWrite ? 'Nueva / Ver →' : 'Ver →'}
               </button>
             </div>
@@ -1282,8 +1327,7 @@ export function DashboardPage() {
               </div>
             )}
             <div className="dash-t-foot">
-              <span className="muted" style={{ fontSize: '.7rem' }}>{TIER_SHORT[lvl]}</span>
-              <button type="button" className={`btn btn-xs ${canWrite ? 'btn-primary' : 'btn-ghost'}`} onClick={() => navigate(w.ruta)}>
+              <button type="button" className={`btn btn-xs ${canWrite ? 'btn-primary' : 'btn-ghost'}`} style={{ marginLeft: 'auto' }} onClick={() => navigate(w.ruta)}>
                 {canWrite ? '+ Nueva SP' : 'Seguimiento →'}
               </button>
             </div>
@@ -1297,8 +1341,7 @@ export function DashboardPage() {
             <div className="dash-kpi-num" style={{ color: '#fb923c' }}>{num(d?.activos ?? 0)}</div>
             <div className="muted" style={{ fontSize: '.73rem' }}>Lotes activos · {num(d?.total ?? 0)} históricos</div>
             <div className="dash-t-foot">
-              <span className="muted" style={{ fontSize: '.7rem' }}>{TIER_SHORT[lvl]}</span>
-              <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate(w.ruta)}>Abrir →</button>
+              <button type="button" className="btn btn-xs btn-ghost" style={{ marginLeft: 'auto' }} onClick={() => navigate(w.ruta)}>Abrir →</button>
             </div>
           </>
         );
@@ -1315,8 +1358,7 @@ export function DashboardPage() {
             </div>
             <div className="muted" style={{ fontSize: '.73rem' }}>Operativos de {num(d?.total ?? 0)} equipos registrados</div>
             <div className="dash-t-foot">
-              <span className="muted" style={{ fontSize: '.7rem' }}>{TIER_SHORT[lvl]}</span>
-              <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate(w.ruta)}>Ver flota →</button>
+              <button type="button" className="btn btn-xs btn-ghost" style={{ marginLeft: 'auto' }} onClick={() => navigate(w.ruta)}>Ver flota →</button>
             </div>
           </>
         );
@@ -1510,7 +1552,7 @@ export function DashboardPage() {
     const out: Array<{ id: string; modulo: ModuleKey; icon: string; accent: string; label: string; value: string; ruta: string }> = [];
     if (snap.compras) out.push({ id: 'kpi.compras', modulo: 'compras', icon: '🛒', accent: '#f59e0b', label: 'OC en gestión', value: num(snap.compras.pendientes), ruta: '/app/pedidos?tab=oc' });
     if (snap.inventario) out.push({ id: 'kpi.inventario', modulo: 'inventario', icon: '📦', accent: '#10b981', label: 'Bajo mínimo', value: num(snap.inventario.criticos.length), ruta: '/app/inventario' });
-    if (snap.combustible) out.push({ id: 'kpi.combustible', modulo: 'combustible', icon: '⛽', accent: '#f43f5e', label: 'Combustible', value: `${num(snap.combustible.totalLitros)} L`, ruta: '/app/combustible' });
+    if (snap.combustible) out.push({ id: 'kpi.combustible', modulo: 'combustible', icon: '⛽', accent: '#f43f5e', label: 'Combustible', value: `${num(combustibleSel.totalLitros)} L`, ruta: '/app/combustible' });
     if (snap.tesoreria) out.push({ id: 'kpi.tesoreria', modulo: 'tesoreria', icon: '💱', accent: '#38bdf8', label: 'Por pagar', value: num(snap.tesoreria.porPagar), ruta: '/app/tesoreria' });
     if (snap.administracion) out.push({ id: 'kpi.administracion', modulo: 'administracion', icon: '🏢', accent: '#818cf8', label: 'Docs alerta', value: num(snap.administracion.docsVencidos + snap.administracion.docsPorVencer), ruta: '/app/administracion' });
     if (snap.acopio) out.push({ id: 'kpi.acopio', modulo: 'acopio', icon: '🪨', accent: '#14b8a6', label: 'Casiterita', value: num(snap.acopio.abiertas), ruta: '/app/acopio' });
@@ -1522,7 +1564,7 @@ export function DashboardPage() {
     if (snap.delivery) out.push({ id: 'kpi.delivery', modulo: 'delivery', icon: '🛵', accent: '#38bdf8', label: 'Delivery', value: num(snap.delivery.activos), ruta: '/app/delivery' });
     if (snap.cocina) out.push({ id: 'kpi.cocina', modulo: 'cocina', icon: '🍽️', accent: '#34d399', label: 'Platos hoy', value: num(snap.cocina.platosHoy), ruta: '/app/cocina' });
     return out;
-  }, [snap]);
+  }, [snap, combustibleSel.totalLitros]);
 
   const userInitial = (appUser?.nombre || appUser?.email || 'G').trim().charAt(0).toUpperCase();
   const userName = (appUser?.nombre || '').split(' ')[0] || 'Hola';
@@ -1562,7 +1604,7 @@ export function DashboardPage() {
             >
               {editMode ? '✓ Listo' : 'Personalizar'}
             </button>
-            {primaryAction && !principalWidget && (
+            {primaryAction && !heroWidget && (
               <button type="button" className="btn btn-primary" onClick={() => navigate(primaryAction.ruta)}>
                 {primaryAction.label}
               </button>
@@ -1577,10 +1619,11 @@ export function DashboardPage() {
                 Vistas:
               </span>
               {([
-                ['bento', 'Bento ideal'],
+                ['bento', 'Panel ideal'],
                 ['tres', '3 por fila'],
                 ['dos', '2 por fila'],
                 ['procesos', 'Enfoque procesos'],
+                ['accesos', 'Accesos rápidos'],
               ] as Array<[Exclude<LayoutPresetId, 'custom'>, string]>).map(([id, lbl]) => (
                 <button
                   key={id}
@@ -1631,7 +1674,7 @@ export function DashboardPage() {
                 {allowedWidgets.length > 0 && (
                   <>
                     <button type="button" className="btn btn-sm btn-ghost" onClick={() => setCatalogOpen(true)}>+ Añadir bloques</button>
-                    <button type="button" className="btn btn-sm btn-primary" onClick={() => applyPreset('bento')}>Aplicar Bento ideal</button>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={() => applyPreset('bento')}>Aplicar Panel ideal</button>
                   </>
                 )}
               </div>
@@ -1639,15 +1682,14 @@ export function DashboardPage() {
 
             <div className="dash-hub-grid">
               {allowedModsMeta.map((m) => {
-                const lvl = nivelEfectivo(can, m.key);
-                const wr = TIER_RANK[lvl] >= 2;
+                const canReadMod = can(m.key, 'lectura');
+                const wr = can(m.key, 'escritura');
                 return (
                   <div key={m.key} className="dash-mod-card" style={{ '--m-accent': m.accent } as CSSProperties}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '.65rem' }}>
                       <span className="dash-mod-icon">{m.icon}</span>
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontWeight: 700, fontSize: '.9rem' }}>{m.label}</div>
-                        <span className="muted" style={{ fontSize: '.7rem' }}>{TIER_LABEL[lvl]}</span>
                       </div>
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '.35rem', marginTop: 'auto' }}>
@@ -1657,10 +1699,12 @@ export function DashboardPage() {
                           <span style={{ fontSize: '.66rem', opacity: 0.78 }}>Acción</span>
                         </button>
                       )}
-                      <button type="button" className="dash-mod-open-btn" onClick={() => navigate(m.ruta)}>
-                        <span>↗ Ir a {m.label}</span>
-                        <span style={{ fontSize: '.66rem' }}>Módulo</span>
-                      </button>
+                      {canReadMod && (
+                        <button type="button" className="dash-mod-open-btn" onClick={() => navigate(m.ruta)}>
+                          <span>↗ Ir a {m.label}</span>
+                          <span style={{ fontSize: '.66rem' }}>Módulo</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -1669,7 +1713,7 @@ export function DashboardPage() {
           </section>
         ) : (
           <>
-          {principalWidget && renderHeroBand(principalWidget)}
+          {heroWidget && renderHeroBand(heroWidget)}
           <main ref={bentoRef} className="dash-bento">
             {placed.map(({ widget: w, size, effectiveW, row, col, canAlign }) => {
               const visIdx = bentoVisibles.findIndex((x) => x.id === w.id);
@@ -1711,6 +1755,7 @@ export function DashboardPage() {
                       </div>
                       <div className="dash-edit-row">
                         <div className="dash-edit-grp">
+                          <span className="dash-dim-lbl">Ancho:</span>
                           {VALID_WIDTHS.filter((v) => v !== 9).map((vw) => (
                             <button
                               key={vw}
@@ -1723,6 +1768,7 @@ export function DashboardPage() {
                           ))}
                         </div>
                         <div className="dash-edit-grp">
+                          <span className="dash-dim-lbl">Alto:</span>
                           {VALID_HEIGHTS.map((vh) => (
                             <button
                               key={vh}
@@ -1736,6 +1782,7 @@ export function DashboardPage() {
                         </div>
                         {canAlign && (
                           <div className="dash-edit-grp">
+                            <span className="dash-dim-lbl">Posición:</span>
                             {(['left', 'center', 'right'] as TileAlign[]).map((a) => (
                               <button key={a} type="button" className={`dash-mc${size.align === a ? ' active' : ''}`} onClick={() => setTileAlign(w.id, a)}>
                                 {a === 'left' ? 'Izq' : a === 'center' ? 'Centro' : 'Der'}
@@ -1878,9 +1925,6 @@ export function DashboardPage() {
                         <div style={{ fontSize: '.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.05em', color: heroChip.accent }}>
                           ★ Principal · {heroChip.label}
                         </div>
-                        <div style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>
-                          {TIER_LABEL[nivelEfectivo(can, heroChip.modulo)]}
-                        </div>
                       </div>
                     </div>
                   </div>
@@ -2022,31 +2066,25 @@ export function DashboardPage() {
             <div className="dash-mob-sec-title"><span>Accesos por módulo</span><span>{allowedModsMeta.length}</span></div>
             <div className="dash-mob-appgrid">
               {allowedModsMeta.map((m) => {
-                const lvl = nivelEfectivo(can, m.key);
-                const wr = TIER_RANK[lvl] >= 2;
+                const canReadMod = can(m.key, 'lectura');
+                const wr = can(m.key, 'escritura');
                 return (
                   <div key={m.key} className="dash-mob-app" style={{ '--m-accent': m.accent } as CSSProperties}>
                     <div className="dash-mob-app-head">
                       <span className="dash-mob-app-icon">{m.icon}</span>
-                      <span className="dash-mob-app-lvl" style={{ color: getTierColor(lvl), background: getTierColor(lvl) }} title={TIER_LABEL[lvl]} />
                     </div>
                     <div>
                       <div style={{ fontWeight: 700, fontSize: '.86rem', lineHeight: 1.2 }}>{m.label}</div>
-                      <div className="muted" style={{ fontSize: '.68rem', marginTop: 2 }}>{TIER_SHORT[lvl]}</div>
                     </div>
                     <div className="dash-mob-app-actions">
-                      {wr && m.accionRuta ? (
-                        <>
-                          <button type="button" className="dash-mob-app-btn act" onClick={() => navigate(m.accionRuta!)}>
-                            {verboAccionMovil(m.accionLabel)}
-                          </button>
-                          <button type="button" className="dash-mob-app-btn" onClick={() => navigate(m.ruta)}>
-                            Ver
-                          </button>
-                        </>
-                      ) : (
+                      {wr && m.accionRuta && (
+                        <button type="button" className="dash-mob-app-btn act" onClick={() => navigate(m.accionRuta!)}>
+                          {verboAccionMovil(m.accionLabel)}
+                        </button>
+                      )}
+                      {canReadMod && (
                         <button type="button" className="dash-mob-app-btn" onClick={() => navigate(m.ruta)}>
-                          Abrir módulo
+                          {wr && m.accionRuta ? 'Ver' : 'Abrir módulo'}
                         </button>
                       )}
                     </div>
@@ -2069,7 +2107,7 @@ export function DashboardPage() {
 
           <div className="dash-drawer-scroll">
             <div>
-              <div className="dash-pref-label">Qué mostrar en móvil</div>
+              <div className="dash-pref-label">Qué mostrar</div>
               <div className="dash-pref-card">
                 <div className="dash-pref-row">
                   <span>Tarjeta destacada</span>
@@ -2105,6 +2143,19 @@ export function DashboardPage() {
             </div>
 
             <div>
+              <div className="dash-pref-label">Vista rápida</div>
+              <div className="dash-pref-card">
+                <div className="dash-pref-row" style={{ flexWrap: 'wrap' }}>
+                  <span>Modo</span>
+                  <div className="dash-seg">
+                    <button type="button" className={layout.presetId !== 'accesos' ? 'active' : ''} onClick={() => applyPreset('bento')}>Panel ideal</button>
+                    <button type="button" className={layout.presetId === 'accesos' ? 'active' : ''} onClick={() => applyPreset('accesos')}>Accesos rápidos</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div>
               <div className="dash-pref-label">Indicadores en móvil</div>
               <div className="dash-pref-card">
                 <div className="dash-pref-row" style={{ flexWrap: 'wrap' }}>
@@ -2127,6 +2178,29 @@ export function DashboardPage() {
               </div>
             </div>
 
+            {tanquesDisp.length > 0 && (
+              <div>
+                <div className="dash-pref-label">Tanques en tarjeta Combustible</div>
+                <div className="dash-pref-card">
+                  <div className="dash-pref-row" style={{ flexWrap: 'wrap', justifyContent: 'flex-start', gap: '.4rem' }}>
+                    {tanquesDisp.map((t) => {
+                      const on = activeTanqueIds.includes(t.id);
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          className={`dash-preset-pill${on ? ' active' : ''}`}
+                          onClick={() => toggleTanqueComb(t.id)}
+                        >
+                          {on ? '✓ ' : ''}{t.nombre}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {catalogByMod.map(([label, list]) => (
               <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: '.45rem' }}>
                 <div className="dash-pref-label" style={{ color: 'var(--primary-2)', marginBottom: 0 }}>
@@ -2135,14 +2209,12 @@ export function DashboardPage() {
                 {list.map((w) => {
                   const vis = !layout.ocultos.includes(w.id);
                   const isP = principalWidget?.id === w.id && w.canPrincipal;
-                  const lvl = nivelWidget(w);
                   return (
                     <div key={w.id} className="dash-blk-card" style={{ opacity: vis ? 1 : 0.72 }}>
                       <div className="dash-blk-top">
                         <div className="dash-blk-name">
                           <span>{w.icon}</span>
                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{w.titulo}</span>
-                          <span className="badge" style={{ flexShrink: 0 }}>{TIER_SHORT[lvl]}</span>
                         </div>
                         <button
                           type="button"

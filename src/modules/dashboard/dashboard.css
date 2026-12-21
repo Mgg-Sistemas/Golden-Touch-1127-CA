@@ -390,6 +390,15 @@
   gap: 2px;
   flex-wrap: wrap;
 }
+.dash-dim-lbl {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+  margin-right: 3px;
+  user-select: none;
+}
 .dash-drag-handle {
   display: inline-flex;
   align-items: center;
