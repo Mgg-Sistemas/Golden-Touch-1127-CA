@@ -13,6 +13,8 @@ import { resumenPendientesPorPagar, contarCreditosPendientes } from '@/modules/p
 import { listCuentasPorPagar } from '@/modules/tesoreria/cuentasPorPagar.repository';
 import { listCuentasPorCobrar } from '@/modules/tesoreria/cuentasPorCobrar.repository';
 import { countRenglonesPorPagar } from '@/modules/rrhh/nomina.repository';
+import { contarRetencionesPendientes } from '@/modules/retenciones/retenciones.repository';
+import { crearRepoSupabase, diasRestantes } from '@/modules/administracion/admin.repository';
 import {
   calcularValorInventario,
   detectarCriticos,
@@ -58,6 +60,9 @@ export interface DashboardSnapshot {
     fechaValor: string | null;
   };
   retenciones?: {
+    porRetener: number;
+    emitidasMes: number;
+    sinDeclarar: number;
     totalRegistradas: number;
     recientes: Array<{ id: string; comprobante: string; tipo: string; proveedor: string; estado: string }>;
   };
@@ -69,6 +74,8 @@ export interface DashboardSnapshot {
   administracion?: {
     activos: number;
     pendientesPago: number;
+    docsVencidos: number;
+    docsPorVencer: number;
   };
   acopio?: {
     abiertas: number;
@@ -76,6 +83,7 @@ export interface DashboardSnapshot {
   };
   recepciones?: {
     totalMes: number;
+    pesoMesKg: number;
     recientes: Array<{ id: string; procedencia: string; fecha: string; pesoKg: number }>;
   };
   produccion?: {
@@ -84,12 +92,16 @@ export interface DashboardSnapshot {
   };
   maquinaria?: {
     total: number;
+    operativas: number;
     enTaller: number;
   };
   delivery?: {
     activos: number;
+    enRuta: number;
+    pendientes: number;
   };
   cocina?: {
+    platosHoy: number;
     movimientosHoy: number;
   };
   errors: ModuloErrorMap;
@@ -228,17 +240,22 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
 
   if (can('retenciones', 'lectura')) {
     run('retenciones', async () => {
-      const [cntRes, recRes] = await Promise.all([
+      const inicioMes = new Date();
+      inicioMes.setDate(1);
+      inicioMes.setHours(0, 0, 0, 0);
+      const [porRet, cntRes, mesRes, decRes, recRes] = await Promise.all([
+        contarRetencionesPendientes().catch(() => 0),
         supabase.from('retenciones').select('id', { count: 'exact', head: true }).neq('estado', 'anulada'),
-        supabase
-          .from('retenciones')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(8),
+        supabase.from('retenciones').select('id', { count: 'exact', head: true }).neq('estado', 'anulada').gte('created_at', inicioMes.toISOString()),
+        supabase.from('retenciones').select('id', { count: 'exact', head: true }).neq('estado', 'anulada').is('declarada_at', null),
+        supabase.from('retenciones').select('*').order('created_at', { ascending: false }).limit(8),
       ]);
       if (cntRes.error) throw cntRes.error;
       if (recRes.error) throw recRes.error;
       snapshot.retenciones = {
+        porRetener: porRet,
+        emitidasMes: mesRes.error ? 0 : (mesRes.count ?? 0),
+        sinDeclarar: decRes.error ? 0 : (decRes.count ?? 0),
         totalRegistradas: cntRes.count ?? 0,
         recientes: ((recRes.data ?? []) as Array<Record<string, unknown>>).map((r) => ({
           id: String(r.id ?? ''),
@@ -271,14 +288,27 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
 
   if (can('administracion', 'lectura')) {
     run('administracion', async () => {
-      const [totRes, pendRes] = await Promise.all([
+      const repo = crearRepoSupabase();
+      const [totRes, pendRes, docs] = await Promise.all([
         supabase.from('servicios_directos').select('id', { count: 'exact', head: true }),
         supabase.from('servicios_directos').select('id', { count: 'exact', head: true }).is('pagada_at', null),
+        repo.listDocumentos().catch(() => []),
       ]);
       if (totRes.error) throw totRes.error;
+      let docsVencidos = 0;
+      let docsPorVencer = 0;
+      for (const d of docs) {
+        if (d.statusVencimiento === 'no_vence') continue;
+        const dr = diasRestantes(d.fechaVencimiento);
+        if (dr == null) continue;
+        if (dr < 0 || d.statusVencimiento === 'vencido') docsVencidos += 1;
+        else if (dr <= 30 || d.statusVencimiento === 'por_vencer') docsPorVencer += 1;
+      }
       snapshot.administracion = {
         activos: totRes.count ?? 0,
         pendientesPago: pendRes.count ?? 0,
+        docsVencidos,
+        docsPorVencer,
       };
     });
   }
@@ -302,13 +332,16 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
       const inicioMes = new Date();
       inicioMes.setDate(1);
       inicioMes.setHours(0, 0, 0, 0);
-      const [cntRes, recRes] = await Promise.all([
-        supabase.from('recepciones_lab').select('id', { count: 'exact', head: true }).gte('fecha_hora', inicioMes.toISOString()),
+      const [mesRes, recRes] = await Promise.all([
+        supabase.from('recepciones_lab').select('peso_kg').gte('fecha_hora', inicioMes.toISOString()),
         supabase.from('recepciones_lab').select('id, procedencia, fecha_hora, peso_kg').order('fecha_hora', { ascending: false }).limit(6),
       ]);
-      if (cntRes.error) throw cntRes.error;
+      if (mesRes.error) throw mesRes.error;
+      const mesRows = (mesRes.data ?? []) as Array<{ peso_kg?: number | null }>;
+      const pesoMesKg = mesRows.reduce((s, r) => s + (Number(r.peso_kg) || 0), 0);
       snapshot.recepciones = {
-        totalMes: cntRes.count ?? 0,
+        totalMes: mesRows.length,
+        pesoMesKg,
         recientes: ((recRes.data ?? []) as Array<{ id: string; procedencia?: string | null; fecha_hora?: string | null; peso_kg?: number | null }>).map((r) => ({
           id: r.id,
           procedencia: r.procedencia ?? 'Sin procedencia',
@@ -339,18 +372,20 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
       if (error) throw error;
       const rows = (data ?? []) as Array<{ status?: string | null }>;
       const enTaller = rows.filter((r) => /taller|mantenimiento|inoperativ/i.test(String(r.status ?? ''))).length;
-      snapshot.maquinaria = { total: rows.length, enTaller };
+      snapshot.maquinaria = { total: rows.length, operativas: rows.length - enTaller, enTaller };
     });
   }
 
   if (can('delivery', 'lectura')) {
     run('delivery', async () => {
-      const { count, error } = await supabase
+      const { data, error } = await supabase
         .from('delivery_pedidos')
-        .select('id', { count: 'exact', head: true })
+        .select('id, estado')
         .not('estado', 'in', '("entregado","cancelado")');
       if (error) throw error;
-      snapshot.delivery = { activos: count ?? 0 };
+      const rows = (data ?? []) as Array<{ estado?: string | null }>;
+      const enRuta = rows.filter((r) => r.estado === 'en_ruta').length;
+      snapshot.delivery = { activos: rows.length, enRuta, pendientes: rows.length - enRuta };
     });
   }
 
@@ -358,12 +393,14 @@ export async function loadDashboardByPermissions(can: CanFn): Promise<DashboardS
     run('cocina', async () => {
       const hoy = new Date();
       hoy.setHours(0, 0, 0, 0);
-      const { count, error } = await supabase
+      const { data, error } = await supabase
         .from('cocina_movimientos')
-        .select('id', { count: 'exact', head: true })
+        .select('id, platos')
         .gte('at', hoy.toISOString());
       if (error) throw error;
-      snapshot.cocina = { movimientosHoy: count ?? 0 };
+      const rows = (data ?? []) as Array<{ platos?: number | null }>;
+      const platosHoy = rows.reduce((s, r) => s + (Number(r.platos) || 0), 0);
+      snapshot.cocina = { platosHoy, movimientosHoy: rows.length };
     });
   }
 

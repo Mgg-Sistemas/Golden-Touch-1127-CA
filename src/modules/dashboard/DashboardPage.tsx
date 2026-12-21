@@ -126,7 +126,7 @@ export function DashboardPage() {
   useEffect(() => {
     setLayout((prev) => {
       if (prev.presetId === 'custom') return prev;
-      return makePreset(prev.presetId, DASHBOARD_WIDGETS, allowedIds, prev.density);
+      return makePreset(prev.presetId, DASHBOARD_WIDGETS, allowedIds, prev.density, prev.mobile);
     });
   }, [allowedIds]);
 
@@ -261,6 +261,30 @@ export function DashboardPage() {
         ctaLectura: 'Ver',
       });
     }
+    if (snap.retenciones && snap.retenciones.porRetener > 0) {
+      out.push({
+        id: 'ret-pend',
+        modulo: 'retenciones',
+        titulo: `${num(snap.retenciones.porRetener)} factura(s) / orden(es) por retener`,
+        detalle: `${num(snap.retenciones.sinDeclarar)} comprobante(s) sin declarar · ${num(snap.retenciones.emitidasMes)} este mes`,
+        color: '#a78bfa',
+        ruta: '/app/retenciones',
+        ctaEscritura: 'Retener',
+        ctaLectura: 'Ver',
+      });
+    }
+    if (snap.administracion && (snap.administracion.docsVencidos > 0 || snap.administracion.docsPorVencer > 0)) {
+      out.push({
+        id: 'adm-docs',
+        modulo: 'administracion',
+        titulo: `${num(snap.administracion.docsVencidos + snap.administracion.docsPorVencer)} documento(s) / permiso(s) por atender`,
+        detalle: `${num(snap.administracion.docsVencidos)} vencido(s) · ${num(snap.administracion.docsPorVencer)} por vencer (≤30d)`,
+        color: '#818cf8',
+        ruta: '/app/administracion',
+        ctaEscritura: 'Revisar',
+        ctaLectura: 'Ver',
+      });
+    }
     if (snap.compras && snap.compras.porAprobar > 0) {
       out.push({
         id: 'comp-aprob',
@@ -392,7 +416,7 @@ export function DashboardPage() {
 
   // Acciones de personalización
   const applyPreset = (kind: Exclude<LayoutPresetId, 'custom'>) => {
-    runWithFlip((prev) => makePreset(kind, DASHBOARD_WIDGETS, allowedIds, prev.density));
+    runWithFlip((prev) => makePreset(kind, DASHBOARD_WIDGETS, allowedIds, prev.density, prev.mobile));
     const names: Record<Exclude<LayoutPresetId, 'custom'>, string> = {
       bento: 'Bento ideal',
       tres: '3 por fila',
@@ -712,10 +736,15 @@ export function DashboardPage() {
       );
     } else if (w.id === 'kpi.retenciones' && snap.retenciones) {
       const d = snap.retenciones;
-      kpiVal = num(d.totalRegistradas);
-      badgeText = 'Vigentes';
-      badgeCls = 'badge';
-      subText = 'Comprobantes fiscales registrados (IVA / ISLR)';
+      kpiVal = num(d.porRetener);
+      badgeText = d.porRetener > 0 ? 'Por retener' : 'Sin pendientes';
+      badgeCls = `badge ${d.porRetener > 0 ? 'warning' : 'success'}`;
+      subText = `${num(d.emitidasMes)} emitida(s) este mes · ${num(d.sinDeclarar)} sin declarar`;
+      chips = [
+        { l: 'Por retener', v: num(d.porRetener) },
+        { l: 'Emitidas mes', v: num(d.emitidasMes) },
+        { l: 'Sin declarar', v: num(d.sinDeclarar) },
+      ];
       primaryBtn = { label: 'Abrir Retenciones →', ruta: '/app/retenciones' };
       rightTitle = `Últimos comprobantes (${d.recientes.length})`;
       rightContent = d.recientes.length === 0 ? (
@@ -787,12 +816,18 @@ export function DashboardPage() {
       rightContent = <div className="dash-empty-calm"><span className="dash-empty-check">🪨</span><div><strong>Centro de Costo · Casiterita</strong><div className="muted" style={{ fontSize: '.74rem' }}>{num(d.abiertas)} abierta(s) · {num(d.gastosPorAceptar)} gasto(s) por aceptar</div></div></div>;
     } else if (w.id === 'kpi.administracion' && snap.administracion) {
       const d = snap.administracion;
-      kpiVal = num(d.pendientesPago);
-      badgeText = `${num(d.activos)} servicios`;
-      badgeCls = `badge ${d.pendientesPago > 0 ? 'warning' : 'success'}`;
-      subText = 'Servicios directos pendientes por pago';
+      const docsAlert = d.docsVencidos + d.docsPorVencer;
+      kpiVal = num(docsAlert);
+      badgeText = d.docsVencidos > 0 ? `${d.docsVencidos} vencido(s)` : d.docsPorVencer > 0 ? `${d.docsPorVencer} por vencer` : 'Docs OK';
+      badgeCls = `badge ${d.docsVencidos > 0 ? 'danger' : d.docsPorVencer > 0 ? 'warning' : 'success'}`;
+      subText = `Documentos y permisos legales · ${num(d.pendientesPago)} servicio(s) por pagar`;
+      chips = [
+        { l: 'Vencidos', v: num(d.docsVencidos) },
+        { l: 'Por vencer (≤30d)', v: num(d.docsPorVencer) },
+        { l: 'Serv. por pagar', v: num(d.pendientesPago) },
+      ];
       primaryBtn = { label: 'Abrir Administración →', ruta: '/app/administracion' };
-      rightContent = <div className="dash-empty-calm"><span className="dash-empty-check">🏢</span><div><strong>Gastos fijos y documentos</strong><div className="muted" style={{ fontSize: '.74rem' }}>Gestiona servicios y soportes desde Administración.</div></div></div>;
+      rightContent = <div className="dash-empty-calm"><span className="dash-empty-check">{d.docsVencidos > 0 ? '!' : '✓'}</span><div><strong>Vigencia legal y servicios</strong><div className="muted" style={{ fontSize: '.74rem' }}>{num(d.docsVencidos)} vencido(s), {num(d.docsPorVencer)} por vencer y {num(d.pendientesPago)} servicio(s) pendiente(s) de pago.</div></div></div>;
     } else if (w.id === 'kpi.produccion' && snap.produccion) {
       const d = snap.produccion;
       kpiVal = num(d.activos);
@@ -1082,10 +1117,20 @@ export function DashboardPage() {
       }
       case 'kpi.retenciones': {
         const d = snap.retenciones;
+        const porRet = d?.porRetener ?? 0;
         return (
           <>
-            <div className="dash-kpi-num">{num(d?.totalRegistradas ?? 0)}</div>
-            <div className="muted" style={{ fontSize: '.73rem' }}>Documentos fiscales registrados (IVA / ISLR)</div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '.45rem', flexWrap: 'wrap' }}>
+              <div className="dash-kpi-num" style={{ color: porRet > 0 ? 'var(--warning)' : 'var(--success)' }}>
+                {num(porRet)}
+              </div>
+              <span className={`badge ${porRet > 0 ? 'warning' : 'success'}`}>
+                {porRet > 0 ? 'Por retener' : 'Sin pendientes'}
+              </span>
+            </div>
+            <div className="muted" style={{ fontSize: '.73rem' }}>
+              Mes: <b className="mono">{num(d?.emitidasMes ?? 0)}</b> · Sin declarar: <b className="mono">{num(d?.sinDeclarar ?? 0)}</b>
+            </div>
             {listCap > 0 && d && d.recientes.length > 0 && (
               <div className="dash-task-list" style={{ marginTop: '.25rem' }}>
                 {d.recientes.slice(0, listCap).map((r) => (
@@ -1115,15 +1160,22 @@ export function DashboardPage() {
       }
       case 'kpi.administracion': {
         const d = snap.administracion;
+        const venc = d?.docsVencidos ?? 0;
+        const pv = d?.docsPorVencer ?? 0;
+        const docsAlert = venc + pv;
         return (
           <>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '.45rem', flexWrap: 'wrap' }}>
-              <div className="dash-kpi-num" style={{ color: (d?.pendientesPago ?? 0) > 0 ? 'var(--warning)' : 'var(--success)' }}>
-                {num(d?.pendientesPago ?? 0)}
+              <div className="dash-kpi-num" style={{ color: venc > 0 ? 'var(--danger)' : pv > 0 ? 'var(--warning)' : 'var(--success)' }}>
+                {num(docsAlert)}
               </div>
-              <span className="badge">{num(d?.activos ?? 0)} servicios</span>
+              <span className={`badge ${venc > 0 ? 'danger' : pv > 0 ? 'warning' : 'success'}`}>
+                {venc > 0 ? `${venc} vencido(s)` : pv > 0 ? `${pv} por vencer` : 'Docs OK'}
+              </span>
             </div>
-            <div className="muted" style={{ fontSize: '.73rem' }}>Servicios directos pendientes por pago</div>
+            <div className="muted" style={{ fontSize: '.73rem' }}>
+              Documentos legales · <b className="mono">{num(d?.pendientesPago ?? 0)}</b> serv. por pagar
+            </div>
             <div className="dash-t-foot">
               <span className="muted" style={{ fontSize: '.7rem' }}>{TIER_SHORT[lvl]}</span>
               <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate(w.ruta)}>
@@ -1156,7 +1208,9 @@ export function DashboardPage() {
         return (
           <>
             <div className="dash-kpi-num" style={{ color: '#06b6d4' }}>{num(d?.totalMes ?? 0)}</div>
-            <div className="muted" style={{ fontSize: '.73rem' }}>Recepciones de laboratorio este mes</div>
+            <div className="muted" style={{ fontSize: '.73rem' }}>
+              Recepciones este mes · <b className="mono">{num(d?.pesoMesKg ?? 0)} kg</b>
+            </div>
             {listCap > 0 && d && d.recientes.length > 0 && (
               <div className="dash-task-list" style={{ marginTop: '.25rem' }}>
                 {d.recientes.slice(0, listCap).map((r) => (
@@ -1231,11 +1285,13 @@ export function DashboardPage() {
         const d = snap.maquinaria;
         return (
           <>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '.45rem' }}>
-              <div className="dash-kpi-num">{num(d?.total ?? 0)}</div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '.45rem', flexWrap: 'wrap' }}>
+              <div className="dash-kpi-num" style={{ color: (d?.enTaller ?? 0) > 0 ? 'var(--warning)' : 'var(--success)' }}>
+                {num(d?.operativas ?? 0)}
+              </div>
               {(d?.enTaller ?? 0) > 0 && <span className="badge warning">{d?.enTaller} en taller</span>}
             </div>
-            <div className="muted" style={{ fontSize: '.73rem' }}>Equipos y vehículos registrados</div>
+            <div className="muted" style={{ fontSize: '.73rem' }}>Operativos de {num(d?.total ?? 0)} equipos registrados</div>
             <div className="dash-t-foot">
               <span className="muted" style={{ fontSize: '.7rem' }}>{TIER_SHORT[lvl]}</span>
               <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate(w.ruta)}>Ver flota →</button>
@@ -1244,10 +1300,14 @@ export function DashboardPage() {
         );
       }
       case 'kpi.delivery': {
+        const d = snap.delivery;
         return (
           <>
-            <div className="dash-kpi-num" style={{ color: '#38bdf8' }}>{num(snap.delivery?.activos ?? 0)}</div>
-            <div className="muted" style={{ fontSize: '.73rem' }}>Pedidos en ruta o pendientes</div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '.45rem', flexWrap: 'wrap' }}>
+              <div className="dash-kpi-num" style={{ color: '#38bdf8' }}>{num(d?.activos ?? 0)}</div>
+              {(d?.enRuta ?? 0) > 0 && <span className="badge info">{d?.enRuta} en ruta</span>}
+            </div>
+            <div className="muted" style={{ fontSize: '.73rem' }}>{num(d?.pendientes ?? 0)} por despachar · {num(d?.enRuta ?? 0)} en ruta</div>
             <div className="dash-t-foot">
               <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate(w.ruta)}>Abrir Delivery →</button>
             </div>
@@ -1255,10 +1315,11 @@ export function DashboardPage() {
         );
       }
       case 'kpi.cocina': {
+        const d = snap.cocina;
         return (
           <>
-            <div className="dash-kpi-num" style={{ color: '#34d399' }}>{num(snap.cocina?.movimientosHoy ?? 0)}</div>
-            <div className="muted" style={{ fontSize: '.73rem' }}>Movimientos registrados hoy</div>
+            <div className="dash-kpi-num" style={{ color: '#34d399' }}>{num(d?.platosHoy ?? 0)}</div>
+            <div className="muted" style={{ fontSize: '.73rem' }}>Platos servidos hoy ({num(d?.movimientosHoy ?? 0)} comida(s))</div>
             <div className="dash-t-foot">
               <button type="button" className="btn btn-xs btn-ghost" onClick={() => navigate(w.ruta)}>Abrir Cocina →</button>
             </div>
@@ -1425,15 +1486,19 @@ export function DashboardPage() {
   // Valores compactos para la app móvil nativa
   const mobileKpiChips = useMemo(() => {
     const out: Array<{ id: string; modulo: ModuleKey; icon: string; accent: string; label: string; value: string; ruta: string }> = [];
-    if (snap.compras) out.push({ id: 'kpi.compras', modulo: 'compras', icon: '🛒', accent: '#f59e0b', label: 'OC pendientes', value: num(snap.compras.pendientes), ruta: '/app/pedidos' });
+    if (snap.compras) out.push({ id: 'kpi.compras', modulo: 'compras', icon: '🛒', accent: '#f59e0b', label: 'OC en gestión', value: num(snap.compras.pendientes), ruta: '/app/pedidos?tab=oc' });
     if (snap.inventario) out.push({ id: 'kpi.inventario', modulo: 'inventario', icon: '📦', accent: '#10b981', label: 'Bajo mínimo', value: num(snap.inventario.criticos.length), ruta: '/app/inventario' });
     if (snap.combustible) out.push({ id: 'kpi.combustible', modulo: 'combustible', icon: '⛽', accent: '#f43f5e', label: 'Combustible', value: `${num(snap.combustible.totalLitros)} L`, ruta: '/app/combustible' });
     if (snap.tesoreria) out.push({ id: 'kpi.tesoreria', modulo: 'tesoreria', icon: '💱', accent: '#38bdf8', label: 'Por pagar', value: num(snap.tesoreria.porPagar), ruta: '/app/tesoreria?ver=porpagar' });
-    if (snap.administracion) out.push({ id: 'kpi.administracion', modulo: 'administracion', icon: '🏢', accent: '#818cf8', label: 'Serv. pend.', value: num(snap.administracion.pendientesPago), ruta: '/app/administracion' });
+    if (snap.administracion) out.push({ id: 'kpi.administracion', modulo: 'administracion', icon: '🏢', accent: '#818cf8', label: 'Docs alerta', value: num(snap.administracion.docsVencidos + snap.administracion.docsPorVencer), ruta: '/app/administracion' });
     if (snap.acopio) out.push({ id: 'kpi.acopio', modulo: 'acopio', icon: '🪨', accent: '#14b8a6', label: 'Casiterita', value: num(snap.acopio.abiertas), ruta: '/app/acopio' });
-    if (snap.recepciones) out.push({ id: 'kpi.recepciones', modulo: 'recepciones', icon: '🧪', accent: '#06b6d4', label: 'Lab (mes)', value: num(snap.recepciones.totalMes), ruta: '/app/recepciones' });
-    if (snap.retenciones) out.push({ id: 'kpi.retenciones', modulo: 'retenciones', icon: '🧾', accent: '#a78bfa', label: 'Retenciones', value: num(snap.retenciones.totalRegistradas), ruta: '/app/retenciones' });
+    if (snap.recepciones) out.push({ id: 'kpi.recepciones', modulo: 'recepciones', icon: '🧪', accent: '#06b6d4', label: 'Lab (mes)', value: `${num(snap.recepciones.pesoMesKg)} kg`, ruta: '/app/recepciones' });
+    if (snap.retenciones) out.push({ id: 'kpi.retenciones', modulo: 'retenciones', icon: '🧾', accent: '#a78bfa', label: 'Por retener', value: num(snap.retenciones.porRetener), ruta: '/app/retenciones' });
     if (snap.solicitud_pedido) out.push({ id: 'kpi.sp', modulo: 'solicitud_pedido', icon: '📝', accent: '#60a5fa', label: 'SP activas', value: num(snap.solicitud_pedido.enCurso), ruta: '/app/pedidos' });
+    if (snap.produccion) out.push({ id: 'kpi.produccion', modulo: 'produccion', icon: '🔥', accent: '#fb923c', label: 'Lotes activos', value: num(snap.produccion.activos), ruta: '/app/produccion' });
+    if (snap.maquinaria) out.push({ id: 'kpi.maquinaria', modulo: 'maquinaria', icon: '🚜', accent: '#eab308', label: 'Equipos oper.', value: num(snap.maquinaria.operativas), ruta: '/app/maquinaria' });
+    if (snap.delivery) out.push({ id: 'kpi.delivery', modulo: 'delivery', icon: '🛵', accent: '#38bdf8', label: 'Delivery', value: num(snap.delivery.activos), ruta: '/app/delivery' });
+    if (snap.cocina) out.push({ id: 'kpi.cocina', modulo: 'cocina', icon: '🍽️', accent: '#34d399', label: 'Platos hoy', value: num(snap.cocina.platosHoy), ruta: '/app/cocina' });
     return out;
   }, [snap]);
 
@@ -1810,9 +1875,13 @@ export function DashboardPage() {
             })()}
 
             {mobileKpiChips.length > 0 && (() => {
+              const heroChipId = layout.mobile.showHero
+                ? (mobileKpiChips.find((c) => c.id === principalWidget?.id) ?? mobileKpiChips[0])?.id
+                : null;
+              // Coherencia con PC: si el Principal ya está en el Hero superior, no se duplica abajo.
               const ordenados = layout.orden
                 .map((id) => mobileKpiChips.find((c) => c.id === id))
-                .filter((c): c is NonNullable<typeof c> => Boolean(c && !layout.ocultos.includes(c.id)));
+                .filter((c): c is NonNullable<typeof c> => Boolean(c && !layout.ocultos.includes(c.id) && c.id !== heroChipId));
               const visiblesMob = layout.mobile.maxKpis > 0 ? ordenados.slice(0, layout.mobile.maxKpis) : ordenados;
               if (visiblesMob.length === 0) return null;
               return (
