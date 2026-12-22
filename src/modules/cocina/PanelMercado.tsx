@@ -101,7 +101,7 @@ export function EcuacionMercado({
         {/* Tres cifras secundarias sobrias */}
         <button type="button" className="coc-econ-stat" onClick={() => setDetalle('consumo')}>
           <div className="coc-econ-stat-lbl">Consumo servido</div>
-          <div className="coc-econ-stat-val" style={{ color: 'var(--brand, #ff8a00)' }}>{money(costo.consumo)}</div>
+          <div className="coc-econ-stat-val" style={{ color: 'var(--primary)' }}>{money(costo.consumo)}</div>
           <div className="coc-econ-stat-sub">
             {num(ec.consumo)} und{base > 0 ? ` · ${num(Math.round(pConsumo * 10) / 10)}% disponible` : ''}
           </div>
@@ -109,7 +109,7 @@ export function EcuacionMercado({
 
         <button type="button" className="coc-econ-stat" onClick={() => setDetalle('queda')}>
           <div className="coc-econ-stat-lbl">{abierto ? 'Saldo en inventario' : 'Saldo al cierre'}</div>
-          <div className="coc-econ-stat-val" style={{ color: ec.queda <= 0 ? 'var(--danger)' : 'var(--success, #34d399)' }}>
+          <div className="coc-econ-stat-val" style={{ color: ec.queda <= 0 ? 'var(--danger)' : 'var(--success)' }}>
             {num(ec.queda)}
           </div>
           <div className="coc-econ-stat-sub">
@@ -173,17 +173,17 @@ export function EcuacionMercado({
           </button>
           <span>−</span>
           <button type="button" className="coc-eq-btn" onClick={() => setDetalle('consumo')}>
-            <span className="coc-eq-dot" style={{ background: 'var(--brand, #ff8a00)' }} />
+            <span className="coc-eq-dot" style={{ background: 'var(--primary)' }} />
             <strong className="mono">{num(ec.consumo)}</strong> consumo
           </button>
           <span>−</span>
           <button type="button" className="coc-eq-btn" onClick={() => setDetalle('mermas')}>
-            <span className="coc-eq-dot" style={{ background: 'var(--danger, #f87171)' }} />
+            <span className="coc-eq-dot" style={{ background: 'var(--danger)' }} />
             <strong className="mono">{num(ec.mermas)}</strong> mermas
           </button>
           <span>→</span>
           <button type="button" className="coc-eq-btn" onClick={() => setDetalle('queda')}>
-            <span className="coc-eq-dot" style={{ background: 'var(--success, #34d399)' }} />
+            <span className="coc-eq-dot" style={{ background: 'var(--success)' }} />
             <strong className="mono">{num(ec.queda)}</strong> {abierto ? 'saldo' : 'saldo final'}
           </button>
         </div>
@@ -267,11 +267,11 @@ function DetalleCifraModal({ cual, items, ec, costo, abierto, onClose }: {
 
   if (cual === 'costo') {
     return (
-      <Modal title="💲 Cálculo de costo por plato" size="md" onClose={onClose}>
+      <Modal className="coc-modal" title="💲 Cálculo de costo por plato" size="md" onClose={onClose}>
         <div className="coc-m-stats c3">
           <div className="coc-m-stat">
             <div className="coc-m-stat-lbl">Consumo servido</div>
-            <div className="coc-m-stat-val" style={{ color: 'var(--brand, #ff8a00)' }}>{money(costo.consumo)}</div>
+            <div className="coc-m-stat-val" style={{ color: 'var(--primary)' }}>{money(costo.consumo)}</div>
             <div className="coc-m-stat-sub">costo de artículos servidos</div>
           </div>
           <div className="coc-m-stat">
@@ -279,9 +279,9 @@ function DetalleCifraModal({ cual, items, ec, costo, abierto, onClose }: {
             <div className="coc-m-stat-val">{costo.platos != null ? num(costo.platos) : '—'}</div>
             <div className="coc-m-stat-sub">raciones registradas</div>
           </div>
-          <div className="coc-m-stat" style={{ borderColor: 'var(--brand, #ff8a00)' }}>
+          <div className="coc-m-stat" style={{ borderColor: 'var(--primary)' }}>
             <div className="coc-m-stat-lbl">Costo por plato</div>
-            <div className="coc-m-stat-val" style={{ color: 'var(--success, #34d399)' }}>
+            <div className="coc-m-stat-val" style={{ color: 'var(--success)' }}>
               {costo.porPlato != null ? money(costo.porPlato) : '—'}
             </div>
             <div className="coc-m-stat-sub">consumo ÷ platos</div>
@@ -298,7 +298,7 @@ function DetalleCifraModal({ cual, items, ec, costo, abierto, onClose }: {
   const x = EXPLICA[cual];
   const titulo = cual === 'queda' && !abierto ? 'Saldo al cierre' : x.titulo;
   return (
-    <Modal title={`🧮 ${titulo}`} size="lg" onClose={onClose}>
+    <Modal className="coc-modal" title={`🧮 ${titulo}`} size="lg" onClose={onClose}>
       <div className="coc-m-stats c2">
         <div className="coc-m-stat">
           <div className="coc-m-stat-lbl">Total del ciclo</div>
@@ -478,7 +478,7 @@ export function TablaDisponible({ items, soloDif, onSoloDif, onElegir, alCierre 
                 const dif = difPorProducto.get(r.producto_id);
                 const unidad = r.unidad ?? '';
                 const pct = r.disponible > 0 ? Math.max(0, Math.min(100, (r.queda / r.disponible) * 100)) : 0;
-                const fill = pct <= 15 ? 'var(--danger, #f87171)' : pct <= 35 ? 'var(--warning, #f59e0b)' : 'var(--success, #34d399)';
+                const fill = pct <= 15 ? 'var(--danger)' : pct <= 35 ? 'var(--warning)' : 'var(--success)';
                 return (
                   <Fragment key={r.producto_id}>
                     <tr
@@ -496,14 +496,14 @@ export function TablaDisponible({ items, soloDif, onSoloDif, onElegir, alCierre 
                         </div>
                       </td>
                       <td className="mono" style={{ textAlign: 'right' }}>{cifra(r.saldo_inicial)}</td>
-                      <td className="mono" style={{ textAlign: 'right', color: r.entradas ? 'var(--success, #34d399)' : undefined }}>
+                      <td className="mono" style={{ textAlign: 'right', color: r.entradas ? 'var(--success)' : undefined }}>
                         {r.entradas ? `+${num(r.entradas)}` : '·'}
                       </td>
                       <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>{cifra(r.disponible)}</td>
-                      <td className="mono" style={{ textAlign: 'right', color: r.consumo ? 'var(--brand, #ff8a00)' : undefined }}>
+                      <td className="mono" style={{ textAlign: 'right', color: r.consumo ? 'var(--primary)' : undefined }}>
                         {r.consumo ? `−${num(r.consumo)}` : '·'}
                       </td>
-                      <td className="mono" style={{ textAlign: 'right', color: r.mermas ? 'var(--danger, #f87171)' : undefined }}>
+                      <td className="mono" style={{ textAlign: 'right', color: r.mermas ? 'var(--danger)' : undefined }}>
                         {r.mermas ? `−${num(r.mermas)}` : '·'}
                       </td>
                       <td style={{ textAlign: 'right' }}>

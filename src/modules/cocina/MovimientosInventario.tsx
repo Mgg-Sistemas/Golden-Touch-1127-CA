@@ -80,7 +80,7 @@ export function MovimientosInventario({
       <div className="coc-m-stats" style={{ marginBottom: '.8rem' }}>
         <div className="coc-m-stat">
           <div className="coc-m-stat-lbl">+ Entradas</div>
-          <div className="coc-m-stat-val" style={{ color: 'var(--success, #34d399)' }}>{num(tot.entradas)}</div>
+          <div className="coc-m-stat-val" style={{ color: 'var(--success)' }}>{num(tot.entradas)}</div>
           <div className="coc-m-stat-sub">órdenes y compras</div>
         </div>
         <div className="coc-m-stat">
@@ -156,7 +156,7 @@ export function MovimientosInventario({
                       </td>
                       <td className="mono">{f.comprobante ?? '—'}</td>
                       <td>{f.nombre} {f.unidad && <span className="muted">· {f.unidad}</span>}</td>
-                      <td className="mono" style={{ textAlign: 'right', fontWeight: 700, color: entro ? 'var(--success, #34d399)' : 'var(--danger)' }}>
+                      <td className="mono" style={{ textAlign: 'right', fontWeight: 700, color: entro ? 'var(--success)' : 'var(--danger)' }}>
                         {entro ? '+' : '−'}{num(Math.abs(f.delta))}
                       </td>
                       <td className="muted" style={{ fontSize: '.79rem' }}>{f.detalle ?? '—'}</td>

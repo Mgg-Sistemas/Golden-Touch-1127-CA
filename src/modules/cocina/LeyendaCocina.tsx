@@ -68,15 +68,6 @@ const DUDAS: Entrada[] = [
       </>
     ),
   },
-  {
-    pregunta: '¿Para qué sirve «Corte de mercado»?',
-    respuesta: (
-      <>
-        Se utiliza al recibir una nueva compra. <strong>El saldo previo inicia el nuevo ciclo, sumado a la nueva entrada.</strong> El ciclo anterior
-        se conserva en <strong>Mercados cerrados</strong> mostrando únicamente sus entradas.
-      </>
-    ),
-  },
 ];
 
 /** Guía plegada con preguntas frecuentes del módulo en lenguaje neutro. */

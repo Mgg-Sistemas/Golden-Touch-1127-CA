@@ -24,16 +24,13 @@ import { descargarCocinaPdf } from './cocinaPdf';
 import { listAlertasMercadoPendientes, crearAlertaMercado, type AlertaMercado } from './alertasMercado.repository';
 import {
   getMercadoActivo, iniciarMercado, computeResumen, cerrarMercado, diasDelCiclo, detalleViverCiclo,
-  listMercadosCerrados, listRecepcionesDelCiclo, listRecepcionesEntre, previaCorte, reanclarCorte,
-  type Mercado, type ResumenViver, type TotalesMercado, type DetalleViverCiclo, type PreviaCorte,
+  listMercadosCerrados, listRecepcionesDelCiclo,
+  type Mercado, type ResumenViver, type TotalesMercado, type DetalleViverCiclo,
 } from './cocinaMercado.repository';
 import { LeyendaCocina } from './LeyendaCocina';
 import { avanceCierre, validarCierre } from './mercadoCierre';
 import { diaCaracas } from './comidaMovil';
-import {
-  claveRecepcion, comidasDelCiclo, cortePrevio, instanteAntesDe, motivoCorteValido, MOTIVO_CORTE_MIN, MOTIVO_CORTE_SUGERIDO,
-  type RecepcionCiclo,
-} from './mercadoCorte';
+import { comidasDelCiclo, type RecepcionCiclo } from './mercadoCorte';
 import { EcuacionMercado, TablaDisponible, type ReferenciaCostoPrevio } from './PanelMercado';
 import { MovimientosInventario } from './MovimientosInventario';
 import { diferenciasPorViver, explicarDiferencia } from './mercadoPanel';
@@ -74,8 +71,6 @@ function hoyISO(): string {
     timeZone: 'America/Caracas', year: 'numeric', month: '2-digit', day: '2-digit',
   }).format(new Date());
 }
-/** En el selector del corte: marca una compra del ciclo anterior (rehace el corte en vez de abrir otro mercado). */
-const PREFIJO_PREVIA = 'previa|';
 /** YYYY-MM-DD → DD-MM-AAAA (para etiquetas legibles). */
 function dmy(iso: string): string { const p = iso.split('-'); return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : iso; }
 function inicioSemana(iso: string): string {
@@ -98,6 +93,7 @@ export function CocinaPage() {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState<'none' | 'add' | 'resumen' | 'alerta' | 'historico' | 'control' | 'categorias' | 'dinamico'>('none');
   const [editando, setEditando] = useState<CocinaMovimiento | null>(null);
+  const [comidaDetalle, setComidaDetalle] = useState<CocinaMovimiento | null>(null);
   const [aEliminar, setAEliminar] = useState<CocinaMovimiento | null>(null);
   // Cuántas fotos tiene cada comida (las que se sacan desde la vista de teléfono).
   const [fotos, setFotos] = useState<Map<string, number>>(new Map());
@@ -119,22 +115,6 @@ export function CocinaPage() {
   const [emailCierre, setEmailCierre] = useState('');
   // Lista física (en papel) del mercado nuevo: hasta 4 fotos o 1 PDF, se sube al abrirlo.
   const [listaNueva, setListaNueva] = useState<File[]>([]);
-  // Corte de inventario (01/10/2026): cierra el ciclo, arranca el nuevo con el stock real y
-  // deja los anteriores en el histórico mostrando solo las entradas. Se ata al mercado para
-  // el que se abrió, como el cierre.
-  const [corteId, setCorteId] = useState<string | null>(null);
-  const [motivoCorte, setMotivoCorte] = useState(MOTIVO_CORTE_SUGERIDO);
-  const [cortando, setCortando] = useState(false);
-  // Metodología del corte: el saldo que estaba es el inicio del mercado nuevo, más lo nuevo.
-  // «Lo nuevo» es una compra recibida en el ciclo: se elige cuál (viene marcada la última).
-  const [recepciones, setRecepciones] = useState<RecepcionCiclo[]>([]);
-  // Si el mercado en curso nació de un corte «en el instante», se puede rehacer eligiendo
-  // la compra que ya había entrado: estas son las del ciclo que cerró ese corte.
-  const [anteriorCorte, setAnteriorCorte] = useState<Mercado | null>(null);
-  const [recPrevias, setRecPrevias] = useState<RecepcionCiclo[]>([]);
-  const [recSel, setRecSel] = useState('');
-  const [previa, setPrevia] = useState<PreviaCorte | null>(null);
-  const [errorPrevia, setErrorPrevia] = useState<string | null>(null);
   // Al entrar se ven las comidas del mercado en curso; las anteriores quedan a un clic.
   const [verAnteriores, setVerAnteriores] = useState(false);
   // El modal se ata al mercado que se estaba descartando, no a un booleano: si otra
@@ -291,13 +271,6 @@ export function CocinaPage() {
     [movsBase, fTipo, fBuscar, categoriaDe],
   );
 
-  // KPIs sincronizados con lo que muestra la tabla (mismos filtros: fecha, tipo y búsqueda).
-  // Antes eran «de hoy» y no reflejaban un movimiento cargado con fecha de servicio desfasada.
-  const resFiltrado = useMemo(() => resumirCocina(movsFiltrados), [movsFiltrados]);
-  // Etiqueta del período que resumen las tarjetas (según los filtros de fecha).
-  const notaPeriodo = fDesde && fHasta
-    ? (fDesde === fHasta ? (fDesde === hoyISO() ? 'hoy' : dmy(fDesde)) : `${dmy(fDesde)} – ${dmy(fHasta)}`)
-    : fDesde ? `desde ${dmy(fDesde)}` : fHasta ? `hasta ${dmy(fHasta)}` : soloCiclo ? 'mercado en curso' : 'todo el registro';
   // Víveres al 20% o menos de su mínimo (se avisa a Compras y se muestra aquí).
   const bajos = useMemo(() => viveresBajos(viveres), [viveres]);
 
@@ -419,70 +392,7 @@ export function CocinaPage() {
     finally { setCerrando(false); }
   }
 
-  // Al abrir el diálogo del corte se buscan las compras recibidas en el ciclo. Si el mercado
-  // nació de un corte «en el instante», también las del ciclo anterior (para rehacerlo).
-  useEffect(() => {
-    if (!corteId || !mercado || mercado.id !== corteId) return;
-    let vigente = true;
-    setRecepciones([]); setRecPrevias([]); setAnteriorCorte(null); setRecSel(''); setPrevia(null); setErrorPrevia(null);
-    (async () => {
-      const [propias, cerrados] = await Promise.all([listRecepcionesDelCiclo(mercado), listMercadosCerrados()]);
-      const anterior = cortePrevio(mercado, cerrados);
-      const previas = anterior ? await listRecepcionesEntre(anterior.inicio_at, mercado.inicio_at) : [];
-      if (!vigente) return;
-      setRecepciones(propias); setAnteriorCorte(anterior); setRecPrevias(previas);
-      setRecSel(propias[0] ? claveRecepcion(propias[0]) : previas[0] ? `${PREFIJO_PREVIA}${claveRecepcion(previas[0])}` : '');
-    })().catch((e) => { if (vigente) setErrorPrevia(e instanceof Error ? e.message : 'No se pudieron leer las compras del ciclo'); });
-    return () => { vigente = false; };
-    // Solo al abrir: el mercado cambia de referencia con cada recarga de Realtime.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [corteId]);
-  // La compra elegida. Si es del ciclo anterior, el corte se REHACE en vez de abrir otro mercado.
-  const rehacer = recSel.startsWith(PREFIJO_PREVIA);
-  const recElegida = useMemo(() => {
-    const clave = rehacer ? recSel.slice(PREFIJO_PREVIA.length) : recSel;
-    return (rehacer ? recPrevias : recepciones).find((r) => claveRecepcion(r) === clave) ?? null;
-  }, [recepciones, recPrevias, recSel, rehacer]);
-  const inicioNuevo = recElegida ? instanteAntesDe(recElegida.desde) : null;
-  // La cuenta con la que arrancaría el mercado nuevo, según la compra elegida.
-  useEffect(() => {
-    if (!corteId) return;
-    let vigente = true;
-    setPrevia(null); setErrorPrevia(null);
-    previaCorte(inicioNuevo)
-      .then((p) => { if (vigente) setPrevia(p); })
-      .catch((e) => { if (vigente) setErrorPrevia(e instanceof Error ? e.message : 'No se pudo calcular la cuenta del corte'); });
-    return () => { vigente = false; };
-  }, [corteId, inicioNuevo, recarga]);
-
-  // Corte de mercado: es un cierre que además deja los ciclos anteriores mostrando solo
-  // sus entradas. El saldo que estaba es el inicio del mercado nuevo, más lo nuevo.
-  async function ejecutarCorte() {
-    if (!mercado) return;
-    setCortando(true);
-    try {
-      if (rehacer) {
-        // El mercado en curso ya nació de un corte: se le aplica la metodología moviendo su
-        // inicio a cuando entró la compra. No se abre otro mercado.
-        if (!anteriorCorte || !inicioNuevo || !recElegida) return;
-        const m = await reanclarCorte(mercado, anteriorCorte, inicioNuevo, recElegida.ref);
-        toast(`Listo · ${m.numero ?? 'el mercado'} arranca con el saldo que había al entrar ${recElegida.ref}, más lo nuevo`, 'success');
-      } else {
-        if (!motivoCorteValido(motivoCorte)) return;
-        const cerrado = await cerrarMercado(mercado, actor, null, {
-          motivo: motivoCorte, porNombre: actorName, inicioNuevo, mercadoRef: recElegida?.ref ?? null,
-        });
-        toast(`Corte hecho · ${cerrado.numero ?? 'el mercado'} pasó al histórico (solo entradas) y el nuevo arranca con el saldo que había${recElegida ? ' más lo nuevo' : ''}`, 'success');
-      }
-      setSoloDif(false); setVerAnteriores(false);
-      notify('Corte de mercado en Cocina · el saldo que estaba es el inicio del mercado nuevo, más lo nuevo', 'success', { link: '#/app/cocina' });
-      setCorteId(null); setMotivoCorte(MOTIVO_CORTE_SUGERIDO);
-      await cargar();
-    } catch (e) { toast(e instanceof Error ? e.message : 'No se pudo hacer el corte', 'error'); }
-    finally { setCortando(false); }
-  }
-
-  // Inicio del mercado: lo decide una persona. La foto del stock se toma en este instante.
+  // Inicio del mercado: lo decide una persona. El saldo inicial se registra en este instante.
   async function iniciar() {
     setIniciando(true);
     try {
@@ -534,20 +444,26 @@ export function CocinaPage() {
             ]}
           />
           <MenuAcciones
-            label="Ciclo y gestión"
+            label="Gestión"
             icon="⚙"
             alinear="right"
             variant="outline"
             items={[
-              ...(canWrite && mercado ? [
-                { id: 'cerrar', label: 'Cerrar mercado…', icon: '🧾', onClick: () => { setFechaCierre(hoyISO()); setCerrandoId(mercado.id); } },
-                { id: 'corte', label: 'Corte de mercado…', icon: '✂', onClick: () => { setMotivoCorte(MOTIVO_CORTE_SUGERIDO); setCorteId(mercado.id); } },
-              ] : []),
               ...(canWrite ? [{ id: 'alerta', label: 'Solicitar reposición a Compras', icon: '🛒', onClick: () => setModal('alerta') }] : []),
               { id: 'categorias', label: 'Categorías de cocina', icon: '🏷', onClick: () => setModal('categorias') },
               ...(puedeVista('comidas') ? [{ id: 'movil', label: 'Ir a vista teléfono', icon: '📱', onClick: () => navigate('/app/cocina/telefono') }] : []),
             ]}
           />
+          {canWrite && mercado && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => { setFechaCierre(hoyISO()); setCerrandoId(mercado.id); }}
+              title="Cerrar el mercado actual y trasladar el saldo al siguiente ciclo"
+            >
+              🧾 Cerrar mercado
+            </button>
+          )}
           {canWrite && (
             <button type="button" className="btn btn-primary" onClick={() => { setTipoNuevoModal(null); setModal('add'); }}>
               + Registrar comida
@@ -558,7 +474,7 @@ export function CocinaPage() {
 
       {/* Sin mercado abierto */}
       {mercadoLeido && !mercado && !errorMercado && (
-        <div className="card coc-anim-2" style={{ marginBottom: '1rem', borderColor: 'var(--brand, #ff8a00)' }}>
+        <div className="card coc-anim-2" style={{ marginBottom: '1rem', borderColor: 'var(--primary)' }}>
           <div className="card-title"><span>Iniciar mercado</span></div>
           <p className="hint muted" style={{ marginTop: 0 }}>
             Actualmente no existe un mercado abierto. Al iniciar, el <strong>saldo actual en Inventario General</strong> se registra como saldo inicial y el ciclo permanece abierto hasta su cierre manual.
@@ -617,7 +533,7 @@ export function CocinaPage() {
                       <span>{t.icono} {t.label}</span>
                       <span className="coc-st coc-st-muted">Sin registrar</span>
                     </div>
-                    <div className="coc-slot-val" style={{ color: 'var(--muted)' }}>
+                    <div className="coc-slot-val" style={{ color: 'var(--text-muted)' }}>
                       {canWrite ? '+ Registrar' : 'Pendiente'}
                     </div>
                     <div className="coc-slot-sub">Pendiente de registro hoy</div>
@@ -630,7 +546,7 @@ export function CocinaPage() {
                   key={t.value}
                   type="button"
                   className={`coc-slot ${pendiente ? 'pending' : 'done'}`}
-                  onClick={() => (canWrite ? setEditando(m) : elegirTab('comidas'))}
+                  onClick={() => setComidaDetalle(m)}
                 >
                   <div className="coc-slot-top">
                     <span>{t.icono} {t.label}</span>
@@ -639,7 +555,7 @@ export function CocinaPage() {
                     </span>
                   </div>
                   <div className="coc-slot-val">
-                    {num(m.platos)} <span style={{ fontSize: '.74rem', fontWeight: 600, color: 'var(--muted)' }}>platos</span>
+                    {num(m.platos)} <span style={{ fontSize: '.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>platos</span>
                   </div>
                   <div className="coc-slot-sub">
                     {m.origen === 'telefono' ? '📱 Teléfono' : '🖥 PC'} · {money(Number(m.valor_total))}
@@ -758,7 +674,7 @@ export function CocinaPage() {
             className={`coc-triage-item ${porVerificar.length > 0 ? 'tone-warn' : 'tone-ok'}${effectiveTab === 'pendientes' ? ' active' : ''}`}
             onClick={() => elegirTab('pendientes', undefined, { scroll: true })}
           >
-            <span className="coc-triage-n" style={{ color: porVerificar.length > 0 ? 'var(--warning)' : 'var(--success, #34d399)' }}>
+            <span className="coc-triage-n" style={{ color: porVerificar.length > 0 ? 'var(--warning)' : 'var(--success)' }}>
               {porVerificar.length}
             </span>
             <div className="coc-triage-meta">
@@ -774,7 +690,7 @@ export function CocinaPage() {
             className={`coc-triage-item ${countReponer > 0 ? 'tone-danger' : 'tone-ok'}${effectiveTab === 'sugerencia' ? ' active' : ''}`}
             onClick={() => elegirTab('sugerencia', undefined, { scroll: true })}
           >
-            <span className="coc-triage-n" style={{ color: countReponer > 0 ? 'var(--danger)' : 'var(--success, #34d399)' }}>
+            <span className="coc-triage-n" style={{ color: countReponer > 0 ? 'var(--danger)' : 'var(--success)' }}>
               {countReponer}
             </span>
             <div className="coc-triage-meta">
@@ -794,7 +710,7 @@ export function CocinaPage() {
             className={`coc-triage-item ${difPorProducto.size > 0 ? 'tone-danger' : 'tone-ok'}${effectiveTab === 'existencias' && soloDif ? ' active' : ''}`}
             onClick={() => { setSoloDif(difPorProducto.size > 0); elegirTab('existencias', undefined, { scroll: true }); }}
           >
-            <span className="coc-triage-n" style={{ color: difPorProducto.size > 0 ? 'var(--danger)' : 'var(--success, #34d399)' }}>
+            <span className="coc-triage-n" style={{ color: difPorProducto.size > 0 ? 'var(--danger)' : 'var(--success)' }}>
               {difPorProducto.size}
             </span>
             <div className="coc-triage-meta">
@@ -810,7 +726,7 @@ export function CocinaPage() {
             className={`coc-triage-item tone-info${effectiveTab === 'kardex' ? ' active' : ''}`}
             onClick={() => elegirTab('kardex', '', { scroll: true })}
           >
-            <span className="coc-triage-n" style={{ color: '#38bdf8' }}>{num(mermasCiclo)}</span>
+            <span className="coc-triage-n" style={{ color: 'var(--info)' }}>{num(mermasCiclo)}</span>
             <div className="coc-triage-meta">
               <div className="coc-triage-lbl">Mermas y salidas</div>
               <div className="coc-triage-sub">und · excluidas del costo/plato</div>
@@ -894,7 +810,7 @@ export function CocinaPage() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '.48rem' }}>
                   {porVerificar.slice(0, 8).map((m) => (
                     <div key={m.id} className="coc-row-card">
-                      <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ minWidth: 0, flex: 1, cursor: 'pointer' }} onClick={() => setComidaDetalle(m)}>
                         <div style={{ fontSize: '.82rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '.4rem', flexWrap: 'wrap' }}>
                           <span>{TIPOS_COMIDA.find((t) => t.value === m.tipo_comida)?.icono} {labelTipoComida(m.tipo_comida)}</span>
                           <span className="mono muted" style={{ fontWeight: 500, fontSize: '.72rem' }}>{m.codigo ?? '—'}</span>
@@ -906,7 +822,7 @@ export function CocinaPage() {
                       </div>
                       <div style={{ display: 'flex', gap: '.35rem' }}>
                         {canWrite && (
-                          <button type="button" className="btn btn-sm btn-ghost" style={{ color: 'var(--success, #34d399)' }} onClick={() => void alternarVerificada(m)}>
+                          <button type="button" className="btn btn-sm btn-ghost" style={{ color: 'var(--success)' }} onClick={() => void alternarVerificada(m)}>
                             ✓ Verificar
                           </button>
                         )}
@@ -1013,128 +929,181 @@ export function CocinaPage() {
           </div>
         )}
 
-        {/* Pestaña · Comidas */}
+        {/* Pestaña · Comidas (diseño fiel al HTML aprobado: sin KPIs repetidos ni saltos de línea) */}
         {effectiveTab === 'comidas' && (
-          <div className="coc-panel-enter">
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '.75rem', margin: '0 0 .9rem' }}>
-              <KpiCard titulo="Platos" valor={num(resFiltrado.platos)} nota={`${resFiltrado.movimientos} registros · ${notaPeriodo}`} />
-              <KpiCard titulo="Consumo" valor={money(resFiltrado.valorTotal)} nota={`costo de artículos · ${notaPeriodo}`} destacado />
-              <KpiCard titulo="Promedio por plato" valor={money(resFiltrado.promedioPorPlato)} nota={notaPeriodo} />
-              <KpiCard titulo="Catálogo activo" valor={num(viveres.length)} nota="artículos disponibles" />
+          <div className="coc-panel-enter coc-table-panel">
+            <div className="coc-table-toolbar">
+              <div style={{ display: 'flex', gap: '.55rem', flexWrap: 'wrap', alignItems: 'flex-end', flex: 1 }}>
+                <div className="form-row" style={{ margin: 0 }}>
+                  <label style={{ fontSize: '.68rem' }}>Desde</label>
+                  <FechaInput value={fDesde} onChange={setFDesde} />
+                </div>
+                <div className="form-row" style={{ margin: 0 }}>
+                  <label style={{ fontSize: '.68rem' }}>Hasta</label>
+                  <FechaInput value={fHasta} onChange={setFHasta} />
+                </div>
+                <div className="form-row" style={{ margin: 0, minWidth: 175 }}>
+                  <label style={{ fontSize: '.68rem' }}>Servicio</label>
+                  <SearchSelect options={OPCIONES_TIPO} value={fTipo} onChange={(v) => setFTipo(v as TipoComida | '')}
+                    placeholder="Todos…" emptyText="Sin resultados" />
+                </div>
+                <div className="form-row" style={{ margin: 0, flex: '1 1 220px' }}>
+                  <label style={{ fontSize: '.68rem' }}>Buscar</label>
+                  <input className="input" value={fBuscar} onChange={(e) => setFBuscar(e.target.value)}
+                    placeholder="🔍 Artículo, código, servicio, responsable…" />
+                </div>
+                {(fDesde || fHasta || fTipo || fBuscar) && (
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setFDesde(''); setFHasta(''); setFTipo(''); setFBuscar(''); }}>
+                    ✕ Limpiar
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => descargarCocinaPdf({
+                  titulo: soloCiclo && mercado ? `Consumo · mercado ${mercado.numero ?? ''} en curso` : tituloRango(fDesde, fHasta),
+                  resumen: resumirCocina(movsFiltrados),
+                  movs: movsFiltrados,
+                }).catch(() => toast('No se pudo generar el PDF', 'error'))}
+              >
+                ↓ Reporte PDF
+              </button>
             </div>
 
-      {/* Filtros de la tabla de comidas */}
-      <div className="card" style={{ marginBottom: '1rem' }}>
-        <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <div className="form-row" style={{ margin: 0 }}>
-            <label style={{ fontSize: '.72rem' }}>Desde</label>
-            <FechaInput value={fDesde} onChange={setFDesde} />
-          </div>
-          <div className="form-row" style={{ margin: 0 }}>
-            <label style={{ fontSize: '.72rem' }}>Hasta</label>
-            <FechaInput value={fHasta} onChange={setFHasta} />
-          </div>
-          <div className="form-row" style={{ margin: 0, minWidth: 190 }}>
-            <label style={{ fontSize: '.72rem' }}>Tipo de movimiento</label>
-            <SearchSelect options={OPCIONES_TIPO} value={fTipo} onChange={(v) => setFTipo(v as TipoComida | '')}
-              placeholder="Escribe el tipo…" emptyText="Ningún tipo con ese nombre" />
-          </div>
-          <div className="form-row" style={{ margin: 0, flex: '1 1 260px' }}>
-            <label style={{ fontSize: '.72rem' }}>Búsqueda general</label>
-            <input className="input" value={fBuscar} onChange={(e) => setFBuscar(e.target.value)}
-              placeholder="🔍 producto, categoría, comida, quién, fecha, nota, código, cantidad…"
-              title="Busca sin acentos. Con varias palabras, deben aparecer todas (p. ej. «pollo almuerzo ana»)." />
-          </div>
-          {(fDesde || fHasta || fTipo || fBuscar) && (
-            <button className="btn btn-ghost" onClick={() => { setFDesde(''); setFHasta(''); setFTipo(''); setFBuscar(''); }}>✕ Limpiar</button>
-          )}
-          <button className="btn btn-ghost" style={{ marginLeft: 'auto' }}
-            onClick={() => descargarCocinaPdf({ titulo: soloCiclo && mercado ? `Consumo · mercado ${mercado.numero ?? ''} en curso` : tituloRango(fDesde, fHasta), resumen: resumirCocina(movsFiltrados), movs: movsFiltrados }).catch(() => toast('No se pudo generar el PDF', 'error'))}>
-            ↓ Reporte PDF
-          </button>
-        </div>
-      </div>
+            <div className="coc-table-meta">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
+                <strong>Comidas del ciclo</strong>
+                <span className="coc-st coc-st-muted">{movsFiltrados.length} registros</span>
+                {mercado && !fDesde && !fHasta && anteriores > 0 && (
+                  <span className="muted" style={{ fontSize: '.74rem' }}>
+                    {verAnteriores
+                      ? '· incluye ciclos anteriores'
+                      : `· ${num(anteriores)} de ciclos anteriores ocultos`}
+                  </span>
+                )}
+              </div>
+              {mercado && !fDesde && !fHasta && anteriores > 0 && (
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setVerAnteriores((v) => !v)}>
+                  {verAnteriores ? 'Solo ciclo actual' : 'Incluir ciclos anteriores'}
+                </button>
+              )}
+            </div>
 
-      {/* Se parte del mercado en curso (01/10/2026): las comidas anteriores quedan a un clic. */}
-      {mercado && !fDesde && !fHasta && anteriores > 0 && (
-        <div className="muted" style={{ fontSize: '.8rem', margin: '-.4rem 0 .8rem' }}>
-          {verAnteriores
-            ? <>Se muestran <strong>todas</strong> las comidas registradas, también las de mercados anteriores.</>
-            : <>Se muestran las comidas del <strong>mercado en curso</strong> (desde {dateTime(mercado.inicio_at)}). Hay {num(anteriores)} de mercados anteriores.</>}
-          <button className="btn btn-sm btn-ghost" style={{ marginLeft: '.4rem' }} onClick={() => setVerAnteriores((v) => !v)}>
-            {verAnteriores ? 'Solo el mercado en curso' : 'Ver también las anteriores'}
-          </button>
-        </div>
-      )}
-
-      {/* Tabla de comidas servidas, por tipo */}
-      {loading ? (
-        <div className="card"><CargaModulo tipo="tabla" etiqueta="Cargando comidas" /></div>
-      ) : movsFiltrados.length === 0 ? (
-        <div className="card"><EmptyState message={soloCiclo && !fTipo && !fBuscar ? 'Todavía no hay comidas registradas en este mercado.' : 'No hay movimientos de cocina con esos filtros.'} icon="🍽" /></div>
-      ) : (
-        <div className="card">
-          <div className="table-wrap">
-            <table className="table" style={{ fontSize: '.86rem' }}>
-              <thead><tr>
-                <th>Código</th><th>Tipo de comida</th><th>Fecha / Hora</th>
-                <th style={{ textAlign: 'right' }}>Platos</th><th style={{ textAlign: 'right' }}>Valor</th>
-                <th style={{ textAlign: 'right' }}>Prom./plato</th>
-                <th>Víveres</th>{canWrite && <th></th>}
-              </tr></thead>
-              <tbody>
-                {movsFiltrados.map((m) => {
-                  const tc = TIPOS_COMIDA.find((t) => t.value === m.tipo_comida);
-                  return (
-                    <tr key={m.id}>
-                      <td className="mono">
-                        {m.codigo ?? '—'}
-                        {m.origen === 'telefono' && <span title="Cargada desde la vista de teléfono"> 📱</span>}
-                        {(fotos.get(m.id) ?? 0) > 0 && <span className="muted" title="Fotos de la comida: se ven al editar"> 📎{fotos.get(m.id)}</span>}
-                      </td>
-                      <td>
-                        <span className="badge">{tc?.icono} {labelTipoComida(m.tipo_comida)}</span>
-                        {m.verificado_at && <span className="badge success" style={{ marginLeft: '.3rem' }} title={`Verificada por ${quienSync(null, m.verificado_por) || '—'} · ${dateTime(m.verificado_at)}`}>✔ Verificada</span>}
-                      </td>
-                      <td>
-                        {dateTime(m.at)}
-                        {m.actor_name ? <div className="muted" style={{ fontSize: '.74rem' }}><Quien nombre={m.actor_name} correo={m.actor} /></div> : null}
-                      </td>
-                      <td className="mono" style={{ textAlign: 'right' }}>{num(m.platos)}</td>
-                      <td className="mono" style={{ textAlign: 'right' }}>{money(Number(m.valor_total))}</td>
-                      <td className="mono" style={{ textAlign: 'right', fontWeight: 600 }}>{Number(m.platos) > 0 ? money(Number(m.valor_total) / Number(m.platos)) : '—'}</td>
-                      <td className="muted" style={{ fontSize: '.78rem' }}>
-                        {(m.items ?? []).map((i) => `${num(i.cantidad)} ${i.nombre}`).join(' · ')}
-                        {m.nota ? <div>📝 {m.nota}</div> : null}
-                      </td>
-                      {canWrite && (
-                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <button className="btn btn-sm btn-ghost" style={m.verificado_at ? { color: 'var(--success)' } : undefined}
-                            title={m.verificado_at ? 'Verificada: toca para quitar la marca' : 'Marcar como verificada (ya la revisaste)'}
-                            onClick={() => void alternarVerificada(m)}>{m.verificado_at ? '✔' : '☐'}</button>
-                          <button className="btn btn-sm btn-ghost" title="Editar movimiento (tipo, platos, víveres, cantidades, nota, fecha y fotos)" onClick={() => setEditando(m)}>✏</button>
-                          <button className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }} title="Eliminar" onClick={() => setAEliminar(m)}>🗑</button>
-                        </td>
-                      )}
+            {loading ? (
+              <div style={{ padding: '1rem' }}><CargaModulo tipo="tabla" etiqueta="Cargando comidas" /></div>
+            ) : movsFiltrados.length === 0 ? (
+              <div style={{ padding: '1.25rem' }}>
+                <EmptyState message={soloCiclo && !fTipo && !fBuscar ? 'No hay comidas registradas en este mercado.' : 'No hay registros que coincidan con los filtros.'} icon="🍽" />
+              </div>
+            ) : (
+              <div className="table-wrap">
+                <table className="coc-table">
+                  <thead>
+                    <tr>
+                      <th>Servicio</th>
+                      <th>Fecha / Hora</th>
+                      <th>Origen</th>
+                      <th className="coc-r">Platos</th>
+                      <th className="coc-r">Valor</th>
+                      <th className="coc-r">$/plato</th>
+                      <th>Artículos</th>
+                      <th>Estado</th>
+                      {canWrite && <th className="coc-r">Acciones</th>}
                     </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot><tr>
-                <td colSpan={3} style={{ textAlign: 'right', fontWeight: 700 }}>Total ({movsFiltrados.length})</td>
-                <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>{num(movsFiltrados.reduce((a, m) => a + (Number(m.platos) || 0), 0))}</td>
-                <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>{money(movsFiltrados.reduce((a, m) => a + (Number(m.valor_total) || 0), 0))}</td>
-                {(() => {
-                  const tp = movsFiltrados.reduce((a, m) => a + (Number(m.platos) || 0), 0);
-                  const tv = movsFiltrados.reduce((a, m) => a + (Number(m.valor_total) || 0), 0);
-                  return <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>{tp > 0 ? money(tv / tp) : '—'}</td>;
-                })()}
-                <td colSpan={canWrite ? 2 : 1}></td>
-              </tr></tfoot>
-            </table>
-          </div>
-        </div>
-      )}
+                  </thead>
+                  <tbody>
+                    {movsFiltrados.map((m) => {
+                      const tc = TIPOS_COMIDA.find((t) => t.value === m.tipo_comida);
+                      const nFotos = fotos.get(m.id) ?? 0;
+                      return (
+                        <tr key={m.id} className="clickable" onClick={() => setComidaDetalle(m)}>
+                          <td className="coc-nw">
+                            <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '.3rem' }}>
+                              <span>{tc?.icono}</span>
+                              <span>{labelTipoComida(m.tipo_comida)}</span>
+                            </strong>
+                            <div className="mono muted" style={{ fontSize: '.69rem', marginTop: 1 }}>
+                              {m.codigo ?? '—'}
+                            </div>
+                          </td>
+                          <td className="coc-nw">
+                            <div>{dateTime(m.at)}</div>
+                            {m.actor_name && (
+                              <div className="muted" style={{ fontSize: '.69rem', marginTop: 1 }}>
+                                <Quien nombre={m.actor_name} correo={m.actor} />
+                              </div>
+                            )}
+                          </td>
+                          <td className="coc-nw">
+                            <span>{m.origen === 'telefono' ? '📱 Teléfono' : '🖥 PC'}</span>
+                            {nFotos > 0 && <span className="muted" style={{ fontSize: '.72rem' }}> · 📎{nFotos}</span>}
+                          </td>
+                          <td className="coc-r mono coc-nw"><strong>{num(m.platos)}</strong></td>
+                          <td className="coc-r mono coc-nw">{money(Number(m.valor_total))}</td>
+                          <td className="coc-r mono coc-nw" style={{ color: 'var(--primary)', fontWeight: 700 }}>
+                            {Number(m.platos) > 0 ? money(Number(m.valor_total) / Number(m.platos)) : '—'}
+                          </td>
+                          <td>
+                            <div className="coc-items-preview" title={(m.items ?? []).map((i) => `${num(i.cantidad)} ${i.nombre}`).join(' · ')}>
+                              {(m.items ?? []).length ? (m.items ?? []).map((i) => `${num(i.cantidad)} ${i.nombre}`).join(' · ') : '—'}
+                            </div>
+                          </td>
+                          <td className="coc-nw">
+                            <span
+                              className={`coc-st ${m.verificado_at ? 'coc-st-ok' : 'coc-st-warn'}`}
+                              title={m.verificado_at ? `Verificada por ${quienSync(null, m.verificado_por) || '—'} · ${dateTime(m.verificado_at)}` : 'Pendiente de verificación'}
+                            >
+                              {m.verificado_at ? '✓ Verificada' : '⏳ Pendiente'}
+                            </span>
+                          </td>
+                          {canWrite && (
+                            <td className="coc-r coc-nw" onClick={(e) => e.stopPropagation()}>
+                              <span className="coc-acts">
+                                <button
+                                  type="button"
+                                  className={`btn btn-sm ${m.verificado_at ? 'btn-ghost' : 'btn-ok'}`}
+                                  style={m.verificado_at ? undefined : { color: 'var(--success)', borderColor: 'color-mix(in srgb, var(--success) 35%, transparent)' }}
+                                  title={m.verificado_at ? 'Quitar verificación' : 'Marcar como verificada'}
+                                  onClick={() => void alternarVerificada(m)}
+                                >
+                                  {m.verificado_at ? 'Quitar' : '✓ Verificar'}
+                                </button>
+                                <button type="button" className="btn btn-sm btn-ghost" title="Editar registro" onClick={() => setEditando(m)}>
+                                  Editar
+                                </button>
+                                <button type="button" className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }} title="Eliminar registro" onClick={() => setAEliminar(m)}>
+                                  ✕
+                                </button>
+                              </span>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={3} style={{ textAlign: 'right', fontWeight: 700 }}>Total ({movsFiltrados.length})</td>
+                      <td className="coc-r mono" style={{ fontWeight: 700 }}>
+                        {num(movsFiltrados.reduce((a, m) => a + (Number(m.platos) || 0), 0))}
+                      </td>
+                      <td className="coc-r mono" style={{ fontWeight: 700 }}>
+                        {money(movsFiltrados.reduce((a, m) => a + (Number(m.valor_total) || 0), 0))}
+                      </td>
+                      <td className="coc-r mono" style={{ fontWeight: 700, color: 'var(--primary)' }}>
+                        {(() => {
+                          const tp = movsFiltrados.reduce((a, m) => a + (Number(m.platos) || 0), 0);
+                          const tv = movsFiltrados.reduce((a, m) => a + (Number(m.valor_total) || 0), 0);
+                          return tp > 0 ? money(tv / tp) : '—';
+                        })()}
+                      </td>
+                      <td colSpan={canWrite ? 3 : 2} />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
           </div>
         )}
         </div>
@@ -1171,7 +1140,7 @@ export function CocinaPage() {
         <MercadosHistoricoModal canWrite={canWrite} onClose={() => setModal('none')} />
       )}
       {modal === 'alerta' && (
-        <Modal title="🛒 Solicitar reposición a Compras" size="md" onClose={() => !enviandoAlerta && setModal('none')} footer={
+        <Modal className="coc-modal" title="🛒 Solicitar reposición a Compras" size="md" onClose={() => !enviandoAlerta && setModal('none')} footer={
           <>
             <button type="button" className="btn btn-ghost" onClick={() => setModal('none')} disabled={enviandoAlerta}>Cancelar</button>
             <button type="button" className="btn btn-warning" onClick={() => void enviarAlertaMercado()} disabled={enviandoAlerta}>
@@ -1201,9 +1170,114 @@ export function CocinaPage() {
           confirmText="Eliminar" onCancel={() => setAEliminar(null)} onConfirm={() => confirmarEliminar(aEliminar)} />
       )}
 
+      {/* Modal estructurado de detalle de una comida (fiel al HTML aprobado) */}
+      {comidaDetalle && (
+        <Modal
+          className="coc-modal"
+          title={`${TIPOS_COMIDA.find((t) => t.value === comidaDetalle.tipo_comida)?.icono ?? '🍽'} ${labelTipoComida(comidaDetalle.tipo_comida)} · ${comidaDetalle.codigo ?? '—'}`}
+          size="md"
+          onClose={() => setComidaDetalle(null)}
+          footer={
+            <>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setComidaDetalle(null)}>Cerrar</button>
+              {canWrite && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    style={{ color: 'var(--danger)' }}
+                    onClick={() => { const x = comidaDetalle; setComidaDetalle(null); setAEliminar(x); }}
+                  >
+                    Eliminar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    onClick={() => { const x = comidaDetalle; setComidaDetalle(null); setEditando(x); }}
+                  >
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => { const x = comidaDetalle; setComidaDetalle(null); void alternarVerificada(x); }}
+                  >
+                    {comidaDetalle.verificado_at ? 'Quitar verificación' : '✓ Marcar verificada'}
+                  </button>
+                </>
+              )}
+            </>
+          }
+        >
+          <div className="coc-m-badges">
+            <span className={`coc-st ${comidaDetalle.verificado_at ? 'coc-st-ok' : 'coc-st-warn'}`}>
+              {comidaDetalle.verificado_at ? '✓ Verificada' : '⏳ Por verificar'}
+            </span>
+            <span className="coc-st coc-st-muted">
+              {comidaDetalle.origen === 'telefono' ? '📱 Registrada desde teléfono' : '🖥 Registrada en PC'}
+            </span>
+            {comidaDetalle.actor_name && (
+              <span className="coc-st coc-st-muted">
+                👤 <Quien nombre={comidaDetalle.actor_name} correo={comidaDetalle.actor} />
+              </span>
+            )}
+            {(fotos.get(comidaDetalle.id) ?? 0) > 0 && (
+              <span className="coc-st coc-st-info">📎 {fotos.get(comidaDetalle.id)} adjunto(s)</span>
+            )}
+          </div>
+
+          <div className="coc-m-stats c3">
+            <div className="coc-m-stat">
+              <div className="coc-m-stat-lbl">Platos servidos</div>
+              <div className="coc-m-stat-val">{num(comidaDetalle.platos)}</div>
+              <div className="coc-m-stat-sub">personas</div>
+            </div>
+            <div className="coc-m-stat">
+              <div className="coc-m-stat-lbl">Valor total</div>
+              <div className="coc-m-stat-val" style={{ color: 'var(--primary)' }}>{money(Number(comidaDetalle.valor_total))}</div>
+              <div className="coc-m-stat-sub">costo de artículos</div>
+            </div>
+            <div className="coc-m-stat">
+              <div className="coc-m-stat-lbl">Costo / plato</div>
+              <div className="coc-m-stat-val" style={{ color: 'var(--success)' }}>
+                {Number(comidaDetalle.platos) > 0 ? money(Number(comidaDetalle.valor_total) / Number(comidaDetalle.platos)) : '—'}
+              </div>
+              <div className="coc-m-stat-sub">promedio</div>
+            </div>
+          </div>
+
+          <div className="coc-m-list">
+            <div className="coc-m-list-head">
+              Artículos descontados de Inventario General ({(comidaDetalle.items ?? []).length})
+            </div>
+            {(comidaDetalle.items ?? []).length === 0 ? (
+              <div className="coc-m-empty">Sin artículos registrados en esta comida.</div>
+            ) : (
+              (comidaDetalle.items ?? []).map((it, idx) => (
+                <div key={`${it.producto_id}-${idx}`} className="coc-m-list-row">
+                  <span>{it.nombre}</span>
+                  <strong className="mono">{num(it.cantidad)} {it.unidad ?? ''}</strong>
+                </div>
+              ))
+            )}
+          </div>
+
+          {comidaDetalle.nota && (
+            <div className="coc-m-callout info">
+              <strong>Nota:</strong> {comidaDetalle.nota}
+            </div>
+          )}
+
+          <div className="coc-m-callout info" style={{ marginBottom: 0 }}>
+            Fecha de registro: <strong>{dateTime(comidaDetalle.at)}</strong>. Si el registro se edita desde el teléfono, la marca de <strong>Verificada</strong> se reinicia para nueva revisión.
+          </div>
+        </Modal>
+      )}
+
       {/* Ficha estructurada de balance y movimientos del artículo */}
       {detalleViver && (
         <Modal
+          className="coc-modal"
           title={detalleViver.item.nombre}
           size="lg"
           onClose={() => setDetalleViver(null)}
@@ -1243,12 +1317,12 @@ export function CocinaPage() {
                   </div>
                   <div className="coc-m-stat">
                     <div className="coc-m-stat-lbl">+ Entradas</div>
-                    <div className="coc-m-stat-val" style={{ color: 'var(--success, #34d399)' }}>+{num(it.entradas)}</div>
+                    <div className="coc-m-stat-val" style={{ color: 'var(--success)' }}>+{num(it.entradas)}</div>
                     <div className="coc-m-stat-sub">compras</div>
                   </div>
                   <div className="coc-m-stat">
                     <div className="coc-m-stat-lbl">− Consumo</div>
-                    <div className="coc-m-stat-val" style={{ color: 'var(--brand, #ff8a00)' }}>−{num(it.consumo)}</div>
+                    <div className="coc-m-stat-val" style={{ color: 'var(--primary)' }}>−{num(it.consumo)}</div>
                     <div className="coc-m-stat-sub">comidas</div>
                   </div>
                   <div className="coc-m-stat">
@@ -1266,7 +1340,7 @@ export function CocinaPage() {
                   <div className="coc-m-compare-sep">{dif ? `Dif. ${dif.diferencia > 0 ? '+' : ''}${num(dif.diferencia)}` : '='}</div>
                   <div className="coc-m-compare-col">
                     <div className="coc-m-compare-lbl">Saldo en Inventario</div>
-                    <div className="coc-m-compare-val mono" style={{ color: dif ? 'var(--danger)' : 'var(--success, #34d399)' }}>
+                    <div className="coc-m-compare-val mono" style={{ color: dif ? 'var(--danger)' : 'var(--success)' }}>
                       {num(it.queda)} <span className="muted" style={{ fontSize: '.75rem' }}>{u}</span>
                     </div>
                   </div>
@@ -1289,167 +1363,132 @@ export function CocinaPage() {
             <CargaModulo tipo="formulario" etiqueta="Cargando detalle" />
           ) : (
             <>
-              <h4 style={{ margin: '.6rem 0 .35rem', color: 'var(--primary-3, #2ecc71)' }}>Entradas ({detalleViver.det.entradas.length})</h4>
-              {!detalleViver.det.entradas.length ? (
-                <p className="muted" style={{ margin: 0 }}>Sin entradas en este ciclo.</p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '.25rem' }}>
-                  {detalleViver.det.entradas.map((e, i) => (
-                    <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: '.5rem', borderBottom: '1px solid var(--border)', paddingBottom: '.25rem', fontSize: '.83rem' }}>
+              <div className="coc-m-list">
+                <div className="coc-m-sec-head" style={{ color: 'var(--success)' }}>
+                  <span>Entradas</span>
+                  <span>{detalleViver.det.entradas.length}</span>
+                </div>
+                {!detalleViver.det.entradas.length ? (
+                  <div className="coc-m-empty">Sin entradas registradas en este ciclo.</div>
+                ) : (
+                  detalleViver.det.entradas.map((e, i) => (
+                    <div key={i} className="coc-m-list-row">
                       <span className="muted">{dateTime(e.fecha)}{e.ref ? <> · <span className="mono">{e.ref}</span></> : null}</span>
-                      <span className="mono" style={{ color: 'var(--primary-3, #2ecc71)', whiteSpace: 'nowrap' }}>+{num(e.cantidad)} {detalleViver.item.unidad ?? ''}</span>
+                      <strong className="mono" style={{ color: 'var(--success)', whiteSpace: 'nowrap' }}>+{num(e.cantidad)} {detalleViver.item.unidad ?? ''}</strong>
                     </div>
-                  ))}
+                  ))
+                )}
+              </div>
+
+              <div className="coc-m-list">
+                <div className="coc-m-sec-head" style={{ color: 'var(--primary)' }}>
+                  <span>Consumos</span>
+                  <span>{detalleViver.det.consumos.length}</span>
                 </div>
-              )}
-              <h4 style={{ margin: '.8rem 0 .35rem', color: 'var(--danger)' }}>Consumos ({detalleViver.det.consumos.length})</h4>
-              {!detalleViver.det.consumos.length ? (
-                <p className="muted" style={{ margin: 0 }}>Sin consumos de este víver en el ciclo.</p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '.25rem' }}>
-                  {detalleViver.det.consumos.map((c, i) => (
-                    <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: '.5rem', borderBottom: '1px solid var(--border)', paddingBottom: '.25rem', fontSize: '.83rem' }}>
+                {!detalleViver.det.consumos.length ? (
+                  <div className="coc-m-empty">Sin consumos registrados en este ciclo.</div>
+                ) : (
+                  detalleViver.det.consumos.map((c, i) => (
+                    <div key={i} className="coc-m-list-row">
                       <span><span className="mono">{c.codigo ?? '—'}</span> · {labelTipoComida(c.tipo_comida ?? '')} · <span className="muted">{dateTime(c.fecha)}</span></span>
-                      <span className="mono" style={{ color: 'var(--danger)', whiteSpace: 'nowrap' }}>
+                      <strong className="mono" style={{ color: 'var(--primary)', whiteSpace: 'nowrap' }}>
                         −{num(c.cantidad)} {detalleViver.item.unidad ?? ''} <span className="muted">· {money(c.valor)}</span>
-                      </span>
+                      </strong>
                     </div>
-                  ))}
+                  ))
+                )}
+              </div>
+
+              <div className="coc-m-list" style={{ marginBottom: 0 }}>
+                <div className="coc-m-sec-head" style={{ color: 'var(--danger)' }}>
+                  <span>Mermas y salidas</span>
+                  <span>{detalleViver.det.mermas.length}</span>
                 </div>
-              )}
-              <h4 style={{ margin: '.8rem 0 .35rem', color: 'var(--warning)' }}>Mermas / salidas ({detalleViver.det.mermas.length})</h4>
-              {!detalleViver.det.mermas.length ? (
-                <p className="muted" style={{ margin: 0 }}>Sin mermas ni salidas de este víver en el ciclo.</p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '.25rem' }}>
-                  {detalleViver.det.mermas.map((s, i) => (
-                    <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: '.5rem', borderBottom: '1px solid var(--border)', paddingBottom: '.25rem', fontSize: '.83rem' }}>
-                      {/* El motivo tal como se escribió: es lo que explica la pérdida. */}
+                {!detalleViver.det.mermas.length ? (
+                  <div className="coc-m-empty">Sin mermas ni salidas registradas en este ciclo.</div>
+                ) : (
+                  detalleViver.det.mermas.map((s, i) => (
+                    <div key={i} className="coc-m-list-row">
                       <span>
-                        <span className="badge" style={{ fontSize: '.66rem' }}>{s.tipo}</span>{' '}
-                        {s.detalle ?? <span className="muted">sin motivo escrito</span>}
+                        <span className="coc-st coc-st-muted" style={{ marginRight: '.35rem' }}>{s.tipo}</span>
+                        {s.detalle ?? <span className="muted">sin motivo</span>}
                         <span className="muted"> · {dateTime(s.fecha)}{s.actor ? <> · <Quien correo={s.actor} /></> : ''}</span>
                       </span>
-                      <span className="mono" style={{ color: 'var(--warning)', whiteSpace: 'nowrap' }}>−{num(s.cantidad)} {detalleViver.item.unidad ?? ''}</span>
+                      <strong className="mono" style={{ color: 'var(--danger)', whiteSpace: 'nowrap' }}>−{num(s.cantidad)} {detalleViver.item.unidad ?? ''}</strong>
                     </div>
-                  ))}
-                </div>
-              )}
+                  ))
+                )}
+              </div>
             </>
           )}
         </Modal>
       )}
 
-      {/* Corte de mercado (01/10/2026): el saldo que estaba es el inicio del nuevo, más lo nuevo. */}
-      {corteId && mercado && mercado.id === corteId && (
-        <Modal title="✂ Corte: saldo anterior + mercado nuevo" size="md" onClose={() => !cortando && setCorteId(null)} footer={
-          <>
-            <button className="btn btn-ghost" onClick={() => setCorteId(null)} disabled={cortando}>Cancelar</button>
-            <button className="btn btn-primary" onClick={() => void ejecutarCorte()}
-              disabled={cortando || !previa || (!rehacer && !motivoCorteValido(motivoCorte))}>
-              {cortando ? 'Aplicando…' : rehacer ? `✂ Aplicar a ${mercado.numero ?? 'este mercado'}` : '✂ Hacer el corte'}
-            </button>
-          </>
-        }>
-          <p style={{ marginTop: 0 }}>
-            <strong>El saldo que estaba es el inicio del mercado nuevo, más lo nuevo.</strong>{' '}
-            {rehacer
-              ? <>El mercado <strong>{mercado.numero ?? ''}</strong> nació de un corte con todo dentro del saldo. Al elegir la compra que ya había entrado, <strong>no se abre otro mercado</strong>: este pasa a arrancar cuando entró la compra, con lo que había, y la compra cuenta como entrada.</>
-              : <>El mercado <strong>{mercado.numero ?? ''}</strong> se cierra en el momento en que entró la compra, y el nuevo abre ahí: arranca con lo que había y la compra cuenta como entrada.</>}
-          </p>
-          <div className="form-row">
-            <label>¿Cuál es el mercado nuevo?</label>
-            <select id="corte-mercado-nuevo" className="select" value={recSel} onChange={(e) => setRecSel(e.target.value)} disabled={cortando}>
-              {recepciones.length > 0 && (
-                <optgroup label={`Compras recibidas en ${mercado.numero ?? 'este mercado'} (cierra y abre uno nuevo)`}>
-                  {recepciones.map((r) => (
-                    <option key={claveRecepcion(r)} value={claveRecepcion(r)}>
-                      {r.ref} · {dateTime(r.desde)} · {num(r.viveres)} víveres · {num(r.unidades)} und
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {recPrevias.length > 0 && (
-                <optgroup label={`Compras que entraron antes del corte (se aplica a ${mercado.numero ?? 'este mercado'})`}>
-                  {recPrevias.map((r) => (
-                    <option key={`${PREFIJO_PREVIA}${claveRecepcion(r)}`} value={`${PREFIJO_PREVIA}${claveRecepcion(r)}`}>
-                      {r.ref} · {dateTime(r.desde)} · {num(r.viveres)} víveres · {num(r.unidades)} und
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              <option value="">Sin compra nueva: cerrar y arrancar ahora con el stock actual</option>
-            </select>
-            <small className="muted">
-              {recElegida
-                ? <>El mercado {rehacer ? 'pasa a arrancar' : 'nuevo arranca'} el <strong>{dateTime(recElegida.desde)}</strong>. Lo movido desde entonces (comidas, salidas y ajustes de Inventario) cuenta en ese ciclo.</>
-                : 'Sin compra nueva: el mercado nuevo arranca en este instante y su saldo inicial es el stock de hoy.'}
-            </small>
-          </div>
-          {errorPrevia ? (
-            <div className="card" style={{ borderColor: 'var(--danger)', padding: '.55rem .8rem', marginBottom: '.7rem' }}>{errorPrevia}</div>
-          ) : !previa ? (
-            <div className="card" style={{ padding: '.6rem', marginBottom: '.7rem' }}><span className="muted">Calculando la cuenta…</span></div>
-          ) : (
-            <div className="card" style={{ padding: '.6rem', marginBottom: '.7rem', display: 'flex', gap: '.9rem', flexWrap: 'wrap', justifyContent: 'space-around', textAlign: 'center' }}>
-              <div><div className="muted" style={{ fontSize: '.72rem' }}>Saldo que estaba</div><div className="mono" style={{ fontWeight: 700 }}>{num(previa.saldo)}</div><div className="muted" style={{ fontSize: '.7rem' }}>{num(previa.saldoViveres)} víveres</div></div>
-              <div><div className="muted" style={{ fontSize: '.72rem' }}>+ Lo nuevo</div><div className="mono" style={{ fontWeight: 700, color: 'var(--success)' }}>{num(previa.entradas)}</div></div>
-              <div><div className="muted" style={{ fontSize: '.72rem' }}>− Consumo</div><div className="mono" style={{ fontWeight: 700, color: 'var(--danger)' }}>{num(previa.consumo)}</div></div>
-              <div><div className="muted" style={{ fontSize: '.72rem' }}>− Salidas / ajustes</div><div className="mono" style={{ fontWeight: 700, color: 'var(--warning)' }}>{num(previa.mermas)}</div></div>
-              <div><div className="muted" style={{ fontSize: '.72rem' }}>= Stock real</div><div className="mono" style={{ fontWeight: 700, color: 'var(--success)' }}>{num(previa.stock)}</div></div>
-            </div>
-          )}
-          <ul style={{ margin: '0 0 .7rem', paddingLeft: '1.1rem', lineHeight: 1.5, fontSize: '.86rem' }}>
-            <li>{rehacer ? 'Los ciclos anteriores siguen' : 'El mercado que cierra y los anteriores quedan'} en <strong>«Mercados cerrados» mostrando solo sus entradas</strong>.</li>
-            <li><strong>No se borra nada</strong> ni se toca el inventario: las comidas anteriores siguen con «Ver también las anteriores».</li>
-          </ul>
-          {!rehacer && (
-            <div className="form-row">
-              <label>Motivo del corte</label>
-              <textarea id="corte-motivo" className="input" rows={2} value={motivoCorte} onChange={(e) => setMotivoCorte(e.target.value)}
-                placeholder="Por qué se hace el corte…" />
-              <small className="muted">Queda guardado en el histórico con tu nombre y la hora. Mínimo {MOTIVO_CORTE_MIN} caracteres.</small>
-            </div>
-          )}
-        </Modal>
-      )}
-
-      {/* Cierre del mercado: reporte PDF (descargable / por correo) + arranca el próximo ciclo. */}
+      {/* Cierre del mercado (diseño fiel al HTML aprobado) */}
       {cerrandoId && mercado && mercado.id === cerrandoId && (
-        <Modal title="🧾 Cerrar mercado" size="md" onClose={() => { if (!cerrando) { setCerrandoId(null); setListaNueva([]); } }} footer={
-          <>
-            <button className="btn btn-ghost" onClick={() => { setCerrandoId(null); setListaNueva([]); }} disabled={cerrando}>Cancelar</button>
-            <button className="btn btn-primary" onClick={() => void ejecutarCierre()} disabled={cerrando || !!errorFechaCierre}>{cerrando ? 'Cerrando…' : '🧾 Cerrar mercado'}</button>
-          </>
-        }>
-          <p style={{ marginTop: 0 }}>
-            Se cierra el mercado <strong>{mercado.numero ?? ''}</strong> ({ciclo ? `día ${ciclo.dia}, abierto desde el ${dateTime(mercado.inicio_at)}` : ''}): <strong>todos sus movimientos</strong> (entradas, comidas y mermas) pasan al <strong>histórico</strong> y quedan congelados, y se genera el <strong>reporte del ciclo en PDF</strong>.
-            <br /><strong>No se descarta nada de la despensa:</strong> lo que quedó es el <strong>saldo inicial del mercado nuevo</strong>, y sobre eso se van sumando las entradas que lleguen.
-          </p>
+        <Modal
+          className="coc-modal"
+          title="🧾 Cerrar mercado"
+          size="md"
+          onClose={() => { if (!cerrando) { setCerrandoId(null); setListaNueva([]); } }}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => { setCerrandoId(null); setListaNueva([]); }} disabled={cerrando}>Cancelar</button>
+              <button type="button" className="btn btn-primary" onClick={() => void ejecutarCierre()} disabled={cerrando || !!errorFechaCierre}>
+                {cerrando ? 'Cerrando…' : '🧾 Confirmar cierre'}
+              </button>
+            </>
+          }
+        >
+          <div className="coc-m-callout warn">
+            Cierra el ciclo <strong>{mercado.numero ?? ''}</strong> ({ciclo ? `día ${ciclo.dia}` : ''}) en la fecha seleccionada. El saldo existente se conserva para el siguiente mercado.
+          </div>
+
+          <div className="coc-m-stats c3">
+            <div className="coc-m-stat">
+              <div className="coc-m-stat-lbl">Artículos</div>
+              <div className="coc-m-stat-val">{num(totMercado?.viveres ?? resMercado.length)}</div>
+              <div className="coc-m-stat-sub">en el ciclo</div>
+            </div>
+            <div className="coc-m-stat">
+              <div className="coc-m-stat-lbl">Consumo total</div>
+              <div className="coc-m-stat-val" style={{ color: 'var(--primary)' }}>{money(totMercado?.consumo_valor ?? 0)}</div>
+              <div className="coc-m-stat-sub">comidas registradas</div>
+            </div>
+            <div className="coc-m-stat">
+              <div className="coc-m-stat-lbl">Pasan al siguiente</div>
+              <div className="coc-m-stat-val" style={{ color: 'var(--success)' }}>{num(avance.unidadesQuePasan)}</div>
+              <div className="coc-m-stat-sub">{num(avance.viveresQuePasan)} artículos</div>
+            </div>
+          </div>
+
+          <div className="coc-m-list">
+            <div className="coc-m-list-head">Efecto al confirmar</div>
+            <div className="coc-m-list-row">
+              <span>1. Movimientos del ciclo</span>
+              <strong style={{ color: 'var(--success)' }}>Se conservan en histórico</strong>
+            </div>
+            <div className="coc-m-list-row">
+              <span>2. Reporte del cierre</span>
+              <strong>PDF y correo opcional</strong>
+            </div>
+            <div className="coc-m-list-row">
+              <span>3. Saldo en inventario</span>
+              <strong style={{ color: 'var(--primary)' }}>Se traslada al siguiente ciclo</strong>
+            </div>
+          </div>
+
           <div className="form-row">
             <label>Fecha de cierre <span className="muted">(por defecto hoy)</span></label>
             <FechaInput value={fechaCierre} onChange={setFechaCierre} min={diaCaracas(mercado.inicio_at)} max={hoyISO()} style={{ maxWidth: 190 }} />
-            <small className="muted">
-              Es el <strong>fin</strong> del mercado {mercado.numero ?? ''} y el <strong>inicio</strong> del siguiente.
-              {fechaCierre === hoyISO()
-                ? ' Con la fecha de hoy se cierra en este momento: lo que se cargue después ya es del mercado nuevo.'
-                : ' Con una fecha anterior, el mercado se lleva las comidas de ese día completo y el nuevo arranca ahí, con el saldo que había entonces.'}
-            </small>
             {errorFechaCierre && <small style={{ color: 'var(--danger)' }}>{errorFechaCierre}</small>}
           </div>
-          <div className="card" style={{ padding: '.6rem', marginBottom: '.7rem', display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'space-around', textAlign: 'center' }}>
-            <div><div className="muted" style={{ fontSize: '.72rem' }}>Víveres</div><div className="mono" style={{ fontWeight: 700 }}>{num(totMercado?.viveres ?? resMercado.length)}</div></div>
-            <div><div className="muted" style={{ fontSize: '.72rem' }}>Consumo total</div><div className="mono" style={{ fontWeight: 700 }}>{money(totMercado?.consumo_valor ?? 0)}</div></div>
-            <div><div className="muted" style={{ fontSize: '.72rem' }}>Pasan al próximo</div><div className="mono" style={{ fontWeight: 700, color: 'var(--success)' }}>{num(avance.viveresQuePasan)} víveres · {num(avance.unidadesQuePasan)} und</div></div>
-          </div>
           <div className="form-row">
-            <label>Correo(s) para el reporte <span className="muted">(opcional · separa con coma)</span></label>
+            <label>Correo(s) para enviar reporte <span className="muted">(opcional, separados por coma)</span></label>
             <input className="input" value={emailCierre} onChange={(e) => setEmailCierre(e.target.value)} placeholder="correo@empresa.com, otro@empresa.com" />
-            <small className="muted">Opcional: si cargas uno o más correos, además de descargar el PDF <strong>se envía por correo</strong>. Si lo dejas vacío, solo se genera el PDF.</small>
           </div>
           <SelectorAdjuntos archivos={listaNueva} onChange={setListaNueva} regla={REGLA_LISTA_MERCADO}
-            titulo="📋 Lista física del mercado nuevo" />
-          <small className="muted">La lista en papel de lo que entró. Queda en el mercado que se abre ahora y se puede cambiar después desde su panel.</small>
+            titulo="Lista física del siguiente mercado (opcional)" />
         </Modal>
       )}
 
@@ -1464,17 +1503,7 @@ function tituloRango(desde: string, hasta: string): string {
   return 'Consumo · todo el histórico';
 }
 
-function KpiCard({ titulo, valor, nota, destacado }: { titulo: string; valor: string; nota?: string; destacado?: boolean }) {
-  return (
-    <div className="card" style={{ borderColor: destacado ? 'var(--brand, #ff8a00)' : undefined }}>
-      <div className="muted" style={{ fontSize: '.72rem', textTransform: 'uppercase', letterSpacing: '.05em' }}>{titulo}</div>
-      <div className="mono" style={{ fontSize: '1.5rem', fontWeight: 800 }}>{valor}</div>
-      {nota && <div className="muted" style={{ fontSize: '.75rem' }}>{nota}</div>}
-    </div>
-  );
-}
-
-/* ───────────── Añadir / editar movimiento (consumo de víveres) ───────────── */
+/* ───────────── Añadir / editar movimiento (consumo de artículos) ───────────── */
 function AddMovimientoModal({ viveres, actor, actorName, editar, mercado, tipoInicial, onClose, onSaved }: {
   viveres: Producto[]; actor: string; actorName: string | null; editar?: CocinaMovimiento | null;
   mercado?: Mercado | null;
@@ -1496,7 +1525,7 @@ function AddMovimientoModal({ viveres, actor, actorName, editar, mercado, tipoIn
     return m;
   }, [editar]);
 
-  const [tipo, setTipo] = useState<TipoComida>(editar?.tipo_comida ?? tipoInicial ?? 'almuerzo');
+  const [tipo, setTipo] = useState<TipoComida | null>(editar?.tipo_comida ?? tipoInicial ?? null);
   const [platos, setPlatos] = useState(editar ? String(editar.platos ?? '') : '');
   const [nota, setNota] = useState(editar?.nota ?? '');
   // Fecha del servicio (por defecto hoy): permite cargar comidas de un día desfasado.
@@ -1592,6 +1621,7 @@ function AddMovimientoModal({ viveres, actor, actorName, editar, mercado, tipoIn
     // No se consume más de lo que hay: «hay X y quieres usar Y» (la base repite la regla).
     const exc = lineas.find((l) => l.excede);
     if (exc) { setError(mensajeExcedeStock({ nombre: exc.info?.nombre ?? 'el víver', hay: exc.disponible, quiere: exc.cant, unidad: exc.unidad })); return; }
+    if (!tipo) { setError('Seleccione primero el servicio: Desayuno, Almuerzo o Cena.'); return; }
     const nPlatos = Number(platos) || 0;
     if (nPlatos <= 0) { setError('Indica cuántos platos se realizaron.'); return; }
     // Fecha del servicio: se combina el día elegido con una hora (para el orden dentro del
@@ -1627,69 +1657,157 @@ function AddMovimientoModal({ viveres, actor, actorName, editar, mercado, tipoIn
     }
   }
 
+  const tipoInfo = tipo ? TIPOS_COMIDA.find((t) => t.value === tipo) : null;
+  const tituloModal = esEdicion
+    ? `✏ Editar ${tipoInfo ? tipoInfo.label : 'comida'} · ${editar?.codigo ?? ''}`
+    : tipoInfo
+      ? `${tipoInfo.icono} Registrar ${tipoInfo.label}`
+      : 'Registrar comida · Seleccione servicio';
+
   const footer = (
     <>
-      <button className="btn btn-ghost" onClick={onClose} disabled={saving}>Cancelar</button>
-      <button type="submit" form="cocina-add" className="btn btn-primary" disabled={saving}>{saving ? 'Guardando…' : `${esEdicion ? 'Guardar cambios' : 'Registrar'} · ${money(total)}`}</button>
+      <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving}>Cancelar</button>
+      <button type="submit" form="cocina-add" className="btn btn-primary" disabled={saving || !tipo}>
+        {saving
+          ? 'Guardando…'
+          : !tipo
+            ? 'Seleccione un servicio'
+            : `${esEdicion ? 'Guardar' : 'Registrar'} ${tipoInfo?.label ?? ''} · ${money(total)}`}
+      </button>
     </>
   );
 
+  const promActual = (Number(platos) || 0) > 0 && total > 0 ? total / (Number(platos) || 1) : 0;
+
   return (
-    <Modal title={esEdicion ? `✏ Editar movimiento ${editar?.codigo ?? ''}` : 'Añadir movimiento de cocina'} size="lg" onClose={() => !saving && onClose()} footer={footer}>
+    <Modal className="coc-modal" title={tituloModal} size="lg" onClose={() => !saving && onClose()} footer={footer}>
       <form id="cocina-add" onSubmit={submit}>
-        {error && <div className="card" style={{ borderColor: 'var(--danger)', marginBottom: '.75rem' }}><strong>Error:</strong> {error}</div>}
+        {error && (
+          <div className="coc-m-callout danger">
+            <strong>Error:</strong> {error}
+          </div>
+        )}
 
-        {/* Tipo de comida (una sola) */}
-        <div className="form-row">
-          <label>Tipo de comida</label>
-          <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
-            {TIPOS_COMIDA.map((t) => (
-              <label key={t.value} className="card" style={{ display: 'flex', alignItems: 'center', gap: '.5rem', margin: 0, padding: '.5rem .8rem', cursor: 'pointer', borderColor: tipo === t.value ? 'var(--brand, #ff8a00)' : 'var(--border)' }}>
-                <input type="radio" name="tipo-comida" checked={tipo === t.value} onChange={() => setTipo(t.value)} />
-                <span>{t.icono} {t.label}</span>
-              </label>
-            ))}
+        {/* Confirmación inequívoca del servicio seleccionado para evitar confusiones */}
+        <div className={`coc-m-callout ${tipo ? 'info' : 'warn'}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '.6rem', flexWrap: 'wrap' }}>
+          {tipoInfo ? (
+            <>
+              <span>
+                {esEdicion ? 'Editando:' : 'Registrando:'}{' '}
+                <strong style={{ color: 'var(--primary)', letterSpacing: '.02em' }}>
+                  {tipoInfo.icono} {tipoInfo.label.toUpperCase()}
+                </strong>
+                {' · fecha '}
+                <strong className="mono">{dmy(fecha)}</strong>
+              </span>
+              <span className="coc-st coc-st-ok">Servicio confirmado</span>
+            </>
+          ) : (
+            <>
+              <span>
+                <strong>Paso 1 requerido:</strong> seleccione qué servicio va a registrar (<strong>Desayuno</strong>, <strong>Almuerzo</strong> o <strong>Cena</strong>).
+              </span>
+              <span className="coc-st coc-st-warn">Sin seleccionar</span>
+            </>
+          )}
+        </div>
+
+        {/* Resumen en vivo estilo HTML aprobado */}
+        <div className="coc-m-stats c3">
+          <div className="coc-m-stat">
+            <div className="coc-m-stat-lbl">Platos servidos</div>
+            <div className="coc-m-stat-val">{(Number(platos) || 0) > 0 ? num(Number(platos)) : '—'}</div>
+            <div className="coc-m-stat-sub">{tipoInfo ? `${tipoInfo.icono} ${tipoInfo.label}` : 'Servicio pendiente'}</div>
+          </div>
+          <div className="coc-m-stat">
+            <div className="coc-m-stat-lbl">Total artículos</div>
+            <div className="coc-m-stat-val" style={{ color: 'var(--primary)' }}>{money(total)}</div>
+            <div className="coc-m-stat-sub">{nSeleccionados} {nSeleccionados === 1 ? 'seleccionado' : 'seleccionados'}</div>
+          </div>
+          <div className="coc-m-stat">
+            <div className="coc-m-stat-lbl">Costo / plato</div>
+            <div className="coc-m-stat-val" style={{ color: 'var(--success)' }}>{promActual > 0 ? money(promActual) : '—'}</div>
+            <div className="coc-m-stat-sub">cálculo en vivo</div>
           </div>
         </div>
 
-        <div className="form-grid">
-          <div className="form-row">
-            <label>Fecha del servicio <span className="muted">(para comidas de un día desfasado)</span></label>
+        {/* Selector de servicio sin radios nativos */}
+        <div className="form-row">
+          <label>1. Servicio a registrar</label>
+          <div className="coc-meal-seg" role="radiogroup" aria-label="Tipo de comida">
+            {TIPOS_COMIDA.map((t) => {
+              const activo = tipo === t.value;
+              return (
+                <button
+                  key={t.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={activo}
+                  className={`coc-meal-opt${activo ? ' active' : ''}`}
+                  onClick={() => setTipo(t.value)}
+                >
+                  <span aria-hidden="true">{t.icono}</span>
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="coc-form-row2">
+          <div className="form-row" style={{ margin: 0 }}>
+            <label>Fecha del servicio</label>
             <FechaInput value={fecha} onChange={setFecha} max={new Date().toLocaleDateString('en-CA')} />
-            {/* Aviso (21/09/2026): cargar una comida atrasada es válido, pero
-                si esos víveres ya pasaron por un CONTEO REAL salen dos veces del inventario.
-                Avisa, no bloquea. */}
-            {avisoFecha && (
-              <div className="hint" style={{ marginTop: '.3rem', color: 'var(--warning, #b8860b)', fontSize: '.78rem', maxWidth: 520 }}>
-                ⚠️ {avisoFecha}
-              </div>
-            )}
           </div>
-          <div className="form-row">
-            <label>¿Cuántos platos se realizaron?</label>
+          <div className="form-row" style={{ margin: 0 }}>
+            <label>Platos servidos</label>
             <input className="input mono" type="number" min={0} step="any" value={platos} onChange={(e) => setPlatos(e.target.value)} placeholder="Ej.: 24" required />
-            {(Number(platos) || 0) > 0 && total > 0 && (
-              <small className="muted">Prom. por plato: <strong className="mono" style={{ color: 'var(--brand, #ff8a00)' }}>{money(total / (Number(platos) || 1))}</strong></small>
-            )}
-          </div>
-          <div className="form-row">
-            <label>Nota (opcional)</label>
-            <input className="input" value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Comentario del servicio…" />
           </div>
         </div>
 
-        {/* Víveres consumidos: checklist de TODOS los víveres del inventario (cualquier almacén) */}
+        {avisoFecha && (
+          <div className="coc-m-callout warn" style={{ marginBottom: '.75rem' }}>
+            ⚠ {avisoFecha}
+          </div>
+        )}
+
         <div className="form-row">
-          <label>Productos consumidos <span className="muted">(marca los que se usaron · Alimentos, Víveres, Carnes, Proteínas, Hortalizas/Legumbres y Limpieza del inventario, sin importar el almacén)</span></label>
-          <input ref={searchRef} className="input" value={busqueda} onChange={(e) => setBusqueda(e.target.value)}
-            placeholder={viveres.length ? '🔍 Buscar víver por nombre o SKU…' : '— sin víveres en el inventario —'}
-            style={{ marginBottom: '.5rem' }} disabled={!viveres.length} />
-          <div style={{ maxHeight: 320, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 8 }}>
+          <label>Nota <span className="muted">(opcional)</span></label>
+          <input className="input" value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Observaciones del servicio…" />
+        </div>
+
+        {/* Artículos consumidos con jerarquía visual */}
+        <div className="form-row" style={{ marginBottom: '.4rem' }}>
+          <div className="coc-prod-head">
+            <label style={{ margin: 0 }}>Artículos consumidos</label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '.4rem' }}>
+              <span className={`coc-st ${nSeleccionados > 0 ? 'coc-st-warn' : 'coc-st-muted'}`}>
+                {nSeleccionados} {nSeleccionados === 1 ? 'seleccionado' : 'seleccionados'}
+              </span>
+              {sinStock > 0 && (
+                <span className="coc-st coc-st-muted" title="Los artículos sin existencia no se muestran">
+                  {num(sinStock)} sin stock
+                </span>
+              )}
+            </div>
+          </div>
+
+          <input
+            ref={searchRef}
+            className="input"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder={viveres.length ? '🔍 Buscar artículo por nombre, código o categoría…' : '— sin artículos disponibles —'}
+            style={{ marginBottom: '.5rem' }}
+            disabled={!viveres.length}
+          />
+
+          <div className="coc-prod-list">
             {viveresFiltrados.length === 0 ? (
-              <div className="muted" style={{ padding: '.7rem' }}>
-                {!viveres.length ? 'No hay productos de la categoría Víveres en el inventario.'
-                  : !consumibles.length ? 'Todos los víveres están en 0: no hay nada para consumir.'
-                  : 'Sin coincidencias con la búsqueda (los víveres en 0 no salen).'}
+              <div className="coc-m-empty">
+                {!viveres.length ? 'No hay artículos de cocina registrados en el inventario.'
+                  : !consumibles.length ? 'Todos los artículos tienen existencia cero.'
+                    : 'No hay artículos que coincidan con la búsqueda.'}
               </div>
             ) : viveresFiltrados.map((p) => {
               const marcado = p.id in sel;
@@ -1697,49 +1815,59 @@ function AddMovimientoModal({ viveres, actor, actorName, editar, mercado, tipoIn
               const disp = dispDe(p);
               const excede = marcado && superaStock(cant, disp);
               return (
-                <div key={p.id} style={{
-                  display: 'grid', gridTemplateColumns: '1fr auto', gap: '.5rem', alignItems: 'center',
-                  padding: '.45rem .6rem', borderBottom: '1px solid var(--border)',
-                  background: marcado ? 'var(--primary-soft, rgba(255,138,0,.10))' : 'transparent',
-                }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '.55rem', cursor: 'pointer', minWidth: 0 }}>
-                    <input type="checkbox" checked={marcado} onChange={() => toggle(p.id)} style={{ flex: '0 0 auto' }} />
+                <div key={p.id} className={`coc-prod-row${marcado ? ' checked' : ''}${excede ? ' error' : ''}`}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '.65rem', cursor: 'pointer', minWidth: 0, margin: 0 }}>
+                    <input type="checkbox" className="coc-prod-check" checked={marcado} onChange={() => toggle(p.id)} />
                     <span style={{ minWidth: 0 }}>
-                      <span style={{ fontWeight: 600 }}>{p.nombre}</span> <span className="muted" style={{ fontSize: '.78rem' }}>({p.sku})</span>
-                      <span className="muted" style={{ display: 'block', fontSize: '.74rem' }}>
-                        📦 {num(disp)} {p.unidad ?? ''}{esEdicion && (oldQty.get(p.id) ?? 0) > 0 ? <span title="Incluye lo que este movimiento ya consumía (se reintegra al editar)"> (incl. {num(oldQty.get(p.id) ?? 0)} de este mov.)</span> : ''} · {money(Number(p.precio) || 0)} · {p.almacen || 'sin almacén'}
+                      <span className="coc-prod-title">
+                        <span>{p.nombre}</span>
+                        <span className="coc-st coc-st-muted mono">{p.sku}</span>
+                      </span>
+                      <span className="coc-prod-meta">
+                        <span>{num(disp)} {p.unidad ?? ''}{esEdicion && (oldQty.get(p.id) ?? 0) > 0 ? ` (incl. ${num(oldQty.get(p.id) ?? 0)})` : ''}</span>
+                        <span>·</span>
+                        <span className="mono">{money(Number(p.precio) || 0)}</span>
+                        <span>·</span>
+                        <span>{p.almacen || 'General'}</span>
                       </span>
                       {excede && (
-                        <span style={{ display: 'block', fontSize: '.74rem', color: 'var(--danger)', fontWeight: 600 }}>
+                        <span style={{ display: 'block', fontSize: '.72rem', color: 'var(--danger)', fontWeight: 700, marginTop: 2 }}>
                           ⛔ {mensajeExcedeStock({ nombre: p.nombre, hay: disp, quiere: cant, unidad: p.unidad })}
                         </span>
                       )}
                     </span>
                   </label>
                   {marcado && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '.4rem', flex: '0 0 auto' }}>
-                      <input className="input mono" type="number" min={0} step="any" value={sel[p.id]} autoFocus
+                    <div className="coc-prod-qty">
+                      <input
+                        className="input mono"
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={sel[p.id]}
+                        autoFocus
                         onChange={(e) => setCant(p.id, e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); irABusqueda(); } }}
-                        style={{ width: 84, textAlign: 'right', borderColor: excede ? 'var(--danger)' : undefined }} />
-                      <span className="muted" style={{ fontSize: '.74rem', minWidth: 54, textAlign: 'right' }}>{money(cant * (Number(p.precio) || 0))}</span>
+                        style={{ width: 84, textAlign: 'right', borderColor: excede ? 'var(--danger)' : undefined }}
+                      />
+                      <span className="mono" style={{ fontSize: '.76rem', minWidth: 64, textAlign: 'right', fontWeight: 700 }}>
+                        {money(cant * (Number(p.precio) || 0))}
+                      </span>
                     </div>
                   )}
                 </div>
               );
             })}
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '.4rem', flexWrap: 'wrap', gap: '.4rem' }}>
-            <small className="muted">Los precios salen del inventario (PMP). {sinStock > 0 && <>{num(sinStock)} víver{sinStock === 1 ? '' : 'es'} en 0 no se muestra{sinStock === 1 ? '' : 'n'}: no se puede consumir más de lo que hay. </>}{esEdicion ? <>Al guardar, el inventario se <strong>ajusta por la diferencia</strong> (si bajas una cantidad, vuelve al stock; si la subes, se descuenta más).</> : <>Al registrar, cada víver se <strong>descuenta del stock</strong>.</>}</small>
-            <span style={{ fontWeight: 700 }}>
-              {nSeleccionados} seleccionado{nSeleccionados === 1 ? '' : 's'} · TOTAL {money(total)}
-              {(Number(platos) || 0) > 0 && <> · Prom./plato <span style={{ color: 'var(--brand, #ff8a00)' }}>{money(total / (Number(platos) || 1))}</span></>}
-            </span>
-          </div>
+
+          <small className="muted" style={{ display: 'block', marginTop: '.45rem' }}>
+            Precios tomados de Inventario General (PMP). {esEdicion
+              ? 'Al guardar, el inventario se ajusta por la diferencia.'
+              : 'Al registrar, cada artículo se descuenta automáticamente del inventario.'}
+          </small>
         </div>
       </form>
-      {/* Las fotos que se sacaron desde el teléfono (o las que se agreguen aquí). */}
-      {editar && <AdjuntosSalida repo={adjuntosCocina} modulo={MODULO_ADJUNTO_COCINA} refId={editar.id} actor={actor} titulo="📷 Fotos de la comida" />}
+      {editar && <AdjuntosSalida repo={adjuntosCocina} modulo={MODULO_ADJUNTO_COCINA} refId={editar.id} actor={actor} titulo="Adjuntos de la comida" />}
     </Modal>
   );
 }
@@ -1774,7 +1902,7 @@ function ResumenModal({ viveres, onClose }: { viveres: Producto[]; onClose: () =
   const etiquetaRango = rango === 'hoy' ? `Día ${desdeLegible(d)}` : `${desdeLegible(d)} a ${desdeLegible(h)}`;
 
   return (
-    <Modal title="📊 Consumo / Resumen" size="lg" onClose={onClose} footer={
+    <Modal className="coc-modal" title="📊 Consumo / Resumen" size="lg" onClose={onClose} footer={
       <>
         <button className="btn btn-ghost" onClick={onClose}>Cerrar</button>
         <button className="btn btn-primary" onClick={() => descargarCocinaPdf({ titulo: `Consumo · ${etiquetaRango}`, resumen, movs }).catch(() => toast('No se pudo generar el PDF', 'error'))}>↓ Reporte PDF</button>
@@ -1794,7 +1922,7 @@ function ResumenModal({ viveres, onClose }: { viveres: Producto[]; onClose: () =
       </div>
 
       {/* Resumen tipo "Día 23/06/2026: 24 platos, $300 total, prom $12,5/plato" */}
-      <div className="card" style={{ marginBottom: '.75rem', borderColor: 'var(--brand, #ff8a00)' }}>
+      <div className="card" style={{ marginBottom: '.75rem', borderColor: 'var(--primary)' }}>
         <div style={{ fontSize: '.95rem' }}>
           <strong>{etiquetaRango}</strong> · <strong className="mono">{num(resumen.platos)}</strong> platos ·
           consumo total <strong className="mono">{money(resumen.valorTotal)}</strong> ·
@@ -1820,7 +1948,7 @@ function ResumenModal({ viveres, onClose }: { viveres: Producto[]; onClose: () =
                   <td>{TIPOS_COMIDA.find((x) => x.value === t)?.icono} {labelTipoComida(t)}</td>
                   <td className="mono" style={{ textAlign: 'right' }}>{num(resumen.porTipo[t].platos)}</td>
                   <td className="mono" style={{ textAlign: 'right' }}>{money(resumen.porTipo[t].valor)}</td>
-                  <td className="mono" style={{ textAlign: 'right', fontWeight: 600, color: 'var(--brand, #ff8a00)' }}>{resumen.porTipo[t].platos > 0 ? money(promPlatoTipo(t)) : '—'}</td>
+                  <td className="mono" style={{ textAlign: 'right', fontWeight: 600, color: 'var(--primary)' }}>{resumen.porTipo[t].platos > 0 ? money(promPlatoTipo(t)) : '—'}</td>
                 </tr>
               ))}
             </tbody>
