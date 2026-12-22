@@ -84,7 +84,7 @@ export function EcuacionMercado({
             <span>★ Costo por plato</span>
             {deltaPrevio && (
               <span className={`coc-st ${deltaPrevio.diffPct <= 0 ? 'coc-st-ok' : 'coc-st-warn'}`}>
-                {deltaPrevio.diffPct <= 0 ? '↓' : '↑'} {num(Math.abs(deltaPrevio.diffPct), 1)}% vs. {deltaPrevio.numero ?? 'anterior'} ({money(deltaPrevio.previo)})
+                {deltaPrevio.diffPct <= 0 ? '↓' : '↑'} {num(Math.round(Math.abs(deltaPrevio.diffPct) * 10) / 10)}% vs. {deltaPrevio.numero ?? 'anterior'} ({money(deltaPrevio.previo)})
               </span>
             )}
           </div>
@@ -103,7 +103,7 @@ export function EcuacionMercado({
           <div className="coc-econ-stat-lbl">Consumo servido</div>
           <div className="coc-econ-stat-val" style={{ color: 'var(--brand, #ff8a00)' }}>{money(costo.consumo)}</div>
           <div className="coc-econ-stat-sub">
-            {num(ec.consumo)} und{base > 0 ? ` · ${num(pConsumo, 1)}% disponible` : ''}
+            {num(ec.consumo)} und{base > 0 ? ` · ${num(Math.round(pConsumo * 10) / 10)}% disponible` : ''}
           </div>
         </button>
 
@@ -113,7 +113,7 @@ export function EcuacionMercado({
             {num(ec.queda)}
           </div>
           <div className="coc-econ-stat-sub">
-            und{base > 0 ? ` · ${num(pSaldo, 1)}% disponible` : ''} · {abierto ? 'existencia actual' : 'trasladado al siguiente ciclo'}
+            und{base > 0 ? ` · ${num(Math.round(pSaldo * 10) / 10)}% disponible` : ''} · {abierto ? 'existencia actual' : 'trasladado al siguiente ciclo'}
           </div>
         </button>
 
@@ -137,7 +137,7 @@ export function EcuacionMercado({
             <div
               className="coc-flow-seg consumo"
               style={{ width: `${pConsumo}%` }}
-              title={`Consumo: ${num(ec.consumo)} und (${num(pConsumo, 1)}%)`}
+              title={`Consumo: ${num(ec.consumo)} und (${num(Math.round(pConsumo * 10) / 10)}%)`}
               onClick={() => (onIrSeccion ? onIrSeccion('comidas') : setDetalle('consumo'))}
             />
           )}
@@ -145,7 +145,7 @@ export function EcuacionMercado({
             <div
               className="coc-flow-seg mermas"
               style={{ width: `${pMermas}%` }}
-              title={`Mermas y salidas: ${num(ec.mermas)} und (${num(pMermas, 1)}%)`}
+              title={`Mermas y salidas: ${num(ec.mermas)} und (${num(Math.round(pMermas * 10) / 10)}%)`}
               onClick={() => (onIrSeccion ? onIrSeccion('kardex') : setDetalle('mermas'))}
             />
           )}
@@ -153,7 +153,7 @@ export function EcuacionMercado({
             <div
               className="coc-flow-seg saldo"
               style={{ width: `${pSaldo}%` }}
-              title={`Saldo: ${num(ec.queda)} und (${num(pSaldo, 1)}%)`}
+              title={`Saldo: ${num(ec.queda)} und (${num(Math.round(pSaldo * 10) / 10)}%)`}
               onClick={() => (onIrSeccion ? onIrSeccion('existencias') : setDetalle('queda'))}
             />
           )}
