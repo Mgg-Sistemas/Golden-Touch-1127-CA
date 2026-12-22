@@ -1,4 +1,4 @@
-import { CargaFilas } from '@/shared/ui/CargaModulo';
+import { CargaEnLinea, CargaFilas } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -90,7 +90,7 @@ export function OcPorLoteView() {
       <div className="filterbar" style={{ justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
           {puedeAprobar && (
-            <button className="btn btn-primary" onClick={() => { if (!porConfirmar(rows).length) { toast('Selecciona al menos una OC por confirmar', 'error'); return; } setConfirmAprob(true); }}>✔ Aprobar en lote ({porConfirmar(rows).length})</button>
+            <button className="btn btn-primary" onClick={() => { if (!porConfirmar(rows).length) { toast('Selecciona al menos una OC por confirmar', 'error'); return; } setConfirmAprob(true); }}>✔ Aprobar en lote {!loading && `(${porConfirmar(rows).length})`}</button>
           )}
           <button className="btn btn-ghost" onClick={pdf}>↓ PDF ({sel.size})</button>
           <button className="btn btn-ghost" onClick={() => { if (!sel.size) { toast('Selecciona al menos una orden', 'error'); return; } setCorreoOpen(true); }}>✉ Enviar por correo</button>
@@ -99,7 +99,7 @@ export function OcPorLoteView() {
           </label>
         </div>
         <div className="muted" style={{ fontSize: '.85rem' }}>
-          {rows.length} orden(es) · Total <strong className="mono">{money(total)}</strong>
+          {loading ? <CargaEnLinea etiqueta="Cargando totales de órdenes por confirmar…" /> : <>{rows.length} orden(es) · Total <strong className="mono">{money(total)}</strong></>}
         </div>
       </div>
 

@@ -162,7 +162,7 @@ function GrupoTanques({ titulo, totales, grupo, canWrite, loading, vacio, onAbri
 }) {
   return (
     <section className="comb-grupo-section">
-      <ResumenCombustible titulo={titulo} totales={totales} grupo={grupo} />
+      {loading ? <CargaModulo tipo="tarjetas" etiqueta="Cargando saldos de combustible…" /> : <ResumenCombustible titulo={titulo} totales={totales} grupo={grupo} />}
       <div className="comb-tanques-grid">
         {grupo.map((r) => (
           <TanqueCard key={r.tanque.id} r={r} canWrite={canWrite}
@@ -205,7 +205,9 @@ export function TanquesView() {
   const [reporte, setReporte] = useState<ReporteTanque[]>([]);
   const [catalogos, setCatalogos] = useState<CatalogoCombustible[]>([]);
   const [selId, setSelId] = useState<string>('');
-  const [movs, setMovs] = useState<MovimientoTanque[]>([]);
+  const [cargaMovs, setCargaMovs] = useState<{ id: string; filas: MovimientoTanque[]; error?: boolean } | null>(null);
+  const turnoMovs = useRef(0);
+  const movs = useMemo(() => cargaMovs?.id === selId ? cargaMovs.filas : [], [cargaMovs, selId]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState<'none' | 'mov' | 'tanque' | 'catalogos' | 'conciliacion' | 'consumo' | 'cubicacion' | 'calculadora' | 'consumoSemanal' | 'reporte' | 'transferencias' | 'exportarReporte' | 'contador'>('none');
   const [searchParams, setSearchParams] = useSearchParams();
@@ -250,8 +252,14 @@ export function TanquesView() {
   }, []);
 
   const reloadMovs = useCallback(async (id: string) => {
-    if (!id) { setMovs([]); return; }
-    setMovs(await listMovimientosTanque(id));
+    const turno = ++turnoMovs.current;
+    if (!id) { setCargaMovs(null); return; }
+    try {
+      const filas = await listMovimientosTanque(id);
+      if (turno === turnoMovs.current) setCargaMovs({ id, filas });
+    } catch {
+      if (turno === turnoMovs.current) setCargaMovs({ id, filas: [], error: true });
+    }
   }, []);
 
   useEffect(() => {
@@ -544,7 +552,9 @@ export function TanquesView() {
             </div>
           </div>
 
-          <RegistroMovimientos
+          {cargaMovs?.id === sel.id && cargaMovs.error ? (
+            <p role="alert">No se pudieron cargar los movimientos. <button type="button" className="btn btn-ghost" onClick={() => void reloadMovs(sel.id)}>Reintentar</button></p>
+          ) : <RegistroMovimientos
             sel={sel}
             movs={movsMesActual}
             userEmail={user?.email ?? ''}
@@ -552,10 +562,10 @@ export function TanquesView() {
             allowDelete
             titulo={`Registro de movimientos · ${nombreMes(mesActual)}`}
             emptyMsg="Sin movimientos este mes."
-            loading={loading}
+            loading={loading || cargaMovs?.id !== sel.id}
             onVerDetalle={setDetalle}
             onBorrar={setABorrar}
-          />
+          />}
         </>
       ) : null}
 
