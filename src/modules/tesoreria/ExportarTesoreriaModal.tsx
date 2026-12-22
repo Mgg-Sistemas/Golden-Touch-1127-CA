@@ -774,7 +774,7 @@ export function ExportarTesoreriaModal({ ambitoInicial, rangoInicial, ordenIds, 
         </div>
 
         {/* KPIs */}
-        {cargando ? <CargaModulo tipo="tarjetas" etiqueta="Cargando totales de Tesorería…" /> : !errorCarga && (
+        {cargando ? <CargaModulo tipo="tarjetas" etiqueta="Cargando totales de Tesorería…" /> : !errorCarga && (<>
         {/* Barra de Totales Ejecutivos con máximo protagonismo */}
         <div style={{
           background: 'linear-gradient(135deg, var(--surface-1, #0f172a) 0%, rgba(30, 41, 59, 0.75) 100%)',
@@ -852,7 +852,7 @@ export function ExportarTesoreriaModal({ ambitoInicial, rangoInicial, ordenIds, 
           </div>
         </div>
 
-        )}
+        </>)}
 
         {/* Vista previa */}
         <div style={surf2}>
