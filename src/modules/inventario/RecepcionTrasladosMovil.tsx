@@ -8,7 +8,7 @@ import type { ConteoTraslado } from './recepcionDetalleTraslado';
    · Modo «enviados»: en Los Pinos, lo que está en camino; se puede anular.
    · FotosTrasladoInput: el selector de fotos (también lo usa el traslado al enviar).
    ============================================================ */
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { toast } from '@/shared/ui/Toast';
 import { previewGaleria } from '@/shared/lib/reportePreview';
 import { useRealtime } from '@/shared/lib/useRealtime';
@@ -27,15 +27,23 @@ const esImagen = (f: File) => /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|
 
 /** Traslados en tránsito de un depósito (como destino o como origen), en vivo. */
 export function useTrasladosEnTransito(f: { destino?: string; origen?: string }, activo: boolean) {
-  const [lista, setLista] = useState<TrasladoTransito[]>([]);
   const { destino, origen } = f;
+  const clave = activo ? JSON.stringify([destino, origen]) : null;
+  const [resultado, setResultado] = useState<{ clave: string; lista: TrasladoTransito[] } | null>(null);
+  const turno = useRef(0);
   const cargar = useCallback(async () => {
-    if (!activo) { setLista([]); return; }
-    setLista(await listTrasladosEnTransito({ destino, origen }).catch(() => []));
-  }, [activo, destino, origen]);
-  useEffect(() => { void cargar(); }, [cargar]);
+    const solicitud = ++turno.current;
+    if (clave === null) { setResultado(null); return; }
+    const lista = await listTrasladosEnTransito({ destino, origen }).catch(() => []);
+    if (solicitud === turno.current) setResultado({ clave, lista });
+  }, [clave, destino, origen]);
+  useEffect(() => {
+    void cargar();
+    return () => { ++turno.current; };
+  }, [cargar]);
   useRealtime(['traslados_transito'], () => { void cargar(); });
-  return { lista, recargar: cargar };
+  const datos = resultado?.clave === clave ? resultado : null;
+  return { lista: datos?.lista ?? [], loading: clave !== null && !datos, recargar: cargar };
 }
 
 /** Selector de fotos (cámara o galería), con vista previa y quitar. */

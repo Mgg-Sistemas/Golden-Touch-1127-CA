@@ -1,3 +1,4 @@
+import { CargaEnLinea } from '@/shared/ui/CargaModulo';
 /* ============================================================
    Golden Touch · Inventario · Vista de teléfono (06/10/2026 · General 29/10/2026)
 
@@ -329,8 +330,8 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
           {esMina && canWrite && (
           <button type="button" className="surt-btn recepcion" onClick={() => setPaso('recepTraslados')}>
             <span className="icono" aria-hidden>📥</span>
-            <span>Recepción de traslados ({trasPorRecibir.lista.length})</span>
-            <small>{trasPorRecibir.lista.length ? 'Lo que mandó Los Pinos' : 'Nada por recibir'}</small>
+            <span>Recepción de traslados {(trasPorRecibir.loading ? <CargaEnLinea etiqueta="Cargando cantidad…" /> : `(${trasPorRecibir.lista.length})`)}</span>
+            <small>{trasPorRecibir.loading || trasPorRecibir.lista.length ? 'Lo que mandó Los Pinos' : 'Nada por recibir'}</small>
           </button>
           )}
           {esGeneral && canWrite && (
@@ -340,18 +341,18 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
             <small>El puente al otro sistema: estado, reintentar o devolver</small>
           </button>
           )}
-          {esGeneral && canWrite && trasEnCamino.lista.length > 0 && (
+          {esGeneral && canWrite && (trasEnCamino.loading || trasEnCamino.lista.length > 0) && (
           <button type="button" className="surt-btn traslado" onClick={() => setPaso('enCamino')}>
             <span className="icono" aria-hidden>🚚</span>
-            <span>En camino a la Mina ({trasEnCamino.lista.length})</span>
+            <span>En camino a la Mina {(trasEnCamino.loading ? <CargaEnLinea etiqueta="Cargando cantidad…" /> : `(${trasEnCamino.lista.length})`)}</span>
             <small>Traslados que la Mina aún no recibe</small>
           </button>
           )}
           {esGeneral && canWrite && (
           <button type="button" className="surt-btn recepcion" onClick={() => setPaso('recepcion')}>
             <span className="icono" aria-hidden>📥</span>
-            <span>Recepción ({porRecepcionar.lista.length})</span>
-            <small>{porRecepcionar.lista.length ? 'Lo que entregó el delivery' : 'Nada por recepcionar'}</small>
+            <span>Recepción {(porRecepcionar.loading ? <CargaEnLinea etiqueta="Cargando cantidad…" /> : `(${porRecepcionar.lista.length})`)}</span>
+            <small>{porRecepcionar.loading || porRecepcionar.lista.length ? 'Lo que entregó el delivery' : 'Nada por recepcionar'}</small>
           </button>
           )}
           <button type="button" className="surt-btn retorno"
@@ -445,18 +446,18 @@ export function DepositoMinaMovilView({ deposito: propDeposito }: { deposito?: s
       )}
 
       {paso === 'recepcion' && esGeneral && (
-        <RecepcionDeliveryMovil pendientes={porRecepcionar.lista} actor={actor} actorName={actorName} canWrite={canWrite}
-          onVolver={volver} onCambio={() => { void porRecepcionar.recargar(); void reload().catch(() => {}); }} />
+        (porRecepcionar.loading ? <CargaTelefono etiqueta="Cargando recepción…" /> : <RecepcionDeliveryMovil pendientes={porRecepcionar.lista} actor={actor} actorName={actorName} canWrite={canWrite}
+          onVolver={volver} onCambio={() => { void porRecepcionar.recargar(); void reload().catch(() => {}); }} />)
       )}
 
       {paso === 'recepTraslados' && esMina && (
-        <RecepcionTrasladosMovil modo="recibir" lista={trasPorRecibir.lista} actorName={actorName} canWrite={canWrite}
-          onVolver={volver} onCambio={() => { void trasPorRecibir.recargar(); void reload().catch(() => {}); }} />
+        (trasPorRecibir.loading ? <CargaTelefono etiqueta="Cargando recepción…" /> : <RecepcionTrasladosMovil modo="recibir" lista={trasPorRecibir.lista} actorName={actorName} canWrite={canWrite}
+          onVolver={volver} onCambio={() => { void trasPorRecibir.recargar(); void reload().catch(() => {}); }} />)
       )}
 
       {paso === 'enCamino' && esGeneral && (
-        <RecepcionTrasladosMovil modo="enviados" lista={trasEnCamino.lista} actorName={actorName} canWrite={canWrite}
-          onVolver={volver} onCambio={() => { void trasEnCamino.recargar(); void reload().catch(() => {}); }} />
+        (trasEnCamino.loading ? <CargaTelefono etiqueta="Cargando recepción…" /> : <RecepcionTrasladosMovil modo="enviados" lista={trasEnCamino.lista} actorName={actorName} canWrite={canWrite}
+          onVolver={volver} onCambio={() => { void trasEnCamino.recargar(); void reload().catch(() => {}); }} />)
       )}
 
       {enviosMgg && esGeneral && (

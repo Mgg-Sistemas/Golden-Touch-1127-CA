@@ -1,4 +1,4 @@
-import { CargaFilas, CargaModulo } from '@/shared/ui/CargaModulo';
+import { CargaEnLinea, CargaFilas, CargaModulo } from '@/shared/ui/CargaModulo';
 import { ReintegrosRetencionesAcceso } from '@/modules/retenciones/ReintegrosRetencionesAcceso';
 import { rotuloAnticipo, rotuloDestinoBinance } from '@/modules/pedidos/anticipoTesoreria';
 import { skuVisible } from '@/modules/pedidos/nombresGenericos';
@@ -4191,7 +4191,7 @@ function OrdenesPorPagarModal({ cajas, actor, actorName, onClose, onPaid, movil 
           className={tab === 'ordenes' ? 'active' : ''}
           onClick={() => setTab('ordenes')}
         >
-          📦 Órdenes de Compra ({rows.length})
+          📦 Órdenes de Compra {loading ? <CargaEnLinea etiqueta="Cargando cantidad de órdenes…" /> : `(${rows.length})`}
         </button>
         <button
           type="button"

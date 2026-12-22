@@ -10,7 +10,7 @@
    ============================================================ */
 import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { skuVisible } from '@/modules/pedidos/nombresGenericos';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { toast } from '@/shared/ui/Toast';
 import { previewGaleria } from '@/shared/lib/reportePreview';
 import { useRealtime } from '@/shared/lib/useRealtime';
@@ -34,14 +34,22 @@ const errMsg = (e: unknown, d: string) => (e instanceof Error ? e.message : d);
 
 /** Cuántas OC faltan por recepcionar (para el botón del inicio). */
 export function usePorRecepcionar(activo: boolean) {
-  const [lista, setLista] = useState<PorRecepcionar[]>([]);
+  const clave = activo ? 'recepciones' : null;
+  const [resultado, setResultado] = useState<{ clave: string; lista: PorRecepcionar[] } | null>(null);
+  const turno = useRef(0);
   const cargar = useCallback(async () => {
-    if (!activo) { setLista([]); return; }
-    setLista(await listPorRecepcionar().catch(() => []));
-  }, [activo]);
-  useEffect(() => { void cargar(); }, [cargar]);
+    const solicitud = ++turno.current;
+    if (clave === null) { setResultado(null); return; }
+    const lista = await listPorRecepcionar().catch(() => []);
+    if (solicitud === turno.current) setResultado({ clave, lista });
+  }, [clave]);
+  useEffect(() => {
+    void cargar();
+    return () => { ++turno.current; };
+  }, [cargar]);
   useRealtime(['delivery_pedidos', 'ordenes'], () => { void cargar(); });
-  return { lista, recargar: cargar };
+  const datos = resultado?.clave === clave ? resultado : null;
+  return { lista: datos?.lista ?? [], loading: clave !== null && !datos, recargar: cargar };
 }
 
 function Fotos({ fotos }: { fotos: FotoRecepcion[] }) {
