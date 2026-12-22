@@ -25,25 +25,33 @@ export function RecetasCatalogoModal({
   portadas,
   viveres,
   canWrite,
-  actor,
+  actor = '',
   actorName,
   onClose,
   onChanged,
   onUsarReceta,
   grande = false,
+  soloSeleccion = false,
+  filtroTipoInicial = '',
 }: {
   recetas: CocinaReceta[];
   portadas: Record<string, string>;
   viveres: Producto[];
   canWrite: boolean;
-  actor: string;
+  actor?: string;
   actorName?: string | null;
   onClose: () => void;
-  onChanged: () => Promise<void>;
+  onChanged?: () => Promise<void>;
   onUsarReceta?: (receta: CocinaReceta) => void;
   grande?: boolean;
+  /** Modo selector visual desde el formulario de comida: solo elige receta con foto y búsqueda. */
+  soloSeleccion?: boolean;
+  filtroTipoInicial?: TipoComida | '';
 }) {
   const [buscar, setBuscar] = useState('');
+  const [filtroTipo, setFiltroTipo] = useState<TipoComida | ''>(() =>
+    filtroTipoInicial && recetas.some((r) => r.tipo_sugerido === filtroTipoInicial) ? filtroTipoInicial : '',
+  );
   const [editando, setEditando] = useState<CocinaReceta | null>(null);
   const [creando, setCreando] = useState(false);
   const [aEliminar, setAEliminar] = useState<CocinaReceta | null>(null);
@@ -51,11 +59,22 @@ export function RecetasCatalogoModal({
 
   const filtradas = useMemo(() => {
     const q = norm(buscar).trim();
-    if (!q) return recetas;
-    return recetas.filter((r) =>
-      norm(`${r.nombre} ${r.tipo_sugerido ?? ''} ${(r.items ?? []).map((i) => i.nombre).join(' ')}`).includes(q),
-    );
-  }, [recetas, buscar]);
+    return recetas.filter((r) => {
+      if (filtroTipo && r.tipo_sugerido && r.tipo_sugerido !== filtroTipo) return false;
+      if (filtroTipo && !r.tipo_sugerido) return false;
+      if (!q) return true;
+      return norm(`${r.nombre} ${r.tipo_sugerido ?? ''} ${(r.items ?? []).map((i) => i.nombre).join(' ')}`).includes(q);
+    });
+  }, [recetas, buscar, filtroTipo]);
+
+  const conteosTipo = useMemo(() => {
+    const c: Record<string, number> = { '': recetas.length };
+    for (const t of TIPOS_COMIDA) c[t.value] = 0;
+    for (const r of recetas) {
+      if (r.tipo_sugerido && r.tipo_sugerido in c) c[r.tipo_sugerido] += 1;
+    }
+    return c;
+  }, [recetas]);
 
   async function confirmarEliminar() {
     if (!aEliminar) return;
@@ -64,7 +83,7 @@ export function RecetasCatalogoModal({
       await eliminarRecetaCocina(aEliminar);
       toast(`Receta «${aEliminar.nombre}» eliminada`, 'success');
       setAEliminar(null);
-      await onChanged();
+      await onChanged?.();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'No se pudo eliminar la receta', 'error');
     } finally {
@@ -72,7 +91,7 @@ export function RecetasCatalogoModal({
     }
   }
 
-  if (creando || editando) {
+  if (!soloSeleccion && (creando || editando)) {
     return (
       <RecetaFormModal
         key={editando?.id ?? 'nueva-receta'}
@@ -85,7 +104,7 @@ export function RecetasCatalogoModal({
         onSaved={async () => {
           setCreando(false);
           setEditando(null);
-          await onChanged();
+          await onChanged?.();
         }}
       />
     );
@@ -93,16 +112,18 @@ export function RecetasCatalogoModal({
 
   return (
     <Modal
-      key="recetas-catalogo"
+      key={soloSeleccion ? 'recetas-selector' : 'recetas-catalogo'}
       className="coc-modal"
-      title="📖 Recetas de cocina"
+      title={soloSeleccion ? '📖 Seleccionar receta (opcional)' : '📖 Recetas de cocina'}
       size="lg"
-      minimizable={!grande}
+      minimizable={!grande && !soloSeleccion}
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>Cerrar</button>
-          {canWrite && (
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            {soloSeleccion ? 'Continuar sin receta' : 'Cerrar'}
+          </button>
+          {!soloSeleccion && canWrite && (
             <button type="button" className="btn btn-primary" onClick={() => setCreando(true)}>
               + Nueva receta
             </button>
@@ -124,7 +145,33 @@ export function RecetasCatalogoModal({
         </span>
       </div>
 
-      {aEliminar && (
+      {recetas.length > 0 && (
+        <div className="coc-rec-filters" role="tablist" aria-label="Filtrar recetas por servicio">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filtroTipo === ''}
+            className={`coc-rec-filter${filtroTipo === '' ? ' active' : ''}`}
+            onClick={() => setFiltroTipo('')}
+          >
+            Todas ({conteosTipo['']})
+          </button>
+          {TIPOS_COMIDA.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              role="tab"
+              aria-selected={filtroTipo === t.value}
+              className={`coc-rec-filter${filtroTipo === t.value ? ' active' : ''}`}
+              onClick={() => setFiltroTipo(t.value)}
+            >
+              <span aria-hidden="true">{t.icono}</span> {t.label} ({conteosTipo[t.value] ?? 0})
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!soloSeleccion && aEliminar && (
         <div className="coc-m-callout danger" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '.6rem', flexWrap: 'wrap' }}>
           <span>¿Eliminar la receta <strong>{aEliminar.nombre}</strong>? Esto no afecta comidas ya registradas.</span>
           <span style={{ display: 'inline-flex', gap: '.4rem' }}>
@@ -140,8 +187,10 @@ export function RecetasCatalogoModal({
         <EmptyState
           icon="📖"
           message={recetas.length
-            ? 'No hay recetas que coincidan con la búsqueda.'
-            : canWrite
+            ? filtroTipo
+              ? 'No hay recetas para este filtro. Prueba con «Todas».'
+              : 'No hay recetas que coincidan con la búsqueda.'
+            : canWrite && !soloSeleccion
               ? 'Todavía no hay recetas creadas. Crea la primera para agilizar el registro de comidas.'
               : 'Todavía no hay recetas registradas.'}
         />
@@ -151,6 +200,35 @@ export function RecetasCatalogoModal({
             const url = r.foto_path ? portadas[r.foto_path] : null;
             const nItems = (r.items ?? []).length;
             const tipoInfo = r.tipo_sugerido ? TIPOS_COMIDA.find((t) => t.value === r.tipo_sugerido) : null;
+            if (soloSeleccion && onUsarReceta) {
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  className="coc-rec-card selectable"
+                  onClick={() => onUsarReceta(r)}
+                >
+                  <div className="coc-rec-cover">
+                    {url ? (
+                      <img src={url} alt={`Portada de ${r.nombre}`} />
+                    ) : (
+                      <span className="coc-rec-placeholder" aria-hidden="true">🍽</span>
+                    )}
+                    {tipoInfo && (
+                      <span className="coc-rec-badge">{tipoInfo.icono} {labelTipoComida(r.tipo_sugerido)}</span>
+                    )}
+                  </div>
+                  <div className="coc-rec-body">
+                    <div className="coc-rec-title">{r.nombre}</div>
+                    <div className="coc-rec-meta">
+                      {nItems} {nItems === 1 ? 'artículo' : 'artículos'}
+                      {r.items?.length ? ` · ${r.items.slice(0, 3).map((i) => i.nombre).join(', ')}${r.items.length > 3 ? '…' : ''}` : ''}
+                    </div>
+                    <div className="coc-rec-pick-cta">Usar esta receta →</div>
+                  </div>
+                </button>
+              );
+            }
             return (
               <div key={r.id} className="coc-rec-card">
                 <div className="coc-rec-cover">

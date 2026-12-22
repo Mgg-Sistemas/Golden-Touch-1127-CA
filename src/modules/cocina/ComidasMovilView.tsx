@@ -426,6 +426,7 @@ function FormularioComida({ tipoInicial, editar, recetaInicial, recetas, portada
       : null;
   });
   const [recetaActivaId, setRecetaActivaId] = useState<string | null>(recetaInicial?.id ?? null);
+  const [abriendoCatalogo, setAbriendoCatalogo] = useState(false);
   const [recien, setRecien] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [nota, setNota] = useState(editar?.nota ?? '');
@@ -579,67 +580,89 @@ function FormularioComida({ tipoInicial, editar, recetaInicial, recetas, portada
 
       <div className="surt-campo">
         <label htmlFor="com-buscar">¿Qué se consumió?</label>
-        {!esEdicion && recetas.length > 0 && (
-          <div style={{ marginBottom: '.5rem' }}>
-            <div className="comida-rec-hint">
-              <span className="muted">Receta opcional (desliza para elegir):</span>
-              {recetaActivaId && (
-                <button
-                  type="button"
-                  className="comida-rec-clear"
-                  onClick={() => {
-                    setRecetaActivaId(null);
-                    setSel({});
-                    setAvisoReceta(null);
-                  }}
-                >
-                  ✕ Quitar receta
-                </button>
-              )}
-            </div>
-            <div className="coc-rec-picker" role="list" aria-label="Recetas rápidas opcionales">
-              {recetas.map((r) => {
-                const url = r.foto_path ? portadas[r.foto_path] : null;
-                const activa = recetaActivaId === r.id;
-                return (
-                  <button
-                    key={r.id}
-                    type="button"
-                    aria-pressed={activa}
-                    className={`coc-rec-pill${activa ? ' active' : ''}`}
-                    onClick={() => {
-                      if (activa) {
+        {!esEdicion && recetas.length > 0 && (() => {
+          const recetaActiva = recetaActivaId ? recetas.find((x) => x.id === recetaActivaId) ?? null : null;
+          const urlActiva = recetaActiva?.foto_path ? portadas[recetaActiva.foto_path] : null;
+          return (
+            <div style={{ marginBottom: '.55rem' }}>
+              {recetaActiva ? (
+                <div className="coc-rec-selected">
+                  <div className="coc-rec-sel-thumb">
+                    {urlActiva ? <img src={urlActiva} alt={`Portada de ${recetaActiva.nombre}`} /> : <span aria-hidden="true">🍽</span>}
+                  </div>
+                  <div className="coc-rec-sel-body">
+                    <div className="coc-rec-sel-name">{recetaActiva.nombre}</div>
+                    <div className="coc-rec-sel-meta">
+                      {(recetaActiva.items ?? []).length} {(recetaActiva.items ?? []).length === 1 ? 'artículo' : 'artículos'} · receta opcional aplicada
+                    </div>
+                  </div>
+                  <div className="coc-rec-sel-acts">
+                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAbriendoCatalogo(true)}>
+                      Cambiar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      style={{ color: 'var(--danger)' }}
+                      aria-label="Quitar receta"
+                      onClick={() => {
                         setRecetaActivaId(null);
                         setSel({});
                         setAvisoReceta(null);
-                        return;
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="coc-rec-launcher"
+                  onClick={() => setAbriendoCatalogo(true)}
+                >
+                  <span className="coc-rec-launcher-ic" aria-hidden="true">📖</span>
+                  <span className="coc-rec-launcher-body">
+                    <strong>Elegir receta del catálogo</strong>
+                    <small>Opcional · ver fotos de {recetas.length} {recetas.length === 1 ? 'receta' : 'recetas'}</small>
+                  </span>
+                  <span className="coc-rec-launcher-go" aria-hidden="true">→</span>
+                </button>
+              )}
+              {avisoReceta && <small className="surt-alerta" style={{ display: 'block', marginTop: '.35rem' }}>{avisoReceta}</small>}
+              {abriendoCatalogo && (
+                <RecetasCatalogoModal
+                  recetas={recetas}
+                  portadas={portadas}
+                  viveres={viveres}
+                  canWrite={false}
+                  grande
+                  soloSeleccion
+                  filtroTipoInicial={tipo}
+                  onClose={() => setAbriendoCatalogo(false)}
+                  onUsarReceta={(r) => {
+                    const next: Record<string, string> = {};
+                    const faltan: string[] = [];
+                    for (const it of r.items ?? []) {
+                      const p = porId.get(it.producto_id);
+                      if (p && disponible(it.producto_id) > 0) {
+                        // Conserva la cantidad si el usuario ya había escrito algo para ese artículo.
+                        next[it.producto_id] = sel[it.producto_id] ?? '';
+                      } else {
+                        faltan.push(it.nombre);
                       }
-                      const next: Record<string, string> = {};
-                      const faltan: string[] = [];
-                      for (const it of r.items ?? []) {
-                        const p = porId.get(it.producto_id);
-                        if (p && disponible(it.producto_id) > 0) {
-                          // Conserva la cantidad si el usuario ya había escrito algo para ese artículo.
-                          next[it.producto_id] = sel[it.producto_id] ?? '';
-                        } else {
-                          faltan.push(it.nombre);
-                        }
-                      }
-                      setRecetaActivaId(r.id);
-                      setSel(next);
-                      setAvisoReceta(faltan.length ? `Sin stock disponible (no agregados): ${faltan.join(', ')}.` : null);
-                      toast(`Receta «${r.nombre}» aplicada · ingresa las cantidades`, 'info');
-                    }}
-                  >
-                    {url ? <img src={url} alt="" /> : <span aria-hidden="true">📖</span>}
-                    <span>{r.nombre}</span>
-                  </button>
-                );
-              })}
+                    }
+                    setRecetaActivaId(r.id);
+                    setSel(next);
+                    setAvisoReceta(faltan.length ? `Sin stock disponible (no agregados): ${faltan.join(', ')}.` : null);
+                    setAbriendoCatalogo(false);
+                    toast(`Receta «${r.nombre}» aplicada · ingresa las cantidades`, 'info');
+                  }}
+                />
+              )}
             </div>
-            {avisoReceta && <small className="surt-alerta" style={{ display: 'block' }}>{avisoReceta}</small>}
-          </div>
-        )}
+          );
+        })()}
         {lineas.length > 0 && (
           <div className="comida-sel">
             {lineas.map((l) => (
