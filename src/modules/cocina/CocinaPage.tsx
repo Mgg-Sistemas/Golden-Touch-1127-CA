@@ -881,7 +881,7 @@ export function CocinaPage() {
                 <EmptyState message={soloCiclo && !fTipo && !fBuscar ? 'No hay comidas registradas en este mercado.' : 'No hay registros que coincidan con los filtros.'} icon="🍽" />
               </div>
             ) : (
-              <div className="table-wrap">
+              <div className="coc-table-scroll">
                 <table className="coc-table">
                   <thead>
                     <tr>

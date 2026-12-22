@@ -169,13 +169,65 @@ export function DistribucionPanel({ inicioCiclo, saldoCiclo, onAbrirDetalle, onR
   }, [productos]);
 
   return (
-    <div className="card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap', marginBottom: '.65rem' }}>
-        <div className="card-title" style={{ margin: 0 }}>
-          Sugerencia de compra{' '}
-          <span className="muted" style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>
-            · compara la existencia actual con el nivel mínimo de reposición según consumo diario
-          </span>
+    <div className="coc-table-panel">
+      <div className="coc-chips-row">
+        <Tira titulo="Artículos" valor={String(totales.viveres)} filtro="todos" activo={fEstado} onFiltrar={setFEstado}
+          ayuda="Mostrar todos los artículos" />
+        <Tira titulo="🚨 Reponer" valor={String(totales.reordenar)} tono={totales.reordenar ? 'danger' : undefined}
+          filtro="reordenar" activo={fEstado} onFiltrar={setFEstado} ayuda="Filtrar artículos que requieren reposición" />
+        <Tira titulo="⚠ Próximos" valor={String(totales.alerta)} tono={totales.alerta ? 'warning' : undefined}
+          filtro="alerta" activo={fEstado} onFiltrar={setFEstado} ayuda="Filtrar artículos próximos al nivel de reposición" />
+        <Tira titulo="Disponible" valor={num(totales.habia)}
+          ayuda="Saldo inicial más entradas registradas en el período" />
+        <Tira titulo="Consumido" valor={num(totales.consumo)}
+          filtro="con-consumo" activo={fEstado} onFiltrar={setFEstado} ayuda="Filtrar artículos con consumo" />
+        <Tira titulo="Salidas inv." valor={num(totales.salidas)} tono={totales.salidas > 0 ? 'warning' : undefined}
+          filtro="con-salidas" activo={fEstado} onFiltrar={setFEstado}
+          ayuda="Salidas de inventario distintas al consumo de comidas" />
+        <Tira titulo="Ajustes" valor={num(totales.ajustes)} tono={totales.ajustes > 0 ? 'warning' : undefined}
+          filtro="con-ajustes" activo={fEstado} onFiltrar={setFEstado}
+          ayuda="Ajustes negativos de inventario" />
+        <Tira titulo="Saldo inv." valor={num(totales.queda)}
+          ayuda="Saldo al final del período" />
+      </div>
+
+      <div className="coc-table-toolbar">
+        <div style={{ display: 'flex', gap: '.55rem', alignItems: 'flex-end', flexWrap: 'wrap', flex: 1 }}>
+          <div className="form-row" style={{ margin: 0 }}>
+            <label style={{ fontSize: '.68rem' }}>Desde</label>
+            <input className="input" type="date" style={{ maxWidth: 150 }} value={desde}
+              max={hasta}
+              onChange={(e) => setRango((r) => ({ ...r, desde: e.target.value }))} />
+          </div>
+          <div className="form-row" style={{ margin: 0 }}>
+            <label style={{ fontSize: '.68rem' }}>Hasta</label>
+            <input className="input" type="date" style={{ maxWidth: 150 }} value={hasta}
+              min={desde} max={hoy}
+              onChange={(e) => setRango((r) => ({ ...r, hasta: e.target.value }))} />
+          </div>
+          {!esDelCiclo && (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setRango(SIN_ELEGIR)}
+              title="Volver al ciclo abierto: desde su inicio hasta hoy">↺ Al ciclo</button>
+          )}
+          <div className="form-row" style={{ margin: 0, flex: '1 1 210px' }}>
+            <label style={{ fontSize: '.68rem' }}>Buscar</label>
+            <input className="input" placeholder="🔍 Artículo o código…"
+              value={buscar} onChange={(e) => setBuscar(e.target.value)} />
+          </div>
+          <div className="form-row" style={{ margin: 0, minWidth: 175 }}>
+            <label style={{ fontSize: '.68rem' }}>Estado</label>
+            <select className="input" value={fEstado}
+              onChange={(e) => setFEstado(e.target.value as FiltroDistribucion)}>
+              <option value="todos">Todos los artículos</option>
+              <option value="reordenar">🚨 Reponer</option>
+              <option value="alerta">⚠ Próximos</option>
+              <option value="normal">✅ Suficiente</option>
+              <option value="con-consumo">Con consumo</option>
+              <option value="con-salidas">Con salidas de inventario</option>
+              <option value="con-ajustes">Con ajustes manuales</option>
+              <option value="con-merma">Con merma</option>
+            </select>
+          </div>
         </div>
         <div style={{ display: 'flex', gap: '.4rem', flexWrap: 'wrap' }}>
           {onSolicitarReposicion && (
@@ -185,117 +237,64 @@ export function DistribucionPanel({ inicioCiclo, saldoCiclo, onAbrirDetalle, onR
           )}
           <button type="button" className="btn btn-sm btn-ghost" onClick={onAbrirDetalle}
             title="Seleccionar otro rango de fechas y registrar conteo físico">🔍 Rango y conteo</button>
-          <button className="btn btn-sm btn-ghost" disabled={!control || !productos.length}
+          <button type="button" className="btn btn-sm btn-ghost" disabled={!control || !productos.length}
             onClick={() => {
               if (!control) return;
               descargarControlDistribucionPdf(control, null, {
                 productos,
                 subtitulo: subtituloFiltro(fEstado, buscar),
                 sufijoArchivo: fEstado === 'todos' ? '' : fEstado,
-                // El papel lleva el mismo detalle que la pantalla: si arriba quedaron
-                // los víveres con ajustes, el detalle es el de esos víveres.
                 detalle: filtrarViveres(control.detalle, idsVisibles),
               }).catch((e) => toast(mensajeError(e, 'No se pudo generar el PDF'), 'error'));
-            }}
-            title={fEstado === 'todos' && !buscar.trim()
-              ? 'El resumen del mercado entero y el detalle de sus movimientos'
-              : `Solo los ${productos.length} víveres que se están viendo, con su detalle`}>↓ PDF</button>
+            }}>↓ PDF</button>
         </div>
       </div>
 
-      {/* Las tarjetas son el filtro: tocar una deja abajo los víveres que la componen,
-          y volver a tocarla muestra el mercado entero. */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '.5rem', marginBottom: '.7rem' }}>
-        <Tira titulo="Artículos" valor={String(totales.viveres)} filtro="todos" activo={fEstado} onFiltrar={setFEstado}
-          ayuda="Mostrar todos los artículos" />
-        <Tira titulo="🚨 Reponer" valor={String(totales.reordenar)} tono={totales.reordenar ? 'danger' : undefined}
-          filtro="reordenar" activo={fEstado} onFiltrar={setFEstado} ayuda="Filtrar artículos que requieren reposición" />
-        <Tira titulo="⚠ Próximos" valor={String(totales.alerta)} tono={totales.alerta ? 'warning' : undefined}
-          filtro="alerta" activo={fEstado} onFiltrar={setFEstado} ayuda="Filtrar artículos próximos al nivel de reposición" />
-        <Tira titulo="📦 Disponible" valor={num(totales.habia)}
-          ayuda="Saldo inicial más entradas registradas en el período" />
-        <Tira titulo="🍽 Consumido" valor={num(totales.consumo)}
-          filtro="con-consumo" activo={fEstado} onFiltrar={setFEstado} ayuda="Filtrar artículos con consumo" />
-        <Tira titulo="📤 Salidas inv." valor={num(totales.salidas)} tono={totales.salidas > 0 ? 'warning' : undefined}
-          filtro="con-salidas" activo={fEstado} onFiltrar={setFEstado}
-          ayuda="Salidas de inventario distintas al consumo de comidas" />
-        <Tira titulo="✏ Ajustes" valor={num(totales.ajustes)} tono={totales.ajustes > 0 ? 'warning' : undefined}
-          filtro="con-ajustes" activo={fEstado} onFiltrar={setFEstado}
-          ayuda="Ajustes negativos de inventario" />
-        <Tira titulo="✅ Saldo inv." valor={num(totales.queda)}
-          ayuda="Saldo al final del período" />
-        <Tira titulo="Mermas" valor={num(totales.mermas)} tono={totales.mermas < 0 ? 'danger' : undefined}
-          filtro="con-merma" activo={fEstado} onFiltrar={setFEstado} ayuda="Filtrar artículos con merma" />
-        <Tira titulo="Comensales" valor={String(totales.comensales)} />
-      </div>
-
-      <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', marginBottom: '.5rem', flexWrap: 'wrap' }}>
-        <label style={{ display: 'flex', alignItems: 'center', gap: '.3rem' }}>
-          <span className="muted" style={{ fontSize: '.75rem' }}>Desde</span>
-          <input className="input" type="date" style={{ maxWidth: 150 }} value={desde}
-            max={hasta}
-            onChange={(e) => setRango((r) => ({ ...r, desde: e.target.value }))} />
-        </label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: '.3rem' }}>
-          <span className="muted" style={{ fontSize: '.75rem' }}>Hasta</span>
-          <input className="input" type="date" style={{ maxWidth: 150 }} value={hasta}
-            min={desde} max={hoy}
-            onChange={(e) => setRango((r) => ({ ...r, hasta: e.target.value }))} />
-        </label>
-        {!esDelCiclo && (
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setRango(SIN_ELEGIR)}
-            title="Volver al mercado abierto: desde su inicio hasta hoy">↺ Al ciclo</button>
+      <div className="coc-table-meta">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
+          <strong>Sugerencia de compra</strong>
+          <span className="coc-st coc-st-muted">{productos.length} de {totales.viveres} artículos</span>
+          <span className="muted" style={{ fontSize: '.74rem' }}>
+            · {fmtDate(desde)} al {fmtDate(hasta)}{esDelCiclo ? ' (ciclo abierto)' : ''} · {totales.comensales} comensales
+          </span>
+        </div>
+        {totales.mermas !== 0 && (
+          <span className="coc-st coc-st-danger">Merma conteo: {num(totales.mermas)}</span>
         )}
-        <input className="input" style={{ maxWidth: 260 }} placeholder="Buscar víver por nombre o código"
-          value={buscar} onChange={(e) => setBuscar(e.target.value)} />
-        <select className="input" style={{ maxWidth: 210 }} value={fEstado}
-          onChange={(e) => setFEstado(e.target.value as FiltroDistribucion)}
-          title="Dejar solo esos víveres: la lista y el PDF salen con eso">
-          <option value="todos">Todos los artículos</option>
-          <option value="reordenar">🚨 Reponer</option>
-          <option value="alerta">⚠ Próximos</option>
-          <option value="normal">✅ Suficiente</option>
-          <option value="con-consumo">Con consumo</option>
-          <option value="con-salidas">Con salidas de inventario</option>
-          <option value="con-ajustes">Con ajustes manuales</option>
-          <option value="con-merma">Con merma</option>
-        </select>
-        <span className="muted" style={{ fontSize: '.78rem' }}>
-          Del {fmtDate(desde)} al {fmtDate(hasta)} · {esDelCiclo ? 'el ciclo abierto, hasta hoy' : 'rango elegido'}
-          {fEstado !== 'todos' && ` · ${productos.length} de ${totales.viveres}`}
-        </span>
       </div>
 
       {loading && (
-        <div style={{ display: 'grid', gap: '.45rem', marginBottom: '.5rem' }}>
+        <div style={{ display: 'grid', gap: '.45rem', padding: '1rem' }}>
           <div className="compras-skel" style={{ height: 34 }} />
           <div className="compras-skel" style={{ height: 34 }} />
           <div className="compras-skel" style={{ height: 34 }} />
         </div>
       )}
       {!loading && !productos.length && (
-        <EmptyState message={fEstado === 'todos'
-          ? 'No hay artículos con movimiento en este ciclo'
-          : 'No hay artículos que coincidan con este filtro'} />
+        <div style={{ padding: '1.2rem' }}>
+          <EmptyState message={fEstado === 'todos'
+            ? 'No hay artículos con movimiento en este ciclo'
+            : 'No hay artículos que coincidan con este filtro'} />
+        </div>
       )}
 
       {!loading && !!productos.length && (
-        <div className="table-wrap">
-          <table className="table" style={{ fontSize: '.84rem' }}>
+        <div className="coc-table-scroll">
+          <table className="coc-table">
             <thead>
               <tr>
                 <th>Artículo</th>
-                <th style={{ textAlign: 'right' }} title="Saldo inicial más entradas del período">Disponible</th>
-                <th style={{ textAlign: 'right' }} title="Consumo registrado en comidas">Consumido</th>
-                <th style={{ textAlign: 'right' }} title="Salidas de inventario distintas al consumo de comidas">Salidas inv.</th>
-                <th style={{ textAlign: 'right' }} title="Ajustes negativos de inventario">Ajustes</th>
-                <th style={{ textAlign: 'right' }} title="Saldo al final del período">Saldo inv.</th>
-                <th style={{ textAlign: 'right' }}>Prom./día</th>
-                <th style={{ textAlign: 'right' }}>Ratio</th>
-                <th style={{ textAlign: 'right' }}>Merma</th>
-                <th style={{ textAlign: 'right' }} title="Existencia mínima a partir de la cual se recomienda reponer">Nivel de reposición</th>
-                <th style={{ textAlign: 'right' }} title="Cantidad recomendada para la siguiente compra según el consumo diario">Cantidad sugerida</th>
-                <th style={{ textAlign: 'right' }}>Frecuencia</th>
+                <th className="coc-r" title="Saldo inicial más entradas del período">Disponible</th>
+                <th className="coc-r" title="Consumo registrado en comidas">Consumido</th>
+                <th className="coc-r" title="Salidas de inventario distintas al consumo de comidas">Salidas inv.</th>
+                <th className="coc-r" title="Ajustes negativos de inventario">Ajustes</th>
+                <th className="coc-r" title="Saldo al final del período">Saldo inv.</th>
+                <th className="coc-r">Prom./día</th>
+                <th className="coc-r">Ratio</th>
+                <th className="coc-r">Merma</th>
+                <th className="coc-r" title="Existencia mínima a partir de la cual se recomienda reponer">Nivel repos.</th>
+                <th className="coc-r" title="Cantidad recomendada para la siguiente compra según el consumo diario">Cant. sugerida</th>
+                <th className="coc-r">Frec.</th>
                 <th>Estado</th>
               </tr>
             </thead>
@@ -327,23 +326,20 @@ export function DistribucionPanel({ inicioCiclo, saldoCiclo, onAbrirDetalle, onR
       )}
 
       {!loading && !!control && (
-        <DetalleMovimientosReporte filas={control.detalle} idsVisibles={idsVisibles}
-          recorte={subtituloFiltro(fEstado, buscar) || undefined} />
+        <div style={{ padding: '.6rem 1rem', borderTop: '1px solid var(--border)' }}>
+          <DetalleMovimientosReporte filas={control.detalle} idsVisibles={idsVisibles}
+            recorte={subtituloFiltro(fEstado, buscar) || undefined} />
+        </div>
       )}
 
-      <small className="muted" style={{ display: 'block', marginTop: '.55rem' }}>
-        <strong>Nivel de reposición:</strong> existencia mínima a partir de la cual conviene emitir solicitud de compra según el consumo diario y el plazo de entrega.{' '}
-        <strong>Cantidad sugerida:</strong> volumen estimado para la siguiente reposición. Un guion indica que el artículo aún no registra consumo en el ciclo.
+      <small className="muted" style={{ display: 'block', padding: '.6rem 1rem', borderTop: '1px solid var(--border)' }}>
+        <strong>Nivel repos.:</strong> existencia mínima a partir de la cual conviene emitir solicitud de compra según el consumo diario y el plazo de entrega.{' '}
+        <strong>Cant. sugerida:</strong> volumen estimado para la siguiente reposición. Un guion indica que el artículo aún no registra consumo en el ciclo.
       </small>
     </div>
   );
 }
 
-/**
- * Una tarjeta del resumen. Con `filtro` se vuelve un botón: al tocarla, la lista
- * de abajo se queda con los víveres que forman ese número, y al tocarla de nuevo
- * (o al tocar «Víveres») se vuelve al mercado entero.
- */
 function Tira({ titulo, valor, tono, filtro, activo, onFiltrar, ayuda }: {
   titulo: string;
   valor: string;
@@ -355,11 +351,11 @@ function Tira({ titulo, valor, tono, filtro, activo, onFiltrar, ayuda }: {
 }) {
   const clicable = !!filtro && !!onFiltrar;
   const marcada = clicable && activo === filtro;
-  const clase = `tira${tono ? ` ${tono}` : ''}${marcada ? ' marcada' : ''}`;
+  const clase = `coc-chip-stat${tono ? ` ${tono}` : ''}${marcada ? ' active' : ''}`;
   const cuerpo = (
     <>
-      <div className="tira-titulo">{titulo}</div>
-      <div className="tira-valor mono">{valor}</div>
+      <div className="coc-chip-stat-lbl">{titulo}</div>
+      <div className="coc-chip-stat-val">{valor}</div>
     </>
   );
   if (!clicable) return <div className={clase}>{cuerpo}</div>;
@@ -402,8 +398,8 @@ function FilaViver({ p, abierto, onToggle }: { p: ControlProducto; abierto: bool
         <td className="mono" style={{ textAlign: 'right' }}>{p.puntoReorden || '—'}</td>
         <td className="mono" style={{ textAlign: 'right' }}>{p.lote || '—'}</td>
         <td className="mono" style={{ textAlign: 'right' }}>{p.cicloDias ? `${p.cicloDias} d` : '—'}</td>
-        <td>
-          <span className={ESTADO_STOCK_BADGE[p.estado]}>
+        <td className="coc-nw">
+          <span className={`coc-st ${p.estado === 'reordenar' ? 'coc-st-danger' : p.estado === 'alerta' ? 'coc-st-warn' : 'coc-st-ok'}`}>
             {p.estado === 'reordenar' ? '🚨 Reponer' : p.estado === 'alerta' ? '⚠ Próximo' : '✓ Suficiente'}
           </span>
         </td>

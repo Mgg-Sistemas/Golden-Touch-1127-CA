@@ -410,46 +410,43 @@ export function TablaDisponible({ items, soloDif, onSoloDif, onElegir, alCierre 
   );
 
   return (
-    <div className="card" style={{ marginBottom: '.9rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap', marginBottom: '.65rem' }}>
+    <div className="coc-table-panel">
+      <div className="coc-table-toolbar" style={{ alignItems: 'center' }}>
+        <input
+          id="coc-disponible-buscar"
+          className="input"
+          type="search"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          placeholder="🔍 Buscar artículo o código…"
+          aria-label="Buscar artículo"
+          autoComplete="off"
+          style={{ width: 280, maxWidth: '100%' }}
+        />
+        {!soloDif && !q && quietosOcultables > 0 && (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setVerSinMov((v) => !v)}>
+            {verSinMov ? 'Ocultar sin movimiento' : `Mostrar sin movimiento (${quietosOcultables})`}
+          </button>
+        )}
+      </div>
+
+      <div className="coc-table-meta">
         <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
-          <strong style={{ fontSize: '.9rem' }}>Existencias y conciliación con Inventario</strong>
+          <strong>Existencias y conciliación con Inventario</strong>
           <span className="coc-st coc-st-muted">
             {filas.length} de {items.length} artículos
           </span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
-          <input
-            id="coc-disponible-buscar"
-            className="input"
-            type="search"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            placeholder="🔍 Buscar artículo o código…"
-            aria-label="Buscar artículo"
-            autoComplete="off"
-            style={{ width: 240, maxWidth: '100%' }}
-          />
-          {!soloDif && !q && quietosOcultables > 0 && (
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setVerSinMov((v) => !v)}>
-              {verSinMov ? 'Ocultar sin movimiento' : `Mostrar sin movimiento (${quietosOcultables})`}
-            </button>
-          )}
-        </div>
+        {soloDif && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
+            <span className="coc-st coc-st-warn">Filtro: {filas.length} con diferencia de saldo</span>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => onSoloDif(false)}>↩ Mostrar todos</button>
+          </div>
+        )}
       </div>
 
-      {soloDif && (
-        <div
-          className="coc-m-callout warn"
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '.5rem', flexWrap: 'wrap', marginBottom: '.65rem' }}
-        >
-          <span>Mostrando únicamente los <strong>{filas.length}</strong> artículos con diferencia de saldo (de {items.length}).</span>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onSoloDif(false)}>↩ Mostrar todos</button>
-        </div>
-      )}
-
       {!filas.length ? (
-        <p className="muted" style={{ margin: 0 }}>
+        <p className="muted" style={{ margin: 0, padding: '1.25rem' }}>
           {q
             ? `No hay artículos que coincidan con «${busca.trim()}».`
             : soloDif
@@ -459,17 +456,17 @@ export function TablaDisponible({ items, soloDif, onSoloDif, onElegir, alCierre 
                 : 'No existen artículos registrados en este ciclo.'}
         </p>
       ) : (
-        <div className="table-wrap" style={{ maxHeight, overflowY: 'auto' }}>
-          <table className="table" style={{ fontSize: '.83rem' }}>
+        <div className="coc-table-scroll" style={{ maxHeight }}>
+          <table className="coc-table">
             <thead>
               <tr>
                 <th>Artículo</th>
-                <th style={{ textAlign: 'right' }}>Inicial</th>
-                <th style={{ textAlign: 'right' }}>+ Entradas</th>
-                <th style={{ textAlign: 'right' }}>Disponible</th>
-                <th style={{ textAlign: 'right' }}>− Consumo</th>
-                <th style={{ textAlign: 'right' }} title="Bajas por daño, salidas manuales, ajustes negativos o traslados">− Mermas</th>
-                <th style={{ textAlign: 'right' }}>{alCierre ? 'Saldo al cierre' : 'Saldo inv.'}</th>
+                <th className="coc-r">Inicial</th>
+                <th className="coc-r">+ Entradas</th>
+                <th className="coc-r">Disponible</th>
+                <th className="coc-r">− Consumo</th>
+                <th className="coc-r" title="Bajas por daño, salidas manuales, ajustes negativos o traslados">− Mermas</th>
+                <th className="coc-r">{alCierre ? 'Saldo al cierre' : 'Saldo inv.'}</th>
                 <th>Conciliación</th>
               </tr>
             </thead>

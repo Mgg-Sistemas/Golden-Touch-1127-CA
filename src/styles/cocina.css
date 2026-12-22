@@ -754,7 +754,16 @@
   font-size: .8rem;
 }
 
+.coc-table-scroll {
+  max-height: 460px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
 .coc-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   text-align: left;
   font-size: .64rem;
   font-weight: 700;
@@ -763,7 +772,66 @@
   color: var(--text-muted);
   padding: .62rem .85rem;
   border-bottom: 1px solid var(--border);
-  background: rgba(255, 255, 255, .02);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+
+.coc-table tfoot td,
+.coc-table tfoot th {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--surface-2);
+  border-top: 1px solid var(--border);
+}
+
+/* Tira compacta de filtros/resumen en Sugerencia de compra (normalizada) */
+.coc-chips-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: .45rem;
+  padding: .75rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-1);
+}
+
+.coc-chip-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: .48rem .65rem;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  transition: border-color .15s ease, background .15s ease;
+}
+
+button.coc-chip-stat { cursor: pointer; }
+button.coc-chip-stat:hover { border-color: color-mix(in srgb, var(--primary) 50%, var(--border)); background: var(--surface-2); }
+.coc-chip-stat.active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 28%, transparent);
+}
+.coc-chip-stat.danger .coc-chip-stat-val { color: var(--danger); }
+.coc-chip-stat.warning .coc-chip-stat-val { color: var(--warning); }
+.coc-chip-stat-lbl {
+  font-size: .63rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.coc-chip-stat-val {
+  font-family: var(--font-mono);
+  font-size: 1.02rem;
+  font-weight: 800;
+  line-height: 1.15;
   white-space: nowrap;
 }
 

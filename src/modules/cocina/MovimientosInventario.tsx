@@ -67,112 +67,111 @@ export function MovimientosInventario({
   }
 
   return (
-    <div className="card" style={{ marginBottom: '1rem' }}>
-      <div className="card-title" style={{ marginBottom: '.65rem' }}>
-        <span>
-          Kardex del ciclo{' '}
-          <span className="muted" style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>
-            · entradas, salidas, ajustes y consumos registrados
-          </span>
-        </span>
-      </div>
-
-      <div className="coc-m-stats" style={{ marginBottom: '.8rem' }}>
-        <div className="coc-m-stat">
-          <div className="coc-m-stat-lbl">+ Entradas</div>
-          <div className="coc-m-stat-val" style={{ color: 'var(--success)' }}>{num(tot.entradas)}</div>
-          <div className="coc-m-stat-sub">órdenes y compras</div>
+    <div className="coc-table-panel">
+      <div className="coc-chips-row">
+        <div className="coc-chip-stat">
+          <div className="coc-chip-stat-lbl">+ Entradas</div>
+          <div className="coc-chip-stat-val" style={{ color: 'var(--success)' }}>{num(tot.entradas)}</div>
         </div>
-        <div className="coc-m-stat">
-          <div className="coc-m-stat-lbl">− Mermas y salidas</div>
-          <div className="coc-m-stat-val" style={{ color: 'var(--warning)' }}>{num(tot.salidas)}</div>
-          <div className="coc-m-stat-sub">salidas y ajustes negativos</div>
+        <div className="coc-chip-stat warning">
+          <div className="coc-chip-stat-lbl">− Mermas y salidas</div>
+          <div className="coc-chip-stat-val">{num(tot.salidas)}</div>
         </div>
-        <div className="coc-m-stat">
-          <div className="coc-m-stat-lbl">− Consumo</div>
-          <div className="coc-m-stat-val" style={{ color: 'var(--danger)' }}>{num(tot.comidas)}</div>
-          <div className="coc-m-stat-sub">comidas del ciclo</div>
+        <div className="coc-chip-stat danger">
+          <div className="coc-chip-stat-lbl">− Consumo</div>
+          <div className="coc-chip-stat-val">{num(tot.comidas)}</div>
         </div>
-        <div className="coc-m-stat">
-          <div className="coc-m-stat-lbl">Movimientos</div>
-          <div className="coc-m-stat-val">{num(tot.filas)}</div>
-          <div className="coc-m-stat-sub">registros en kardex</div>
+        <div className="coc-chip-stat">
+          <div className="coc-chip-stat-lbl">Movimientos</div>
+          <div className="coc-chip-stat-val">{num(tot.filas)}</div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', alignItems: 'flex-end', margin: '0 0 .65rem' }}>
-        <div className="form-row" style={{ margin: 0, minWidth: 200 }}>
-          <label style={{ fontSize: '.72rem' }}>Tipo de movimiento</label>
-          <SearchSelect options={opcionesTipo} value={tipo} onChange={setTipo}
-            placeholder="Seleccionar tipo…" emptyText="Sin resultados" />
+      <div className="coc-table-toolbar">
+        <div style={{ display: 'flex', gap: '.55rem', flexWrap: 'wrap', alignItems: 'flex-end', flex: 1 }}>
+          <div className="form-row" style={{ margin: 0, minWidth: 195 }}>
+            <label style={{ fontSize: '.68rem' }}>Tipo de movimiento</label>
+            <SearchSelect options={opcionesTipo} value={tipo} onChange={setTipo}
+              placeholder="Seleccionar tipo…" emptyText="Sin resultados" />
+          </div>
+          <div className="form-row" style={{ margin: 0, flex: '1 1 240px' }}>
+            <label style={{ fontSize: '.68rem' }}>Buscar</label>
+            <input className="input" value={buscar} onChange={(e) => setBuscar(e.target.value)}
+              placeholder="🔍 Artículo, comprobante, motivo, responsable, fecha…" />
+          </div>
+          {(tipo || buscar) && (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={limpiarFiltros}>✕ Limpiar</button>
+          )}
         </div>
-        <div className="form-row" style={{ margin: 0, flex: '1 1 260px' }}>
-          <label style={{ fontSize: '.72rem' }}>Búsqueda</label>
-          <input className="input" value={buscar} onChange={(e) => setBuscar(e.target.value)}
-            placeholder="🔍 Artículo, comprobante, motivo, responsable, fecha…" />
+      </div>
+
+      <div className="coc-table-meta">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
+          <strong>Kardex del ciclo</strong>
+          <span className="coc-st coc-st-muted">{vistas.length} de {filas.length} movimientos</span>
         </div>
-        {(tipo || buscar) && (
-          <button type="button" className="btn btn-ghost" onClick={limpiarFiltros}>✕ Limpiar</button>
+        {vistas.length > TOPE && (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setVerTodo((v) => !v)}>
+            {verTodo ? `Mostrar primeros ${TOPE}` : `Mostrar todos (${num(vistas.length)})`}
+          </button>
         )}
       </div>
 
       {cargando ? (
-        <div style={{ display: 'grid', gap: '.45rem' }}>
+        <div style={{ display: 'grid', gap: '.45rem', padding: '1rem' }}>
           <div className="compras-skel" style={{ height: 34 }} />
           <div className="compras-skel" style={{ height: 34 }} />
           <div className="compras-skel" style={{ height: 34 }} />
         </div>
       ) : error ? (
-        <p style={{ margin: 0, color: 'var(--danger)' }}>{error}</p>
+        <p style={{ margin: 0, padding: '1.1rem', color: 'var(--danger)' }}>{error}</p>
       ) : filas.length === 0 ? (
-        <EmptyState message="No hay movimientos de inventario registrados en este ciclo." icon="📦" />
+        <div style={{ padding: '1.2rem' }}>
+          <EmptyState message="No hay movimientos de inventario registrados en este ciclo." icon="📦" />
+        </div>
       ) : vistas.length === 0 ? (
-        <p className="muted" style={{ margin: 0 }}>No hay movimientos que coincidan con el filtro aplicado.</p>
+        <p className="muted" style={{ margin: 0, padding: '1.1rem' }}>No hay movimientos que coincidan con el filtro aplicado.</p>
       ) : (
-        <>
-          <div className="table-wrap">
-            <table className="table" style={{ fontSize: '.84rem' }}>
-              <thead>
-                <tr>
-                  <th>Fecha / Hora</th>
-                  <th>Origen</th>
-                  <th>Comprobante</th>
-                  <th>Artículo</th>
-                  <th style={{ textAlign: 'right' }}>Cantidad</th>
-                  <th>Motivo</th>
-                  <th>Responsable</th>
-                </tr>
-              </thead>
-              <tbody>
-                {muestra.map((f) => {
-                  const entro = f.delta > 0;
-                  return (
-                    <tr key={f.id}>
-                      <td style={{ whiteSpace: 'nowrap' }}>{dateTime(f.fecha)}</td>
-                      <td>
-                        <span className={f.comida ? 'badge warning' : 'badge'}>
-                          {f.comida ? '🍽' : entro ? '⬆' : '⬇'} {rotuloOrigen(f.origen, f.tipo)}
-                        </span>
-                      </td>
-                      <td className="mono">{f.comprobante ?? '—'}</td>
-                      <td>{f.nombre} {f.unidad && <span className="muted">· {f.unidad}</span>}</td>
-                      <td className="mono" style={{ textAlign: 'right', fontWeight: 700, color: entro ? 'var(--success)' : 'var(--danger)' }}>
-                        {entro ? '+' : '−'}{num(Math.abs(f.delta))}
-                      </td>
-                      <td className="muted" style={{ fontSize: '.79rem' }}>{f.detalle ?? '—'}</td>
-                      <td className="muted" style={{ fontSize: '.79rem' }}>{f.responsable ?? '—'}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {vistas.length > TOPE && (
-            <button type="button" className="btn btn-sm btn-ghost" style={{ marginTop: '.55rem' }} onClick={() => setVerTodo((v) => !v)}>
-              {verTodo ? '↑ Mostrar menos' : `↓ Mostrar ${num(vistas.length - TOPE)} restantes`}
-            </button>
-          )}
-        </>
+        <div className="coc-table-scroll">
+          <table className="coc-table">
+            <thead>
+              <tr>
+                <th>Fecha / Hora</th>
+                <th>Origen</th>
+                <th>Comprobante</th>
+                <th>Artículo</th>
+                <th className="coc-r">Cantidad</th>
+                <th>Motivo</th>
+                <th>Responsable</th>
+              </tr>
+            </thead>
+            <tbody>
+              {muestra.map((f) => {
+                const entro = f.delta > 0;
+                return (
+                  <tr key={f.id}>
+                    <td className="coc-nw">{dateTime(f.fecha)}</td>
+                    <td className="coc-nw">
+                      <span className={`coc-st ${f.comida ? 'coc-st-warn' : entro ? 'coc-st-ok' : 'coc-st-danger'}`}>
+                        {f.comida ? '🍽' : entro ? '⬆' : '⬇'} {rotuloOrigen(f.origen, f.tipo)}
+                      </span>
+                    </td>
+                    <td className="mono coc-nw">{f.comprobante ?? '—'}</td>
+                    <td>
+                      <strong>{f.nombre}</strong>
+                      {f.unidad && <span className="muted mono" style={{ fontSize: '.72rem' }}> · {f.unidad}</span>}
+                    </td>
+                    <td className="mono coc-r coc-nw" style={{ fontWeight: 700, color: entro ? 'var(--success)' : 'var(--danger)' }}>
+                      {entro ? '+' : '−'}{num(Math.abs(f.delta))}
+                    </td>
+                    <td className="muted" style={{ fontSize: '.76rem' }}>{f.detalle ?? '—'}</td>
+                    <td className="muted coc-nw" style={{ fontSize: '.76rem' }}>{f.responsable ?? '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
