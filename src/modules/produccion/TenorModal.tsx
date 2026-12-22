@@ -1,3 +1,4 @@
+import { CargaFilas } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -103,7 +104,7 @@ export function TenorModal({ defaultEmail, onClose }: { defaultEmail: string; on
             <th style={{ textAlign: 'right' }}>Tenor %</th>
           </tr></thead>
           <tbody>
-            {loading && <tr><td colSpan={6} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+            {loading && <CargaFilas columnas={6} etiqueta={"Cargando…"} />}
             {!loading && !filtrados.length && <tr><td colSpan={6} className="muted" style={{ textAlign: 'center' }}>Sin registros.</td></tr>}
             {!loading && filtrados.map((r) => (
               <tr key={r.numero}>

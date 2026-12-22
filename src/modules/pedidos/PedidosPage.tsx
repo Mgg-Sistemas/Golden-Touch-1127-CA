@@ -1,3 +1,4 @@
+import { CargaEnLinea, CargaFilas, CargaModulo } from '@/shared/ui/CargaModulo';
 import { SelectorRetiroMotorizado, type RetiroMotorizado } from './retiroMotorizado';
 import { Quien } from '@/shared/ui/Quien';
 import { ReintegrosProveedor } from './ReintegrosProveedor';
@@ -3181,7 +3182,7 @@ function AbonosModal({
           <thead><tr><th>Fecha</th><th style={{ textAlign: 'right' }}>Monto</th><th>Caja</th><th style={{ textAlign: 'right' }}>Saldo</th><th>Nota</th></tr></thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={5} className="muted">Cargando…</td></tr>
+              <CargaFilas columnas={5} etiqueta={"Cargando…"} />
             ) : !abonos.length ? (
               <tr><td colSpan={5}><EmptyState message="Sin abonos todavía." icon="💵" /></td></tr>
             ) : abonos.map((b) => (
@@ -5171,7 +5172,7 @@ function OpImagenAdjunta({ path }: { path: string }) {
     catch { toast('No se pudo abrir el adjunto.', 'error'); }
   };
   if (fallo) return <span className="muted">No se pudo cargar el adjunto. <button type="button" className="btn btn-sm btn-ghost" onClick={() => void abrir()}>Reintentar</button></span>;
-  if (!url) return <span className="muted">Cargando adjunto…</span>;
+  if (!url) return <CargaEnLinea etiqueta={"Cargando adjunto…"} />;
   if (esPdf || rota) {
     return (
       <button type="button" className="btn btn-sm btn-ghost" onClick={() => void abrir()} title={`Vista previa · ${nombre}`}>
@@ -6082,7 +6083,7 @@ function CrearOrdenModal({
           })}
         </div>
         {cargandoModo && (
-          <div className="muted" style={{ fontSize: '.8rem', marginTop: '.5rem' }}>Cargando…</div>
+          <CargaModulo tipo="tablero" etiqueta={"Cargando…"} />
         )}
         {/* Flujo nuevo: nombres genéricos (sin inventario). El producto lo pone el analista al cotizar. */}
         {modoGenerico && (
@@ -7285,7 +7286,7 @@ function HistoricoPreciosModal({ sku, nombre, onClose }: HistoricoPreciosModalPr
           <strong>Error:</strong> {err}
         </div>
       )}
-      {!rows && !err && <EmptyState message="Cargando…" icon="◔" />}
+      {!rows && !err && <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />}
       {rows && rows.length === 0 && (
         <EmptyState message="No hay órdenes anteriores con este SKU." icon="◇" />
       )}

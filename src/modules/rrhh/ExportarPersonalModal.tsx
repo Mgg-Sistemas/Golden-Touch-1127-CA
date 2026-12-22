@@ -14,6 +14,7 @@
      · Preparado con selector de ámbitos para Histórico Salarial e Histórico de Cargos.
    ============================================================ */
 
+import { CargaEnLinea } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -816,9 +817,7 @@ export function ExportarPersonalModal({
               🏦 CARGA MASIVA - NOMINA
             </button>
             {cargandoHistorico && !esCargaMasiva && (
-              <span className="muted" style={{ fontSize: '.74rem', marginLeft: '.4rem' }}>
-                ⏳ Cargando datos…
-              </span>
+              <CargaEnLinea etiqueta={"⏳ Cargando datos…"} />
             )}
           </div>
           <span className="muted" style={{ fontSize: '.76rem' }}>

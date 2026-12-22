@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { skuVisible } from './nombresGenericos';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -332,7 +333,7 @@ export function HistoricoPage() {
       </div>
 
       {loading ? (
-        <EmptyState message="Cargando histórico…" icon="◔" />
+        <CargaModulo tipo="tabla" etiqueta={"Cargando histórico…"} />
       ) : !filtered.length ? (
         <div className="card">
           <EmptyState

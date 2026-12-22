@@ -1,7 +1,7 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useRealtime } from '@/shared/lib/useRealtime';
-import { EmptyState } from '@/shared/ui/EmptyState';
 import { toast } from '@/shared/ui/Toast';
 import { num as fmtNum, date as fmtDate, statusBadge } from '@/shared/lib/format';
 import { listEquipos, type MaquinariaEquipo } from './maquinariaEquipos.repository';
@@ -129,7 +129,7 @@ export function RepuestosComprasPage() {
         </div>
       </div>
 
-      {loading && <EmptyState message="Cargando…" />}
+      {loading && <CargaModulo tipo="tablero" etiqueta={"Cargando…"} />}
 
       <div className="flo-sec">
         <div className="flo-sec-head"><h3>📦 Salidas de inventario</h3><Link className="btn btn-sm btn-ghost" to="/app/salidas">Ir a Salidas</Link></div>

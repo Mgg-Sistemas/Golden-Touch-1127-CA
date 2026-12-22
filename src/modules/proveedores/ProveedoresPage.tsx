@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { SearchSelect, type SearchOption } from '@/shared/ui/SearchSelect';
 import { useSearchParams } from 'react-router-dom';
@@ -829,7 +830,7 @@ export function ProveedoresPage() {
 
       {loading ? (
         <div className="card">
-          <p className="muted" style={{ margin: 0 }}>Cargando proveedores…</p>
+          <CargaModulo tipo="tabla" etiqueta={"Cargando proveedores…"} />
         </div>
       ) : errorMsg ? (
         <div className="card">
@@ -1984,7 +1985,7 @@ function ProveedorDetailModal({ proveedor, onClose, onEdit, canWrite }: DetailMo
       ) : (
         <div>
           {loading ? (
-            <p className="muted" style={{ margin: '1rem 0', textAlign: 'center' }}>Cargando histórico de órdenes…</p>
+            <CargaModulo tipo="tabla" etiqueta={"Cargando histórico de órdenes…"} />
           ) : error ? (
             <EmptyState message={error} icon="!" />
           ) : ordenes.length === 0 ? (

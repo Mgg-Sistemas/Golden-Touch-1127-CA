@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useRef, useState, Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '@/modules/auth/authStore';
@@ -237,7 +238,7 @@ export function RetencionesMovilView() {
     return (
       <div className="buzon-movil">
         {cabecera}
-        <div className="p-8 muted text-center">Cargando…</div>
+        <CargaModulo tipo="telefono" etiqueta={"Cargando…"} />
       </div>
     );
   }
@@ -435,7 +436,7 @@ export function RetencionesMovilView() {
               </div>
 
               {loading ? (
-                <div className="p-8 muted text-center">Cargando facturas…</div>
+                <CargaModulo tipo="tabla" etiqueta={"Cargando facturas…"} />
               ) : errorCarga ? null : facturasFiltradas.length === 0 ? (() => {
                 const ocultasEnEmpresa = facturas.filter((f) => empresaFiltro === 'todas' || f.empresaId === empresaFiltro).length;
                 return (

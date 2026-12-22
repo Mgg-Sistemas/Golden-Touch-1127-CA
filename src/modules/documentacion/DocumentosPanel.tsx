@@ -5,6 +5,7 @@
    Las categorías son un CATÁLOGO (taxonomias · documento.categoria): la
    que se escribe al cargar queda guardada, y se gestionan con «🏷».
    ============================================================ */
+import { CargaFilas, CargaModulo } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -146,7 +147,7 @@ export function DocumentosPanel({ canWrite, actor }: { canWrite: boolean; actor:
 
       {vista === 'archivo' ? (
         loading ? (
-          <div className="card"><p className="muted" style={{ margin: 0 }}>Cargando…</p></div>
+          <div className="card"><CargaModulo tipo="tabla" etiqueta={"Cargando…"} /></div>
         ) : !filtrados.length ? (
           <div className="card">
             <EmptyState icon="🗂" message={docs.length ? 'Ningún documento coincide con la búsqueda' : 'Aún no hay documentos cargados'} />
@@ -202,7 +203,7 @@ export function DocumentosPanel({ canWrite, actor }: { canWrite: boolean; actor:
           <table className="table" style={{ fontSize: '.86rem' }}>
             <thead><tr><th>Documento</th><th>Categoría</th><th>Vence</th><th>Cargado por</th><th></th></tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+              {loading && <CargaFilas columnas={5} etiqueta={"Cargando…"} />}
               {!loading && !filtrados.length && (
                 <tr><td colSpan={5}><EmptyState icon="🗂" message={docs.length ? 'Ningún documento coincide con la búsqueda' : 'Aún no hay documentos cargados'} /></td></tr>
               )}

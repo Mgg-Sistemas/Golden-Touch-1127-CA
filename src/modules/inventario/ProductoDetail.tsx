@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useEffect, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
@@ -171,7 +172,7 @@ export function ProductoDetail({ producto, puedeRevertir, onChanged, onClose }: 
       )}
 
       {loading ? (
-        <EmptyState message="Cargando kardex…" icon="◔" />
+        <CargaModulo tipo="tabla" etiqueta={"Cargando kardex…"} />
       ) : !movs.length ? (
         <div className="card" style={{ padding: '1.5rem' }}>
           <EmptyState message="Sin movimientos registrados todavía." icon="✨" />

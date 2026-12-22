@@ -1,3 +1,4 @@
+import { CargaFilas } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useState } from 'react';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -61,7 +62,7 @@ export function HuellaModal({ onClose }: { onClose: () => void }) {
             <table className="table" style={{ fontSize: '.84rem' }}>
               <thead><tr><th>Dispositivo</th><th>Registrado</th><th>Último uso</th><th></th></tr></thead>
               <tbody>
-                {cargando && <tr><td colSpan={4} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+                {cargando && <CargaFilas columnas={4} etiqueta={"Cargando…"} />}
                 {!cargando && !dispositivos.length && <tr><td colSpan={4} className="muted" style={{ textAlign: 'center' }}>Sin dispositivos con huella.</td></tr>}
                 {dispositivos.map((d) => (
                   <tr key={d.id}>

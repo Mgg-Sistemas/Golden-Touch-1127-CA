@@ -6,6 +6,7 @@
    completa —de cuánto a cuánto, desde cuándo y con qué motivo— y es el ÚNICO
    lugar donde se cambia, justamente para que no haya cambio sin motivo.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ConfirmDialog, Modal } from '@/shared/ui/Modal';
@@ -251,7 +252,7 @@ export function HistorialSueldoModal({
         </div>
       )}
 
-      {cargando && <p className="muted">Cargando…</p>}
+      {cargando && <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />}
       {!cargando && !filas.length && (
         <EmptyState icon="💵" message="Todavía no hay cambios de sueldo registrados para esta persona." />
       )}

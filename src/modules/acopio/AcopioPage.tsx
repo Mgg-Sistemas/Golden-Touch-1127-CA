@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useRealtime } from '@/shared/lib/useRealtime';
@@ -632,7 +633,7 @@ function ResumenCajaModal({ cajaId, defaultEmail, onClose }: { cajaId?: string; 
       {error ? (
         <div className="card" style={{ borderColor: 'var(--danger)' }}><strong>Error:</strong> {error}</div>
       ) : !r ? (
-        <p className="muted" style={{ margin: 0 }}>Cargando resumen…</p>
+        <CargaModulo tipo="tabla" etiqueta={"Cargando resumen…"} />
       ) : (
         <>
           {/* Filtro por rango de fechas: recalcula el resumen solo con los movimientos del rango. */}

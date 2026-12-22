@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -192,7 +193,7 @@ export function CompraDirectaView({ actor, actorName }: { actor: string; actorNa
       </div>
 
       {loading ? (
-        <EmptyState message="Cargando compras directas..." icon="◔" />
+        <CargaModulo tipo="tabla" etiqueta={"Cargando compras directas..."} />
       ) : !compras.length ? (
         <EmptyState message="Sin compras directas. Crea la primera con “+ Nueva compra directa”." icon="🛒" />
       ) : vista === 'kanban' ? (

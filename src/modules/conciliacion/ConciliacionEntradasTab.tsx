@@ -12,6 +12,7 @@
      día de reintegro, referencia bancaria de entrada y monto.
    ============================================================ */
 
+import { CargaEnLinea, CargaFilas } from '@/shared/ui/CargaModulo';
 import { useMemo, useState } from 'react';
 import type { FilaConciliacion } from './conciliacion';
 import {
@@ -240,7 +241,7 @@ export function ConciliacionEntradasTab({
           <div className="label">Total Reintegros / Entradas</div>
           <div className="value">{cargando ? '…' : kpis.total}</div>
           <div className="delta" style={{ color: 'var(--text-muted)' }}>
-            {cargando ? 'Cargando…' : `${bs(kpis.totalBs)} · ${usd(kpis.totalUsd)}`}
+            {cargando ? <CargaEnLinea etiqueta={"Cargando…"} /> : `${bs(kpis.totalBs)} · ${usd(kpis.totalUsd)}`}
           </div>
           <div className="icon" aria-hidden="true">📥</div>
         </div>
@@ -265,7 +266,7 @@ export function ConciliacionEntradasTab({
           <div className="label">Reintegrado en Banco</div>
           <div className="value">{cargando ? '…' : kpis.cantidadReintegrados}</div>
           <div className="delta" style={{ color: 'var(--success, #10b981)' }}>
-            {cargando ? 'Cargando…' : `${bs(kpis.totalBsReintegrado)} · ${usd(kpis.totalUsdEquivalente)}`}
+            {cargando ? <CargaEnLinea etiqueta={"Cargando…"} /> : `${bs(kpis.totalBsReintegrado)} · ${usd(kpis.totalUsdEquivalente)}`}
           </div>
           <div className="icon" aria-hidden="true">✅</div>
         </div>
@@ -290,7 +291,7 @@ export function ConciliacionEntradasTab({
           <div className="label">Esperando Reintegro</div>
           <div className="value">{cargando ? '…' : kpis.cantidadEsperando}</div>
           <div className="delta" style={{ color: 'var(--warning, #f59e0b)' }}>
-            {cargando ? 'Cargando…' : `${bs(kpis.esperandoReintegro.bs)} · ${usd(kpis.esperandoReintegro.usd)}`}
+            {cargando ? <CargaEnLinea etiqueta={"Cargando…"} /> : `${bs(kpis.esperandoReintegro.bs)} · ${usd(kpis.esperandoReintegro.usd)}`}
           </div>
           <div className="icon" aria-hidden="true">⏳</div>
         </div>
@@ -391,11 +392,7 @@ export function ConciliacionEntradasTab({
           </thead>
           <tbody>
             {cargando && (
-              <tr>
-                <td colSpan={12} className="muted" style={{ textAlign: 'center', padding: '1.8rem' }}>
-                  Cargando órdenes y reintegros de retención…
-                </td>
-              </tr>
+              <CargaFilas columnas={12} etiqueta={"Cargando órdenes y reintegros de retención…"} />
             )}
             {!cargando && !filtradas.length && (
               <tr>

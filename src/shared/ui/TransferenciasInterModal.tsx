@@ -18,6 +18,7 @@
        que MGG no lo haya recibido: pudo haber entrado y haberse perdido solo
        el acuse. Por eso revertir pide escribir la palabra completa.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useState } from 'react';
 import { Modal, ConfirmDialog } from './Modal';
@@ -114,7 +115,7 @@ export function TransferenciasInterModal({
         )}
 
         {cargando ? (
-          <p className="muted">Cargando…</p>
+          <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />
         ) : filas.length === 0 ? (
           <EmptyState
             icon="↔"

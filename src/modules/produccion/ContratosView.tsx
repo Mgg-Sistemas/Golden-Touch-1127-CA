@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { ConfirmDialog, Modal } from '@/shared/ui/Modal';
@@ -206,7 +207,7 @@ export const ContratosView = forwardRef<ContratosViewHandle, {
       </div>
 
       {/* Lista */}
-      {loading ? <EmptyState message="Cargando contratos…" icon="◔" />
+      {loading ? <CargaModulo tipo="tabla" etiqueta={"Cargando contratos…"} />
         : !contratos.length ? <EmptyState message="Sin contratos. Crea el primero con «Crear contrato»." icon="📜" />
         : (
           <div className="table-wrap">

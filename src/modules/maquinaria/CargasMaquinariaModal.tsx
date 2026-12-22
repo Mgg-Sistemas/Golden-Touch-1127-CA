@@ -5,6 +5,7 @@
    serial) en un rango de fechas, con exportación a PDF, Excel y CSV.
    ============================================================ */
 
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { SearchMultiSelect } from '@/shared/ui/SearchMultiSelect';
@@ -439,7 +440,7 @@ export function CargasMaquinariaModal({ onClose, headerTabs }: Props) {
 
         {/* Contenido */}
         {loading ? (
-          <div className="muted" style={{ padding: '1.5rem', textAlign: 'center' }}>Cargando documentos, bitácora y fotos de órdenes…</div>
+          <CargaModulo tipo="tabla" etiqueta={"Cargando documentos, bitácora y fotos de órdenes…"} />
         ) : error ? (
           <div className="badge badge-danger" style={{ padding: '.75rem' }}>{error}</div>
         ) : !filas.length ? (

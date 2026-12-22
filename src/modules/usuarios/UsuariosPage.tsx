@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -319,7 +320,7 @@ export function UsuariosPage() {
       </div>
 
       {loading ? (
-        <EmptyState message="Cargando usuarios…" icon="◔" />
+        <CargaModulo tipo="tabla" etiqueta={"Cargando usuarios…"} />
       ) : !filtered.length ? (
         <div className="card">
           <EmptyState message="No hay usuarios que coincidan." icon="◇" />
@@ -1449,7 +1450,7 @@ function HistorialNombres({ usuarioId }: { usuarioId: string }) {
   return (
     <div style={{ marginTop: '1rem' }}>
       <div className="card-title" style={{ marginBottom: '.4rem' }}>🕘 Historial de nombres</div>
-      {cambios === null ? <p className="muted" style={{ margin: 0 }}>Cargando…</p>
+      {cambios === null ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />
         : !cambios.length ? <p className="muted" style={{ margin: 0, fontSize: '.85rem' }}>Nunca se le ha cambiado el nombre.</p>
         : (
           <div className="table-wrap">

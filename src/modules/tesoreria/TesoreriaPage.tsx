@@ -1,3 +1,4 @@
+import { CargaFilas, CargaModulo } from '@/shared/ui/CargaModulo';
 import { ReintegrosRetencionesAcceso } from '@/modules/retenciones/ReintegrosRetencionesAcceso';
 import { rotuloAnticipo, rotuloDestinoBinance } from '@/modules/pedidos/anticipoTesoreria';
 import { skuVisible } from '@/modules/pedidos/nombresGenericos';
@@ -655,7 +656,7 @@ export function TesoreriaPage({ movil = false }: { movil?: boolean }) {
               <table className="table" style={{ fontSize: '.85rem' }}>
                 <thead><tr><th>Fecha</th><th>Caja</th><th>Movimiento</th><th>Concepto</th><th style={{ textAlign: 'right' }}>Monto</th><th style={{ textAlign: 'right' }}>Saldo</th><th style={{ textAlign: 'center' }}>Detalle</th></tr></thead>
                 <tbody>
-                  {loading && <tr><td colSpan={7} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+                  {loading && <CargaFilas columnas={7} etiqueta={"Cargando…"} />}
                   {!loading && !libroView.length && <tr><td colSpan={7}><EmptyState message={fBuscar.trim() ? `Sin resultados para "${fBuscar.trim()}"` : 'Sin movimientos'} /></td></tr>}
                   {!loading && libroView.map((m) => {
                     const egreso = m.tipo === 'salida' || m.tipo === 'traslado_salida'
@@ -1043,7 +1044,7 @@ function MovimientoDetalleModal({ mov, defaultEmail, onClose, onChanged }: { mov
           <div className="card-title" style={{ marginBottom: '.4rem' }}>
             🧾 {mov.categoria === 'reverso_venta' ? 'Venta anulada (reverso)' : 'Venta cobrada'}
           </div>
-          {cargandoVenta && <div className="muted" style={{ fontSize: '.84rem' }}>Cargando la venta…</div>}
+          {cargandoVenta && <CargaModulo tipo="tabla" etiqueta={"Cargando la venta…"} />}
           {!cargandoVenta && !venta && <div className="muted" style={{ fontSize: '.84rem' }}>No se pudo cargar la venta vinculada.</div>}
           {!cargandoVenta && venta && (
             <>
@@ -1077,7 +1078,7 @@ function MovimientoDetalleModal({ mov, defaultEmail, onClose, onChanged }: { mov
       {mov.ref_orden_id && (
         <div className="card" style={{ marginBottom: '.75rem' }}>
           <div className="card-title" style={{ marginBottom: '.4rem' }}>Orden pagada</div>
-          {cargandoOrden && <div className="muted" style={{ fontSize: '.84rem' }}>Cargando la orden…</div>}
+          {cargandoOrden && <CargaModulo tipo="tabla" etiqueta={"Cargando la orden…"} />}
           {!cargandoOrden && !orden && <div className="muted" style={{ fontSize: '.84rem' }}>No se pudo cargar la orden vinculada.</div>}
           {!cargandoOrden && orden && (
             <>
@@ -1144,7 +1145,7 @@ function MovimientoDetalleModal({ mov, defaultEmail, onClose, onChanged }: { mov
       {mov.ref_nomina_renglon_id && (
         <div className="card" style={{ marginBottom: '.75rem' }}>
           <div className="card-title" style={{ marginBottom: '.4rem' }}>Nómina pagada</div>
-          {cargandoReng && <div className="muted" style={{ fontSize: '.84rem' }}>Cargando el renglón…</div>}
+          {cargandoReng && <CargaModulo tipo="tabla" etiqueta={"Cargando el renglón…"} />}
           {!cargandoReng && !renglon && <div className="muted" style={{ fontSize: '.84rem' }}>No se pudo cargar el renglón vinculado.</div>}
           {!cargandoReng && renglon && (
             <>
@@ -1191,7 +1192,7 @@ function MovimientoDetalleModal({ mov, defaultEmail, onClose, onChanged }: { mov
       {mov.categoria === 'compra_directa' && (
         <div className="card" style={{ marginBottom: '.75rem' }}>
           <div className="card-title" style={{ marginBottom: '.4rem' }}>🛒 Compra directa</div>
-          {cargandoDir && <div className="muted" style={{ fontSize: '.84rem' }}>Cargando la compra…</div>}
+          {cargandoDir && <CargaModulo tipo="tabla" etiqueta={"Cargando la compra…"} />}
           {!cargandoDir && !compraDir && <div className="muted" style={{ fontSize: '.84rem' }}>No se pudo cargar la compra vinculada.</div>}
           {!cargandoDir && compraDir && (() => {
             const mnd = compraDir.moneda === 'Bs' ? 'Bs' : 'USD';
@@ -1245,7 +1246,7 @@ function MovimientoDetalleModal({ mov, defaultEmail, onClose, onChanged }: { mov
       {mov.categoria === 'servicio_directo' && (
         <div className="card" style={{ marginBottom: '.75rem' }}>
           <div className="card-title" style={{ marginBottom: '.4rem' }}>🔧 Servicio directo</div>
-          {cargandoDir && <div className="muted" style={{ fontSize: '.84rem' }}>Cargando el servicio…</div>}
+          {cargandoDir && <CargaModulo tipo="tabla" etiqueta={"Cargando el servicio…"} />}
           {!cargandoDir && !servicioDir && <div className="muted" style={{ fontSize: '.84rem' }}>No se pudo cargar el servicio vinculado.</div>}
           {!cargandoDir && servicioDir && (
             <>
@@ -1502,7 +1503,7 @@ function CajaDetalleModal({ caja, canWrite, actor, actorName, onClose, onChanged
           <table className="table" style={{ fontSize: '.84rem' }}>
             <thead><tr><th>Cuenta</th><th>Moneda</th><th style={{ textAlign: 'right' }}>Saldo</th><th></th></tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={4} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+              {loading && <CargaFilas columnas={4} etiqueta={"Cargando…"} />}
               {!loading && !saldos.length && <tr><td colSpan={4}><EmptyState message="Sin saldos · ingresa dinero abajo" /></td></tr>}
               {!loading && saldos.map((s) => (
                 <tr key={s.id}>
@@ -1732,7 +1733,7 @@ function CajaDetalleModal({ caja, canWrite, actor, actorName, onClose, onChanged
           <table className="table" style={{ fontSize: '.82rem' }}>
             <thead><tr><th>Fecha</th><th>Movimiento</th><th>Concepto</th><th style={{ textAlign: 'right' }}>Monto</th><th style={{ textAlign: 'right' }}>Saldo</th></tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+              {loading && <CargaFilas columnas={5} etiqueta={"Cargando…"} />}
               {!loading && !movs.length && <tr><td colSpan={5}><EmptyState message="Sin movimientos en esta caja" /></td></tr>}
               {!loading && movs.map((m) => {
                 const egreso = m.tipo === 'salida' || m.tipo === 'traslado_salida'
@@ -2379,7 +2380,7 @@ function TrasladoModal({ cajas, actor, actorName, onClose, onSaved }: {
 
         {/* Montos a trasladar de la caja origen */}
         <div className="card" style={{ margin: '.4rem 0', padding: '.5rem .7rem' }}>
-          {loadingSaldos ? <div className="muted" style={{ fontSize: '.85rem' }}>Cargando saldos…</div>
+          {loadingSaldos ? <CargaModulo tipo="panel" etiqueta={"Cargando saldos…"} />
             : !saldos.length ? <div className="muted" style={{ fontSize: '.85rem' }}>Esta caja no tiene saldos.</div>
             : tipoDestino === 'caja' ? (
               <>
@@ -2732,7 +2733,7 @@ function NominaPorPagarModal({ cajas, actor, actorName, onClose, onPaid }: {
             </th>
             <th>Trabajador</th><th>Nómina</th><th>Motivo</th><th>Departamento</th><th style={{ textAlign: 'right' }}>Días</th><th style={{ textAlign: 'right' }}>Neto USD</th><th style={{ textAlign: 'center' }}>Acción</th></tr></thead>
           <tbody>
-            {loading && !rows.length && <tr><td colSpan={8} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+            {loading && !rows.length && <CargaFilas columnas={8} etiqueta={"Cargando…"} />}
             {!loading && !rows.length && <tr><td colSpan={8}><EmptyState message="No hay nómina pendiente por pagar" icon="✅" /></td></tr>}
             {rows.length > 0 && !visibles.length && <tr><td colSpan={8} className="muted" style={{ textAlign: 'center' }}>Nadie coincide con «{buscar}».</td></tr>}
             {visibles.map((r) => (
@@ -3404,7 +3405,7 @@ function RetencionesTesoreriaModal({ onClose }: { onClose: () => void }) {
         Retenciones <strong>finalizadas</strong> (con sus comprobantes cargados), listas para pagar. Al pagar la OC se marcan como <strong>pagadas</strong> automáticamente y se reflejan aquí y en el módulo de Retenciones.
       </p>
 
-      {loading && <EmptyState message="Cargando…" />}
+      {loading && <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />}
       {!loading && !items.length && <EmptyState message="No hay retenciones finalizadas." />}
 
       {!loading && items.length > 0 && (
@@ -3965,7 +3966,7 @@ function HistorialConversiones({ filas, cargando, nombreCaja }: {
             </tr>
           </thead>
           <tbody>
-            {cargando && <tr><td colSpan={6} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+            {cargando && <CargaFilas columnas={6} etiqueta={"Cargando…"} />}
             {!cargando && !lista.length && (
               <tr><td colSpan={6} className="muted" style={{ textAlign: 'center' }}>
                 {filas.length ? 'Ninguna conversión coincide con el filtro.' : 'Todavía no se hizo ninguna conversión.'}
@@ -4104,7 +4105,7 @@ function GraficoTasasModal({ onClose }: { onClose: () => void }) {
       </div>
 
       {loading ? (
-        <div className="muted" style={{ padding: '1rem' }}>Cargando…</div>
+        <CargaModulo tipo="panel" etiqueta={"Cargando…"} />
       ) : (
         <BarChart data={bars} color="#f3ba2f" height={240}
           yFormatter={(v) => v.toLocaleString('es-VE', { maximumFractionDigits: 0 })}
@@ -4230,7 +4231,7 @@ function OrdenesPorPagarModal({ cajas, actor, actorName, onClose, onPaid, movil 
                 <th style={{ textAlign: 'right' }}>A pagar $</th><th>OC creada</th><th>Confirmada GG</th><th></th>
               </tr></thead>
               <tbody>
-                {loading && <tr><td colSpan={9} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+                {loading && <CargaFilas columnas={9} etiqueta={"Cargando…"} />}
                 {!loading && !rows.length && <tr><td colSpan={9}><EmptyState message="No hay órdenes aprobadas por pagar" icon="✅" /></td></tr>}
                 {!loading && rows.map((r) => {
                   const espera = r.esperandoMetodo;
@@ -5041,7 +5042,7 @@ function CuentasCreditoModal({ cajas, actor, actorName, onClose, onChanged }: {
       {vista === 'manual' && <CuentasPorPagarManualPanel cajas={cajas} actor={actor} actorName={actorName} onChanged={onChanged} />}
 
       {vista === 'oc' && (<>
-      {loading && <p className="muted">Cargando…</p>}
+      {loading && <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />}
       {!loading && !ordenes.length && <p className="muted" style={{ textAlign: 'center' }}>No hay compras a crédito con cuenta abierta. 🎉</p>}
       {!loading && ordenes.length > 0 && (
         <>
@@ -5403,7 +5404,7 @@ function CuentasPorPagarManualPanel({ cajas, actor, actorName, onChanged }: {
       <NuevaCuentaForm btnLabel="Nueva cuenta por pagar (cliente / proveedor)"
         onCrear={async (inp) => { await crearCuentaPorPagar({ ...inp, actor, actorName }); await cargar(); await onChanged(); }} />
 
-      {loading ? <p className="muted">Cargando…</p>
+      {loading ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />
         : !lista.length ? <p className="muted" style={{ textAlign: 'center' }}>No hay cuentas por pagar de clientes/proveedores todavía. Agrega una arriba. 🎉</p>
         : (
       <>
@@ -5955,7 +5956,7 @@ function CuentasPorCobrarModal({ cajas, actor, actorName, onClose, onChanged }: 
       </p>
       <NuevaCuentaForm btnLabel="Nueva cuenta por cobrar (cliente / proveedor)"
         onCrear={async (inp) => { await crearOAcumularCuentaPorCobrar({ ...inp, actor, actorName }); await cargar(); await onChanged(); }} />
-      {loading ? <p className="muted">Cargando…</p> : !lista.length ? (
+      {loading ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : !lista.length ? (
         <p className="muted" style={{ textAlign: 'center' }}>No hay cuentas por cobrar todavía. Agrega una arriba. 🎉</p>
       ) : (
         <>

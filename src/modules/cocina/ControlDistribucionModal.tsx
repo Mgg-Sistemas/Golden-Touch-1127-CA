@@ -12,6 +12,7 @@
         (stock, consumo, merma y ratio, lote EOQ), los parámetros del EOQ, el
         registro del día y la tabla diaria.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -180,7 +181,7 @@ export function ControlDistribucionModal({ onClose }: { onClose: () => void }) {
         </span>
       </div>
 
-      {loading && <p className="muted">Cargando…</p>}
+      {loading && <CargaModulo tipo="panel" etiqueta={"Cargando…"} />}
 
       {!loading && !sel && (
         <VistaMercado

@@ -5,6 +5,7 @@
    a mano o del histórico) y cuánto falta. Desde aquí se abona a mano, se
    corrige el dato mal cargado y se saca el estado de cuenta en PDF.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ConfirmDialog, Modal } from '@/shared/ui/Modal';
@@ -473,7 +474,7 @@ export function AnticipoDetalleModal({
       )}
 
       <div className="card-title" style={{ margin: '.8rem 0 .4rem' }}>Abonos <span className="badge">{pagos.length}</span></div>
-      {cargando && <p className="muted">Cargando…</p>}
+      {cargando && <CargaModulo tipo="formulario" etiqueta={"Cargando…"} />}
       {!cargando && !pagos.length && <p className="muted" style={{ fontSize: '.85rem' }}>Todavía no tiene abonos.</p>}
       {!cargando && !!pagos.length && (
         <div className="table-wrap">

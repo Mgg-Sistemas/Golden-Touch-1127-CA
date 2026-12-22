@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useState } from 'react';
 import { usePermissions } from '@/modules/auth/PermissionsContext';
 import { ConfirmDialog, Modal } from '@/shared/ui/Modal';
@@ -54,7 +55,7 @@ export function PapeleraTesoreriaModal({ onClose }: { onClose: () => void }) {
         <button className="btn btn-ghost" disabled={ocupado} onClick={onClose}>Cerrar</button>
       </>}>
       <p className="muted">Aquí se recuperan categorías y contrapartes. Los movimientos con reverso se conservan en el libro de caja.</p>
-      {cargando ? <p>Cargando…</p> : !filas.length ? <p>La papelera está vacía.</p> : (
+      {cargando ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : !filas.length ? <p>La papelera está vacía.</p> : (
         <div className="table-wrap">
           <table className="table">
             <thead><tr><th>Nombre</th><th>Tipo</th>{escritura && <th>Acción</th>}</tr></thead>

@@ -9,6 +9,7 @@
    Las órdenes se leen UNA vez al abrir (solo las columnas necesarias) y el filtro
    se aplica en pantalla: cambiar de día o de mes no vuelve a pedir nada.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
@@ -100,7 +101,7 @@ export function CierreDiarioModal({ onClose }: { onClose: () => void }) {
       {error ? (
         <p className="muted">{error}</p>
       ) : filas === null ? (
-        <p className="muted">Cargando las órdenes…</p>
+        <CargaModulo tipo="tablero" etiqueta={"Cargando las órdenes…"} />
       ) : whatsapp !== null ? (
         <div className="form-row">
           <button type="button" className="btn btn-ghost" onClick={() => setWhatsapp(null)}>

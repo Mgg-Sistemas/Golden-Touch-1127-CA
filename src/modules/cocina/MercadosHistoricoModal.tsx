@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -108,7 +109,7 @@ export function MercadosHistoricoModal({ canWrite, onClose }: { canWrite: boolea
       title={mode === 'detalle' && ver ? `🗂 Mercado ${ver.numero ?? ''} (${esDescartado(ver) ? 'descartado' : 'cerrado'}${esSoloEntradas(ver) ? ' · solo entradas' : ''})` : '🗂 Mercados cerrados (histórico)'}
       size="xl" onClose={onClose} footer={footer}>
       {mode === 'list' && (
-        loading ? <p className="muted">Cargando…</p> : !lista.length ? (
+        loading ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : !lista.length ? (
           <EmptyState message="Todavía no hay mercados cerrados. Cierra un ciclo desde «🧾 Cerrar mercado»." icon="🗂" />
         ) : (
           <div className="table-wrap">

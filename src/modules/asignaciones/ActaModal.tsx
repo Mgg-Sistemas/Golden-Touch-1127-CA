@@ -1,3 +1,4 @@
+import { CargaEnLinea } from '@/shared/ui/CargaModulo';
 import type { Empresa } from '@/modules/administracion/admin.repository';
 /* ============================================================
    Golden Touch · Asignaciones · La ventana del acta de entrega (12/10/2026)
@@ -199,7 +200,7 @@ export function ActaModal({ empresa, acta: inicial, items, personal, firmantes, 
             <div key={f.path} style={{ width: 150, border: '1px solid var(--border)', borderRadius: 6, padding: '.3rem', fontSize: '.72rem' }}>
               <button type="button" onClick={() => void ver(f.path, f.filename)} title="Ver en grande"
                 style={{ display: 'block', width: '100%', height: 100, padding: 0, border: 0, background: 'var(--bg-1)', borderRadius: 4, overflow: 'hidden', cursor: 'pointer' }}>
-                {miniaturas[f.path] ? <img src={miniaturas[f.path]} alt={f.filename} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span className="muted">cargando…</span>}
+                {miniaturas[f.path] ? <img src={miniaturas[f.path]} alt={f.filename} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <CargaEnLinea etiqueta={"cargando…"} />}
               </button>
               <div style={{ display: 'flex', alignItems: 'center', gap: '.3rem', marginTop: '.25rem' }}>
                 <span className="muted" style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={f.filename}>{f.filename}</span>

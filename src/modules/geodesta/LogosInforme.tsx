@@ -6,6 +6,7 @@
    equipo. Cada logo se reduce y se guarda dentro del informe, así el PDF no
    depende de los permisos de Documentos.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useRef, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -162,7 +163,7 @@ function ElegirLogoModal({ onClose, onElegido }: { onClose: () => void; onElegid
           <p className="muted" style={{ margin: 0, fontSize: '.84rem' }}>
             Imágenes cargadas en <strong>Documentos</strong>. Toca una para verla en grande y usarla. También puedes subir una imagen (PNG o JPG) desde el equipo.
           </p>
-          {docs === null && <p className="muted">Cargando imágenes…</p>}
+          {docs === null && <CargaModulo tipo="panel" etiqueta={"Cargando imágenes…"} />}
           {error && <div className="aviso warning sm"><span className="aviso-icono">⚠️</span><div>{error} Si no tienes acceso a Documentos, sube el logo desde el equipo.</div></div>}
           {docs && docs.length === 0 && !error && <p className="muted">No hay imágenes en Documentos. Sube el logo desde el equipo.</p>}
           {docs && docs.length > 0 && (

@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -147,7 +148,7 @@ export function MovimientosAcopioView({ onResumen, onFilas, visible = true, caja
         <button className="btn btn-ghost btn-sm" disabled={!mostradas.length} onClick={() => setCorreoOpen(true)}>✉ Correo</button>
       </div>
 
-      {loading ? <EmptyState message="Cargando…" icon="◔" /> : !filas.length ? (
+      {loading ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : !filas.length ? (
         <EmptyState message="Sin movimientos. Al cerrar un contrato de producción, se reflejará aquí." icon="📋" />
       ) : (
         <>

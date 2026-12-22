@@ -5,6 +5,7 @@
    historia completa de movimientos (con actor, destino,
    referencia y stock antes/después). Exporta a PDF.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useEffect, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
@@ -57,7 +58,7 @@ export function TrazabilidadProductoModal({ productoId, onClose }: { productoId:
       footer={footer}
     >
       {loading || !data ? (
-        <div className="muted" style={{ padding: '1.5rem', textAlign: 'center' }}>Cargando trazabilidad…</div>
+        <CargaModulo tipo="tabla" etiqueta={"Cargando trazabilidad…"} />
       ) : (
         <>
           {/* Ficha del producto */}

@@ -6,6 +6,7 @@
      que se cargan desde Conciliación (se pueden sumar y quitar).
    · ReferenciaModal: el lapicito ✎ para anotar la referencia del pago.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -55,7 +56,7 @@ export function FacturasDirectaModal({ fila, onClose }: { fila: FilaConciliacion
   return (
     <Modal title={`🧾 Factura · ${fila.codigo}`} size="lg" onClose={onClose}
       footer={<button type="button" className="btn btn-primary" onClick={onClose}>Cerrar</button>}>
-      {archivos === null ? <p className="muted">Cargando facturas…</p>
+      {archivos === null ? <CargaModulo tipo="tabla" etiqueta={"Cargando facturas…"} />
         : <ListaArchivos titulo="🧾 FACTURAS DE COMPRAS" vacio="Compras no cargó la factura al finalizar." archivos={archivos} />}
     </Modal>
   );
@@ -131,7 +132,7 @@ export function ComprobantesPagoModal({ fila, puedeEditar, actor, onCambio, onCl
         <p style={{ marginTop: 0 }}>Referencia: {fila.referencias.map((x) => <span key={x} className="badge mono" style={{ marginRight: '.25rem' }}>{x}</span>)}</p>
       )}
       {fila.origen === 'oc' && (tesoreria === null
-        ? <p className="muted">Cargando comprobantes de Tesorería…</p>
+        ? <CargaModulo tipo="tabla" etiqueta={"Cargando comprobantes de Tesorería…"} />
         : <ListaArchivos titulo="🏦 DE TESORERÍA" vacio="Tesorería no cargó comprobante al pagar." archivos={tesoreria} />)}
       <ListaArchivos titulo="📒 CARGADOS EN CONCILIACIÓN" vacio="Todavía no se cargó ninguno aquí." archivos={urls} />
       {puedeEditar && propios.length > 0 && (

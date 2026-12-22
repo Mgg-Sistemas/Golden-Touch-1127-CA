@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useSession, signOut } from '@/modules/auth/authStore';
@@ -63,7 +64,7 @@ export function CambiarClavePage() {
   const mostrarNoCoincide = confTrim.length > 0 && claveTrim !== confTrim;
   const pista = pistaClaveDebil(claveTrim);
 
-  if (loading) return <div className="p-8">Cargando…</div>;
+  if (loading) return <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />;
   if (!user) {
     navigate('/login', { replace: true });
     return null;

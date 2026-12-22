@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { Link, Navigate } from 'react-router-dom';
 import { useSession } from '@/modules/auth/authStore';
 import { isSupabaseConfigured } from '@/shared/lib/supabase';
@@ -8,7 +9,7 @@ export function LandingPage() {
   // Si ya hay sesión activa en el navegador, se redirige directo a la aplicación
   // (permanece iniciada hasta que el usuario decida «Cerrar sesión»).
   if (isSupabaseConfigured && loading) {
-    return <div className="p-8 muted" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }}>Cargando…</div>;
+    return <CargaModulo tipo="tarjetas" etiqueta={"Cargando…"} />;
   }
   if (session) {
     return <Navigate to="/app" replace />;

@@ -16,6 +16,7 @@
    misma lectura: así lo que se imprime, lo que se exporta y lo que se
    manda por el chat dicen exactamente lo mismo.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
@@ -82,7 +83,7 @@ export function ReporteComprasModal({ onClose }: { onClose: () => void }) {
       {error ? (
         <p className="muted">{error}</p>
       ) : ordenes === null ? (
-        <p className="muted">Cargando las órdenes…</p>
+        <CargaModulo tipo="tablero" etiqueta={"Cargando las órdenes…"} />
       ) : verWhatsapp ? (
         <div className="form-row">
           <button type="button" className="btn btn-ghost" onClick={() => setVerWhatsapp(false)}>

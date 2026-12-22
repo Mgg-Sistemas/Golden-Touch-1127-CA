@@ -21,6 +21,7 @@
 
    La cuenta no se hace aquí: viene de `retencionesCalculo.ts`.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
@@ -951,7 +952,7 @@ export function LibroFiscalView({ reportesEnPestana = false, canWrite = true, ac
           {canWrite && onRegistrarBuzon && <button className="btn btn-primary" onClick={() => void onRegistrarBuzon(pendiente.rawBuzon!)}>Cargar en Retenciones</button>}
         </div>;
       })()}
-      {loading && <EmptyState icon="◔" message="Cargando el libro…" />}
+      {loading && <CargaModulo tipo="tarjetas" etiqueta={"Cargando el libro…"} />}
       {!loading && errorCarga && <EmptyState icon="⚠" message={`No se pudo leer el libro: ${errorCarga}`} />}
       {!loading && !errorCarga && !visibles.length && vista !== 'sin' && (
         <div className="lfv8-vacio">
@@ -3489,7 +3490,7 @@ function SeccionLicencias({ puedeEditar }: { puedeEditar: boolean }) {
     if (await guardar([...tipos, { id: crypto.randomUUID(), nombre, activo: true }], 'Tipo de licencia agregado')) setNuevo('');
   }
 
-  if (!tipos && !error) return <p className="muted">Cargando…</p>;
+  if (!tipos && !error) return <CargaModulo tipo="tarjetas" etiqueta={"Cargando…"} />;
 
   return (
     <fieldset disabled={!puedeEditar || guardando} style={{ border: 0, padding: 0, margin: 0 }}>

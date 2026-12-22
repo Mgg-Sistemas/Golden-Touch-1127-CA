@@ -3,6 +3,7 @@
    Supervisión: usuarios conectados ahora (con tiempo en el
    sistema) + sesiones por rango y tiempo por usuario. PDF previa.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -116,7 +117,7 @@ export function ResumenActividadModal({ onClose }: { onClose: () => void }) {
       </div>
 
       {loading ? (
-        <div className="muted" style={{ padding: '1rem', textAlign: 'center' }}>Cargando…</div>
+        <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />
       ) : (
         <>
           {/* Tiempo por usuario */}

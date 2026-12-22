@@ -18,6 +18,7 @@
    nunca de producto.stock/producto.precio.
    ============================================================ */
 
+import { CargaEnLinea, CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -367,7 +368,7 @@ export function ExportInventarioModal({ productos: semilla = [], onClose }: Prop
       onClose={onClose}
       footer={
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '.5rem', flexWrap: 'wrap' }}>
-          <div className="muted" style={{ fontSize: '.8rem' }}>{cargando ? 'Cargando datos...' : `${filas.length} fila(s) a exportar`}</div>
+          <div className="muted" style={{ fontSize: '.8rem' }}>{cargando ? <CargaEnLinea etiqueta={"Cargando datos..."} /> : `${filas.length} fila(s) a exportar`}</div>
           <div style={{ display: 'flex', gap: '.4rem', alignItems: 'center' }}>
             <button className="btn btn-ghost" onClick={onClose} disabled={!!ocupado}>Cerrar</button>
             <button className="btn btn-ghost" onClick={() => void descargar('csv')} disabled={!!ocupado || cargando || filas.length === 0 || marcadosVisibles.length === 0}>{ocupado === 'csv' ? 'Generando...' : '📝 CSV'}</button>
@@ -584,7 +585,7 @@ export function ExportInventarioModal({ productos: semilla = [], onClose }: Prop
           </div>
 
           {cargando ? (
-            <div style={{ textAlign: 'center', padding: '1.2rem', color: '#94a3b8', fontSize: '.82rem' }}>Cargando datos de inventario...</div>
+            <CargaModulo tipo="tabla" etiqueta={"Cargando datos de inventario..."} />
           ) : filas.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '1.2rem', color: '#94a3b8', fontSize: '.82rem' }}>No hay datos para el ámbito, período o filtros seleccionados.</div>
           ) : formatoPresentacion === 'fichas' ? (

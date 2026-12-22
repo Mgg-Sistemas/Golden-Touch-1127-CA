@@ -118,9 +118,9 @@ export function MovimientosInventario({
 
       {cargando ? (
         <div style={{ display: 'grid', gap: '.45rem' }}>
-          <div className="coc-skel" style={{ height: 34 }} />
-          <div className="coc-skel" style={{ height: 34 }} />
-          <div className="coc-skel" style={{ height: 34 }} />
+          <div className="compras-skel" style={{ height: 34 }} />
+          <div className="compras-skel" style={{ height: 34 }} />
+          <div className="compras-skel" style={{ height: 34 }} />
         </div>
       ) : error ? (
         <p style={{ margin: 0, color: 'var(--danger)' }}>{error}</p>

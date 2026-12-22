@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { signIn, useSession, estaBloqueado, estaInhabilitado, registrarFalloLogin, resetIntentosLogin } from './authStore';
@@ -119,7 +120,7 @@ export function LoginPage() {
   // «Cerrar sesión» adentro del sistema.
   // Mientras se lee la sesión guardada no se decide nada: mostrar el formulario
   // en ese instante haría parpadear el login a quien ya está adentro.
-  if (isSupabaseConfigured && cargandoSesion) return <div className="p-8">Cargando…</div>;
+  if (isSupabaseConfigured && cargandoSesion) return <CargaModulo tipo="tarjetas" etiqueta={"Cargando…"} />;
   if (session) return <Navigate to="/app" replace />;
 
   return (

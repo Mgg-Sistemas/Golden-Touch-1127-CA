@@ -4,6 +4,7 @@
    agregar, renombrar, activar/desactivar. Buscable. Lo que se
    agrega queda disponible para el registro de gasto.
    ============================================================ */
+import { CargaEnLinea } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -98,7 +99,7 @@ export function CategoriasGastoModal({ canWrite, actor, onClose }: {
             </>}
           </div>
         ))}
-        {!items.length && <div className="muted" style={{ fontSize: '.82rem', padding: '.3rem' }}>{loading ? 'Cargando…' : 'Sin elementos.'}</div>}
+        {!items.length && <div className="muted" style={{ fontSize: '.82rem', padding: '.3rem' }}>{loading ? <CargaEnLinea etiqueta={"Cargando…"} /> : 'Sin elementos.'}</div>}
       </div>
     </div>
   );

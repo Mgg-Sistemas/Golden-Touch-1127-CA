@@ -6,6 +6,7 @@
    cada cambio sube por `onCambio` con un apartado nuevo armado con la lógica
    pura de `informeOrden` / `informeModelo`.
    ============================================================ */
+import { CargaEnLinea } from '@/shared/ui/CargaModulo';
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import { ConfirmDialog } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -251,7 +252,7 @@ export function ApartadoCuadroEditor({ apartado, informeId, actor, onCambio }: A
                         <div style={{ display: 'flex', gap: '.5rem', alignItems: 'flex-start' }}>
                           {urls[valor]
                             ? <img src={urls[valor]} alt="Imagen de la celda" style={{ maxWidth: '8rem', maxHeight: '6rem', borderRadius: 4 }} />
-                            : <span style={{ opacity: 0.6 }}>{noDisponibles.has(valor) ? 'Imagen no disponible' : 'Cargando…'}</span>}
+                            : <span style={{ opacity: 0.6 }}>{noDisponibles.has(valor) ? 'Imagen no disponible' : <CargaEnLinea etiqueta={"Cargando…"} />}</span>}
                           <button type="button" className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }}
                             title="Quitar imagen" aria-label="Quitar imagen"
                             onClick={() => cambiarCelda(f.id, c.id, '')}>✕</button>

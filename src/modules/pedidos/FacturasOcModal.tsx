@@ -9,6 +9,7 @@
    Cada archivo se ve en la vista previa del sistema, se descarga o se imprime directo.
    Ver supabase/2026-11-11-facturas-delivery-y-almacen.sql.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -196,10 +197,10 @@ export function FacturasOcModal({ orden, onClose }: { orden: Orden; onClose: () 
   return (
     <Modal title={`🧾 Factura · ${codigo}`} size="lg" onClose={onClose}
       footer={<button type="button" className="btn btn-primary" onClick={onClose}>Cerrar</button>}>
-      {delivery === null ? <p className="muted">Cargando facturas del delivery…</p>
+      {delivery === null ? <CargaModulo tipo="tabla" etiqueta={"Cargando facturas del delivery…"} />
         : <ListaArchivos titulo="🛵 FACTURAS DELIVERY" vacio="El delivery no cargó fotos de la factura." archivos={delivery} />}
       {entrega.length > 0 && <ListaArchivos titulo="📷 FOTOS ENTREGA EN ALMACÉN (delivery)" vacio="" archivos={entrega} />}
-      {almacen === null ? <p className="muted">Cargando facturas de almacén…</p>
+      {almacen === null ? <CargaModulo tipo="tabla" etiqueta={"Cargando facturas de almacén…"} />
         : <ListaArchivos titulo="🏬 FACTURAS ALMACÉN / COMPRAS" vacio="Todavía no se cargó la factura (Almacén al recibir o Compras al finalizar)." archivos={almacen} />}
     </Modal>
   );

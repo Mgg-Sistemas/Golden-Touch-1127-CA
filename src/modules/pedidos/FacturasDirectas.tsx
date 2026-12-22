@@ -8,6 +8,7 @@
    cada archivo dice si es factura del proveedor y se puede cambiar
    mientras no esté registrado; al subir, se marca (factura por defecto).
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '@/shared/ui/Toast';
 import { ConfirmDialog } from '@/shared/ui/Modal';
@@ -119,7 +120,7 @@ export function FacturasDirectas({ modulo, refId, actor, soloLectura = false, ti
       </div>
 
       {cargando ? (
-        <div className="muted" style={{ fontSize: '.8rem' }}>Cargando…</div>
+        <CargaModulo tipo="tablero" etiqueta={"Cargando…"} />
       ) : !lista.length ? (
         <div className="muted" style={{ fontSize: '.8rem' }}>Sin facturas cargadas.</div>
       ) : (

@@ -5,6 +5,7 @@
    motivo (de Parámetros › Motivos, o escrito si la lista está vacía) y un
    detalle. No gasta número de comprobante ni pide N° de factura.
    ============================================================ */
+import { CargaEnLinea } from '@/shared/ui/CargaModulo';
 import { useEffect, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -119,7 +120,7 @@ export function NoAplicaModal({ objetivo: o, actor, actorName, onClose, onHecho 
       </div>
       <div className="form-row">
         <label>Motivo</label>
-        {motivos === null && <small className="muted">Leyendo los motivos…</small>}
+        {motivos === null && <CargaEnLinea etiqueta={"Leyendo los motivos…"} />}
         {motivos && motivos.length > 0 && (
           <select className="select" value={motivoId} onChange={(e) => { setMotivoId(e.target.value); if (e.target.value !== MOTIVO_OTRO) setCausa(''); }}>
             <option value="">— Elige el motivo —</option>

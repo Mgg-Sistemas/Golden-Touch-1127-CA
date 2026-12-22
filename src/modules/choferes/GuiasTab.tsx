@@ -6,6 +6,7 @@
    en vista previa (👁) sin salir del sistema. Al cargar, el PDF elegido se ve
    antes de guardarlo.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
@@ -70,7 +71,7 @@ export function GuiasTab({ datos, canWrite, actor, actorName }: PropsTab) {
         </div>
       </div>
 
-      {cargando ? <div className="muted" style={{ textAlign: 'center', padding: '1rem' }}>Cargando…</div>
+      {cargando ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />
         : !guias.length ? <EmptyState icon="📑" message="Todavía no hay guías. Carga la primera con «+ Cargar guía» (en PDF)." />
         : !filas.length ? <EmptyState icon="🔍" message="Ninguna guía coincide con la búsqueda o las fechas." />
         : (

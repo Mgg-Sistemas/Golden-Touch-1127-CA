@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { usePermissions } from '@/modules/auth/PermissionsContext';
 import { filtrarOpciones } from '@/shared/ui/SearchSelect';
 import { NotificacionesSistema } from './NotificacionesSistema';
@@ -236,7 +237,7 @@ export function AjustesPage() {
   }
 
   // `.p-8` no existe en el CSS del proyecto: salía sin estilo, pegado al borde.
-  if (loading) return <div className="card"><p className="muted" style={{ margin: 0 }}>Cargando…</p></div>;
+  if (loading) return <div className="card"><CargaModulo tipo="formulario" etiqueta={"Cargando…"} /></div>;
 
   return (
     <div>

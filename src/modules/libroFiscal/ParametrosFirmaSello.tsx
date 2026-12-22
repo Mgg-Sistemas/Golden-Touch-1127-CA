@@ -4,6 +4,7 @@
    de forma estrictamente aislada. Sin imagen cargada, el comprobante deja el
    recuadro en blanco para firma manuscrita y sello húmedo físico.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from '@/shared/ui/Toast';
 import { useRealtime } from '@/shared/lib/useRealtime';
@@ -210,7 +211,7 @@ export function ParametrosFirmaSello({
               </button>
             </div>
           )}
-          {!imagenesGt && !errorGt && <p className="muted">Leyendo las imágenes de Golden Touch…</p>}
+          {!imagenesGt && !errorGt && <CargaModulo tipo="panel" etiqueta={"Leyendo las imágenes de Golden Touch…"} />}
           {imagenesGt && (
             <div style={{ display: 'grid', gap: '.8rem', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
               {CLASES_AGENTE.map((c) => (
@@ -232,7 +233,7 @@ export function ParametrosFirmaSello({
       {/* ── SECCIÓN OTRA EMPRESA RECEPTORA ── */}
       {!esGt && (
         <>
-          {cargandoExterna && <p className="muted">Cargando elementos digitales de la empresa…</p>}
+          {cargandoExterna && <CargaModulo tipo="tarjetas" etiqueta={"Cargando elementos digitales de la empresa…"} />}
           {!cargandoExterna && fichaExterna && (
             <div style={{ display: 'grid', gap: '.8rem', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
               <TarjetaImagenEmpresa

@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { quienSync } from '@/shared/lib/directorioUsuarios';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -739,12 +740,12 @@ export function CocinaPage() {
       {!mercadoLeido && !errorMercado && !errorCarga && (
         <div style={{ display: 'grid', gap: '.75rem', marginBottom: '1rem' }} aria-label="Cargando ciclo de alimentación">
           <div className="coc-triage">
-            <div className="coc-skel" style={{ height: 64 }} />
-            <div className="coc-skel" style={{ height: 64 }} />
-            <div className="coc-skel" style={{ height: 64 }} />
-            <div className="coc-skel" style={{ height: 64 }} />
+            <div className="compras-skel" style={{ height: 64 }} />
+            <div className="compras-skel" style={{ height: 64 }} />
+            <div className="compras-skel" style={{ height: 64 }} />
+            <div className="compras-skel" style={{ height: 64 }} />
           </div>
-          <div className="coc-skel" style={{ height: 148, borderRadius: 16 }} />
+          <div className="compras-skel" style={{ height: 148, borderRadius: 16 }} />
         </div>
       )}
 
@@ -1068,7 +1069,7 @@ export function CocinaPage() {
 
       {/* Tabla de comidas servidas, por tipo */}
       {loading ? (
-        <div className="card"><p className="muted" style={{ margin: 0 }}>Cargando…</p></div>
+        <div className="card"><CargaModulo tipo="tabla" etiqueta="Cargando comidas" /></div>
       ) : movsFiltrados.length === 0 ? (
         <div className="card"><EmptyState message={soloCiclo && !fTipo && !fBuscar ? 'Todavía no hay comidas registradas en este mercado.' : 'No hay movimientos de cocina con esos filtros.'} icon="🍽" /></div>
       ) : (
@@ -1285,7 +1286,7 @@ export function CocinaPage() {
             );
           })()}
           {cargandoDetalle ? (
-            <p className="muted">Cargando detalle…</p>
+            <CargaModulo tipo="formulario" etiqueta="Cargando detalle" />
           ) : (
             <>
               <h4 style={{ margin: '.6rem 0 .35rem', color: 'var(--primary-3, #2ecc71)' }}>Entradas ({detalleViver.det.entradas.length})</h4>
@@ -1833,7 +1834,7 @@ function ResumenModal({ viveres, onClose }: { viveres: Producto[]; onClose: () =
         </div>
       </div>
 
-      {loading ? <p className="muted">Cargando…</p> : (
+      {loading ? <CargaModulo tipo="tabla" etiqueta="Cargando movimientos" /> : (
         <>
           <div className="card" style={{ marginBottom: '.75rem' }}>
             <div className="card-title" style={{ marginBottom: '.4rem' }}>Víveres más consumidos ($)</div>

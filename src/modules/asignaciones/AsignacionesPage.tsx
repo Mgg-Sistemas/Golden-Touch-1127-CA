@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { ImportarAsignacionesModal } from './ImportarAsignacionesModal';
 import { ReporteDinamicoGenericoModal } from '@/shared/ui/ReporteDinamicoGenericoModal';
 import { CONFIG_REPORTE_ASIGNACIONES } from './asignacionesReporteDinamico';
@@ -312,7 +313,7 @@ export function AsignacionesPage() {
         )}
       </div>
 
-      {loading ? <div className="muted" style={{ textAlign: 'center', padding: '2rem' }}>Cargando…</div>
+      {loading ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />
         : !filtradas.length ? <div className="card"><EmptyState icon="🎒" message={lista.length ? 'Sin asignaciones con estos filtros' : 'Todavía no hay asignaciones cargadas'} /></div>
         : (
           <div className="card lt-tabla">

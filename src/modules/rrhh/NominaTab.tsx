@@ -1,3 +1,4 @@
+import { CargaFilas, CargaModulo } from '@/shared/ui/CargaModulo';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { SearchSelect } from '@/shared/ui/SearchSelect';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
@@ -197,7 +198,7 @@ export function NominaTab({ empresa, canWrite, actor, actorName }: { empresa: Em
         <table className="table" style={{ fontSize: '.85rem' }}>
           <thead><tr><th style={{ width: 28 }}></th><th>Nómina</th><th>Fecha</th><th style={{ textAlign: 'center' }}>Personas</th><th style={{ textAlign: 'right' }}>Total</th><th style={{ textAlign: 'center' }}>Estado</th><th>Cargada</th><th style={{ textAlign: 'center' }}>Acciones</th></tr></thead>
           <tbody>
-            {loading && <tr><td colSpan={8} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+            {loading && <CargaFilas columnas={8} etiqueta={"Cargando…"} />}
             {!loading && !nominas.length && <tr><td colSpan={8}><EmptyState message="Sin nóminas cargadas" icon="📋" /></td></tr>}
             {!loading && nominas.map((p) => (
               <Fragment key={p.id}>
@@ -363,7 +364,7 @@ function PapeleraNomina({ lista, loading, isAdmin, puedeVaciar, onRecuperar, onB
             <th>Eliminada</th><th>Motivo</th>{(isAdmin || puedeVaciar) && <th style={{ textAlign: 'center' }}>Acciones</th>}
           </tr></thead>
           <tbody>
-            {loading && <tr><td colSpan={7} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+            {loading && <CargaFilas columnas={7} etiqueta={"Cargando…"} />}
             {!loading && !lista.length && <tr><td colSpan={7}><EmptyState message="La papelera está vacía" icon="🗑" /></td></tr>}
             {!loading && lista.map((p) => (
               <tr key={p.id}>
@@ -398,7 +399,7 @@ function PapeleraNomina({ lista, loading, isAdmin, puedeVaciar, onRecuperar, onB
 function NominaDesplegada({ renglones, cargando, onImprimir }: {
   renglones: NominaRenglon[]; cargando: boolean; onImprimir: () => void;
 }) {
-  if (cargando) return <div className="muted" style={{ padding: '.8rem' }}>Cargando la nómina…</div>;
+  if (cargando) return <CargaModulo tipo="tabla" etiqueta={"Cargando la nómina…"} />;
   if (!renglones.length) return <div className="muted" style={{ padding: '.8rem' }}>Esta nómina no tiene renglones.</div>;
 
   const pagados = renglones.filter((r) => r.estado === 'pagada').length;
@@ -526,7 +527,7 @@ function ImprimirRecibosModal({ periodo, empresa, onClose }: {
         ))}
       </div>
 
-      {cargando && <div className="muted">Cargando los renglones…</div>}
+      {cargando && <CargaModulo tipo="tarjetas" etiqueta={"Cargando los renglones…"} />}
       {!cargando && !renglones.length && <div className="muted">Esta nómina no tiene renglones.</div>}
 
       {!cargando && grupos.map((g) => {
@@ -1138,7 +1139,7 @@ function NominaDetalleModal({ periodo, onClose }: { periodo: NominaPeriodoResume
         <table className="table" style={{ fontSize: '.8rem' }}>
           <thead><tr><th>Trabajador</th><th style={{ textAlign: 'right' }}>Días</th><th style={{ textAlign: 'right' }}>Bruto</th><th style={{ textAlign: 'right' }}>Deduc.</th><th style={{ textAlign: 'right' }}>Neto</th><th style={{ textAlign: 'center' }}>Estado</th><th>Pago</th><th style={{ textAlign: 'center' }}>Recibo</th></tr></thead>
           <tbody>
-            {loading && <tr><td colSpan={8} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+            {loading && <CargaFilas columnas={8} etiqueta={"Cargando…"} />}
             {!loading && rows.map((r) => (
               <tr key={r.id}>
                 <td>{r.nombre}<div className="muted" style={{ fontSize: '.7rem' }}>{r.departamento || ''}</div></td>

@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { money, num } from '@/shared/lib/format';
@@ -5,7 +6,6 @@ import { toast } from '@/shared/ui/Toast';
 import { notify } from '@/shared/lib/notify';
 import { useRealtime } from '@/shared/lib/useRealtime';
 import { ConfirmDialog } from '@/shared/ui/Modal';
-import { EmptyState } from '@/shared/ui/EmptyState';
 import { useSession } from '@/modules/auth/authStore';
 import { usePermissions } from '@/modules/auth/PermissionsContext';
 import type { Almacen, Existencia, Orden, Producto, TransferenciaCasiteritaInter } from '@/shared/lib/types';
@@ -811,7 +811,7 @@ export function InventarioPage({ deposito: propDeposito }: { deposito?: Deposito
             </div>
           )}
           {loading ? (
-            <EmptyState message="Cargando productos…" icon="◔" />
+            <CargaModulo tipo="tabla" etiqueta={"Cargando productos…"} />
           ) : (
             <>
               <ProductosTable

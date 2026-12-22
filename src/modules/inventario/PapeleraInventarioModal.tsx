@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useState } from 'react';
 import { usePermissions } from '@/modules/auth/PermissionsContext';
 import { ConfirmDialog, Modal } from '@/shared/ui/Modal';
@@ -73,7 +74,7 @@ export function PapeleraInventarioModal({ almacenes, onChanged, onClose }: {
           <button className="btn btn-ghost" disabled={!deposito || ocupado} onClick={() => setConfirmar('enviar')}>Enviar a papelera</button>
         </div>
       )}
-      {cargando ? <p>Cargando…</p> : !filas.length ? <p>La papelera está vacía.</p> : (
+      {cargando ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : !filas.length ? <p>La papelera está vacía.</p> : (
         <div className="table-wrap">
           <table className="table">
             <thead><tr><th>Registro</th><th>Tipo</th>{escritura && <th>Acción</th>}</tr></thead>

@@ -6,6 +6,7 @@
    Las listas salen de la lógica pura del calendario y los números de arriba
    se cuentan sobre esas mismas listas, así que nunca discrepan.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MESES, diaDeLaSemana } from '@/shared/lib/dias';
 import { useRealtime } from '@/shared/lib/useRealtime';
@@ -87,7 +88,7 @@ export function TableroGeodesta({
         </p>
       </div>
     ) : (
-      <div className="geo-tablero"><p className="geo-tablero-vacio">Cargando tu tablero…</p></div>
+      <div className="geo-tablero"><CargaModulo tipo="panel" etiqueta={"Cargando tu tablero…"} /></div>
     );
   }
 

@@ -9,6 +9,7 @@
    · Confirmar y dar la salida oficial seleccionando quién autorizó por WhatsApp
      (con captura opcional del chat como respaldo).
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from '@/shared/ui/Toast';
 import { SearchSelect } from '@/shared/ui/SearchSelect';
@@ -255,7 +256,7 @@ export function PreSalidasView({
       />
 
       {lista === null ? (
-        <p className="muted">Cargando pre-salidas…</p>
+        <CargaModulo tipo="tabla" etiqueta={"Cargando pre-salidas…"} />
       ) : !lista.length ? (
         <div style={{ textAlign: 'center', padding: '1.5rem 0' }}>
           <p className="muted" style={{ margin: '0 0 .75rem' }}>

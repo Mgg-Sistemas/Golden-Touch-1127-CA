@@ -268,9 +268,9 @@ export function DistribucionPanel({ inicioCiclo, saldoCiclo, onAbrirDetalle, onR
 
       {loading && (
         <div style={{ display: 'grid', gap: '.45rem', marginBottom: '.5rem' }}>
-          <div className="coc-skel" style={{ height: 34 }} />
-          <div className="coc-skel" style={{ height: 34 }} />
-          <div className="coc-skel" style={{ height: 34 }} />
+          <div className="compras-skel" style={{ height: 34 }} />
+          <div className="compras-skel" style={{ height: 34 }} />
+          <div className="compras-skel" style={{ height: 34 }} />
         </div>
       )}
       {!loading && !productos.length && (

@@ -4,6 +4,7 @@
    movimientos del mes, reversible) y lista de cierres con su
    reporte descargable (PDF/Excel). No borra nada ni toca saldos.
    ============================================================ */
+import { CargaEnLinea } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
@@ -91,7 +92,7 @@ export function CierreMesModal({ canWrite, actor, actorName, onClose }: {
         {cerradoVigente
           ? <span className="badge" style={{ color: 'var(--success)' }}>✓ Cerrado</span>
           : <span className="badge" style={{ color: 'var(--warning)' }}>Abierto</span>}
-        <span className="muted" style={{ fontSize: '.78rem', marginLeft: 'auto' }}>{loading ? 'cargando…' : `${rep?.movimientos ?? 0} movimiento(s) del período`}</span>
+        <span className="muted" style={{ fontSize: '.78rem', marginLeft: 'auto' }}>{loading ? <CargaEnLinea etiqueta={"cargando…"} /> : `${rep?.movimientos ?? 0} movimiento(s) del período`}</span>
       </div>
 
       {rep && (

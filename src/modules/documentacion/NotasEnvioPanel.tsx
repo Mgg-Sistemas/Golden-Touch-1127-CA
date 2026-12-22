@@ -5,6 +5,7 @@
    «Recibida conforme» con la copia firmada escaneada, o anular.
    Una nota nunca se borra: el correlativo queda completo.
    ============================================================ */
+import { CargaFilas } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -136,7 +137,7 @@ export function NotasEnvioPanel({ canWrite, actor }: { canWrite: boolean; actor:
               <tr><th>N°</th><th>Fecha</th><th>Cliente / departamento</th><th>Atención a</th><th style={{ textAlign: 'right' }}>Renglones</th><th style={{ textAlign: 'right' }}>Total</th><th>Estado</th><th></th></tr>
             </thead>
             <tbody>
-              {loading && <tr><td colSpan={8} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+              {loading && <CargaFilas columnas={8} etiqueta={"Cargando…"} />}
               {!loading && !filtradas.length && (
                 <tr><td colSpan={8}><EmptyState icon="📨" message={notas.length ? 'Ninguna nota coincide con los filtros' : 'Aún no hay notas de envío'} /></td></tr>
               )}

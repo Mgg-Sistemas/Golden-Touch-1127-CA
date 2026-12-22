@@ -6,6 +6,7 @@
    Se EDITA mientras está pendiente o en tránsito (si ya salió, se ajusta la
    diferencia); una finalizada no se edita. Se ELIMINA solo mientras está 'pendiente'.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -171,7 +172,7 @@ export function SalidasTemporalesView({
       </div>
 
       {loading ? (
-        <EmptyState message="Cargando…" icon="◔" />
+        <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />
       ) : vista === 'kanban' ? (
         !filtradas.length ? (
           <EmptyState message="No hay salidas temporales. Crea la primera con el botón de arriba." icon="🔧" />

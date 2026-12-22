@@ -1,3 +1,4 @@
+import { CargaFilas } from '@/shared/ui/CargaModulo';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type CSSProperties } from 'react';
 import { TransferirEmpresaModal } from './TransferirEmpresaModal';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
@@ -737,7 +738,7 @@ export function PersonalTab({ empresa, canWrite, actor }: { empresa: EmpresaRrhh
         <table className="table" style={{ fontSize: '.85rem' }}>
           <thead><tr><th>Persona</th><th>Departamento</th><th>Cargo</th><th style={{ textAlign: 'right' }}>Edad</th><th style={{ textAlign: 'right' }}>Sueldo base</th><th style={{ textAlign: 'center' }}>Estado</th><th style={{ textAlign: 'center' }}>Acciones</th></tr></thead>
           <tbody>
-            {loading && <tr><td colSpan={7} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+            {loading && <CargaFilas columnas={7} etiqueta={"Cargando…"} />}
             {!loading && !lista.length && <tr><td colSpan={7}><EmptyState message={`Sin personal en ${labelEmpresa(empresa)}. Usa “+ Ingresar Registro de Personal”.`} icon="👥" /></td></tr>}
             {!loading && !!lista.length && !visibles.length && (
               <tr><td colSpan={7}><EmptyState message="Ninguna persona entra en ese recorte." icon="🔍" /></td></tr>
@@ -1724,7 +1725,7 @@ function HistoricoPersonaModal({ persona, onClose }: { persona: Personal; onClos
         <table className="table" style={{ fontSize: '.82rem' }}>
           <thead><tr><th>Nómina</th><th>Período</th><th style={{ textAlign: 'right' }}>Días</th><th style={{ textAlign: 'right' }}>Neto</th><th style={{ textAlign: 'center' }}>Estado</th><th>Pagada</th></tr></thead>
           <tbody>
-            {loading && <tr><td colSpan={6} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+            {loading && <CargaFilas columnas={6} etiqueta={"Cargando…"} />}
             {!loading && !rows.length && <tr><td colSpan={6}><EmptyState message="Sin pagos registrados" /></td></tr>}
             {!loading && rows.map((r) => (
               <tr key={r.id}>

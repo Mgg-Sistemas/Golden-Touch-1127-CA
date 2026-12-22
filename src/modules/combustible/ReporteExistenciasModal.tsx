@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRealtime } from '@/shared/lib/useRealtime';
 import { Modal } from '@/shared/ui/Modal';
@@ -1323,9 +1324,7 @@ export function ReporteExistenciasModal({ tanques, reporte, onClose }: Props) {
           </div>
 
           {cargandoMovs && (
-            <p className="muted" style={{ fontSize: '.85rem', fontStyle: 'italic', margin: '1rem 0' }}>
-              Cargando movimientos…
-            </p>
+            <CargaModulo tipo="tabla" etiqueta={"Cargando movimientos…"} />
           )}
 
           {ningunTanqueSeleccionado ? (

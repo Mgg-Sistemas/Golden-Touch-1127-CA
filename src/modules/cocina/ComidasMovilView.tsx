@@ -15,6 +15,7 @@
    puede corregir y lo marca como verificado; si después se corrige desde el
    teléfono, la marca se quita para que lo vuelva a mirar.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useQuien } from '@/shared/lib/directorioUsuarios';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -112,7 +113,7 @@ export function ComidasMovilView() {
         {esCocina && vistasTelefono.length > 1 && <Link to="/app/telefono" className="btn btn-ghost">📱 Mis pantallas</Link>}
       </header>
 
-      {loading && <p className="muted">Cargando…</p>}
+      {loading && <CargaModulo tipo="telefono" etiqueta={"Cargando…"} />}
 
       {!loading && !form && canWrite && (
         <>

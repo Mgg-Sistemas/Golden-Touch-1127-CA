@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -1659,7 +1660,7 @@ function RegistroMovimientos({ sel, movs, userEmail, canWrite, allowDelete, titu
       )}
 
       {loading ? (
-        <EmptyState message="Cargando movimientos…" icon="◔" />
+        <CargaModulo tipo="tabla" etiqueta={"Cargando movimientos…"} />
       ) : !movs.length ? (
         <EmptyState message={emptyMsg ?? 'Sin movimientos.'} icon="🛢" />
       ) : (
@@ -1815,7 +1816,7 @@ function HistoricoMovimientosModal({ tanques, reporte, userEmail, mesActual, rel
               )}
             </div>
           </div>
-          {loading ? <EmptyState message="Cargando…" icon="◔" /> : !meses.length ? (
+          {loading ? <CargaModulo tipo="panel" etiqueta={"Cargando…"} /> : !meses.length ? (
             <EmptyState message="Este tanque aún no tiene meses anteriores en el histórico." icon="📚" />
           ) : tank ? (
             <RegistroMovimientos

@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { ReporteDiaMaquinariaAcceso } from './ReporteDiarioMaquinariaModal';
 /* ============================================================
    Golden Touch · Control de Maquinaria · Vista de Teléfono (Móvil)
@@ -710,6 +711,12 @@ export function MaquinariaMovilView() {
       .replace('Sistema eléctrico', 'Sistema\neléctrico')
       .replace('Sistema hidráulico', 'Sistema\nhidráulico');
   };
+
+  if (loading) return (
+    <div className="surtidor flo-movil-wrap">
+      <CargaModulo tipo="telefono" pagina etiqueta="Cargando maquinaria y equipos" />
+    </div>
+  );
 
   return (
     <div className="surtidor flo-movil-wrap" style={{ maxWidth: '540px', margin: '0 auto' }}>

@@ -4,6 +4,7 @@
    abajo, los envíos hechos y cómo van: por confirmar en MGG, recibidos,
    rechazados (se devuelven a Los Pinos) o en error (reintentar).
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { SearchSelect } from '@/shared/ui/SearchSelect';
@@ -151,7 +152,7 @@ export function EnviarMaterialMggModal({ actor, actorName, puedeOperar, onClose,
 
       <div className="card">
         <div className="card-title"><span>🧾 Envíos a MGG</span></div>
-        {cargando ? <p className="muted">Cargando…</p> : !envios.length ? <p className="muted">Todavía no hay envíos.</p> : (
+        {cargando ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : !envios.length ? <p className="muted">Todavía no hay envíos.</p> : (
           <div style={{ display: 'grid', gap: '.5rem' }}>
             {envios.map((t) => {
               const e = ESTADO[t.estado];

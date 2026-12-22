@@ -11,6 +11,7 @@
    así lo que se imprime, lo que se exporta y lo que se manda por el chat dicen
    exactamente lo mismo (mismos renglones, mismos montos, misma tasa).
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
@@ -60,7 +61,7 @@ export function ReportePendientesPagarModal({ onClose }: { onClose: () => void }
       {error ? (
         <p className="muted">{error}</p>
       ) : datos === null ? (
-        <p className="muted">Cargando lo pendiente por pagar…</p>
+        <CargaModulo tipo="tablero" etiqueta={"Cargando lo pendiente por pagar…"} />
       ) : verWhatsapp ? (
         <div className="form-row">
           <button type="button" className="btn btn-ghost" onClick={() => setVerWhatsapp(false)}>

@@ -1,3 +1,4 @@
+import { CargaEnLinea, CargaFilas } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { HBarChart, type ChartPoint } from '@/shared/ui/Chart';
@@ -401,7 +402,7 @@ export function ConsumoChartModal({ title, subtitle, cargar, onClose, realtimeTa
               Consumo por {permitirHoras ? 'equipo' : 'producto'}{' '}
               {metrica === 'valor' ? '(en $)' : metrica === 'horas' ? '(en horas trabajadas)' : '(en cantidad)'}
             </span>
-            <span className="muted mono" style={{ fontSize: '.78rem' }}>{loading ? 'cargando…' : `${sorted.length} ${permitirHoras ? 'equipo(s)' : 'producto(s)'}`}</span>
+            <span className="muted mono" style={{ fontSize: '.78rem' }}>{loading ? <CargaEnLinea etiqueta={"cargando…"} /> : `${sorted.length} ${permitirHoras ? 'equipo(s)' : 'producto(s)'}`}</span>
           </div>
           <HBarChart
             data={data}
@@ -424,11 +425,11 @@ export function ConsumoChartModal({ title, subtitle, cargar, onClose, realtimeTa
           </thead>
           <tbody>
             {!sorted.length && (
-              <tr>
+              (loading ? <CargaFilas columnas={permitirHoras ? 4 : 3} etiqueta={"Cargando…"} /> : <tr>
                 <td colSpan={permitirHoras ? 4 : 3} className="muted" style={{ textAlign: 'center' }}>
-                  {loading ? 'Cargando…' : 'Sin consumo en el período.'}
+                  {'Sin consumo en el período.'}
                 </td>
-              </tr>
+              </tr>)
             )}
             {sorted.map((r) => (
               <tr key={r.id}>

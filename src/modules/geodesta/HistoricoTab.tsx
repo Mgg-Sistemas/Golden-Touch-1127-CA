@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRealtime } from '@/shared/lib/useRealtime';
 import { date } from '@/shared/lib/format';
@@ -109,7 +110,7 @@ export function HistoricoTab({ canWrite, actor, pedirNuevo, pedirEditar, visible
       </div>
 
       {loading ? (
-        <div className="muted">Cargando…</div>
+        <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />
       ) : lista.length === 0 ? (
         <EmptyState message={informes.length === 0 ? 'Todavía no hay informes.' : 'Ningún informe coincide con los filtros.'} />
       ) : (

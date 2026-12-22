@@ -8,6 +8,7 @@
      WhatsApp (con las fotos) y el PDF.
    · HistoricoRecepcionesMovil: las recepciones de ese almacén, con su PDF y su WhatsApp.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { skuVisible } from '@/modules/pedidos/nombresGenericos';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from '@/shared/ui/Toast';
@@ -212,7 +213,7 @@ function AccionesRecepcion({ r }: { r: Recepcion }) {
     setAbriendo(true);
     try { await verDocMovilPdf(docRecepcionHistorica(d)); } catch (e) { toast(errMsg(e, 'No se pudo generar el PDF'), 'error'); } finally { setAbriendo(false); }
   }
-  if (!d) return <p className="muted">Cargando…</p>;
+  if (!d) return <CargaModulo tipo="telefono" etiqueta={"Cargando…"} />;
   return (
     <div style={{ display: 'grid', gap: '.5rem', marginTop: '.5rem' }}>
       <div className="surt-grid2">
@@ -257,7 +258,7 @@ export function HistoricoRecepcionesMovil({ almacen, nombre, onVolver }: { almac
           <input id="hr-hasta" type="date" className="input surt-input" value={hasta} max={hoy} onChange={(e) => setHasta(e.target.value)} /></div>
       </div>
       {problema && <div className="aviso warning sm"><span className="aviso-icono">⚠</span><div>{problema}</div></div>}
-      {recs === null && !problema && <p className="muted">Cargando…</p>}
+      {recs === null && !problema && <CargaModulo tipo="telefono" etiqueta={"Cargando…"} />}
       {recs && <h2>{lista.length ? `${lista.length} recepción(es)` : 'No hay recepciones en esas fechas'}</h2>}
       {lista.map((r) => {
         const clave = `${r.ref_id}-${r.at}`;

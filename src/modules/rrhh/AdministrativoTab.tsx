@@ -1,3 +1,4 @@
+import { CargaFilas } from '@/shared/ui/CargaModulo';
 import { duracionGuardada, ResumenControlPermisos } from './ControlPermisos';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { SearchSelect } from '@/shared/ui/SearchSelect';
@@ -280,7 +281,7 @@ export function AdministrativoTab({ empresa, canWrite, actor, actorName }: { emp
         <table className="table" style={{ fontSize: '.85rem' }}>
           <thead><tr><th>Trabajador</th><th>Tipo</th><th>Período</th><th style={{ textAlign: 'right' }}>Días</th><th style={{ textAlign: 'right' }}>Monto</th><th>Descripción</th>{canWrite && <th></th>}</tr></thead>
           <tbody>
-            {loading && <tr><td colSpan={7} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+            {loading && <CargaFilas columnas={7} etiqueta={"Cargando…"} />}
             {!loading && errorHistorial && <tr><td colSpan={7} role="alert">No se pudo cargar el historial administrativo.</td></tr>}
             {!loading && !errorHistorial && !visibles.length && <tr><td colSpan={7}><EmptyState message="Sin registros administrativos" icon="🗂" /></td></tr>}
             {!loading && !errorHistorial && visibles.map((e) => (

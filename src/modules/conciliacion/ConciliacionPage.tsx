@@ -1,3 +1,4 @@
+import { CargaEnLinea, CargaFilas } from '@/shared/ui/CargaModulo';
 import { EntradasReintegrosProveedor } from './EntradasReintegrosProveedor';
 /* ============================================================
    Conciliación (12/11/2026) · módulo de SOLO LECTURA.
@@ -383,7 +384,7 @@ export function ConciliacionPage() {
             </tr>
           </thead>
           <tbody>
-            {cargando && <tr><td colSpan={11} className="muted" style={{ textAlign: 'center', padding: '1.5rem' }}>Cargando…</td></tr>}
+            {cargando && <CargaFilas columnas={11} etiqueta={"Cargando…"} />}
             {!cargando && !filtradas.length && (
               <tr><td colSpan={11} className="muted" style={{ textAlign: 'center', padding: '1.5rem' }}>
                 {filas.length ? 'Ninguna OC coincide con los filtros.' : 'Todavía no hay OC.'}
@@ -596,7 +597,7 @@ function TarjetaKpi({ icono, titulo, valor, nota, onClick, cargando }: {
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}>
       <div className="label">{titulo}</div>
       <div className="value">{cargando ? '…' : valor}</div>
-      <div className="delta" style={{ color: 'var(--text-muted)' }}>{cargando ? 'Cargando…' : nota}</div>
+      <div className="delta" style={{ color: 'var(--text-muted)' }}>{cargando ? <CargaEnLinea etiqueta={"Cargando…"} /> : nota}</div>
       <div className="icon" aria-hidden="true">{icono}</div>
     </div>
   );

@@ -4,6 +4,7 @@
    salidas, traslados); al tocar un card se ve el DETALLE (qué
    productos). Exporta a PDF (vista previa) y por correo.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -115,7 +116,7 @@ export function ResumenInventarioModal({ defaultEmail, onClose }: { defaultEmail
       )}
 
       {loading || !resumen ? (
-        <div className="muted" style={{ padding: '1.5rem', textAlign: 'center' }}>Cargando resumen…</div>
+        <CargaModulo tipo="tabla" etiqueta={"Cargando resumen…"} />
       ) : (
         <>
           {/* KPI cards (clic en los desglosables = ver detalle) */}

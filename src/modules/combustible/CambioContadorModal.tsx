@@ -9,6 +9,7 @@
    NO toca ni un solo movimiento ya guardado: solo cambia cómo se interpretan
    las lecturas DE AHÍ EN ADELANTE.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -132,7 +133,7 @@ export function CambioContadorModal({ tanque, actor, onClose, onGuardado }: {
         </p>
 
         {cargando ? (
-          <p className="muted">Leyendo el tanque…</p>
+          <CargaModulo tipo="tarjetas" etiqueta={"Leyendo el tanque…"} />
         ) : (
           <>
             <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap' }}>

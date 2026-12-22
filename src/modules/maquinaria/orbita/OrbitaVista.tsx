@@ -6,6 +6,7 @@
    Recibe los datos: la página real los lee de la base; la de prueba (DEV)
    le pasa datos genéricos. Lo que el usuario asigna queda en el navegador.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -123,7 +124,7 @@ export function OrbitaVista({ datos, prefs: prefsDadas, categoriasIniciales, avi
       )}
 
       {datos.cargando ? (
-        <p className="orb-cargando">Leyendo la flota…</p>
+        <CargaModulo tipo="panel" etiqueta={"Leyendo la flota…"} />
       ) : !datos.equipos.length ? (
         <EmptyState icon="🚜" message={datos.error ? 'Sin datos de la flota.' : 'No hay equipos registrados.'} />
       ) : (

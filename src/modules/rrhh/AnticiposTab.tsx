@@ -7,6 +7,7 @@
    filtros por todo lo que se puede filtrar, y la lista. Cada renglón abre el
    detalle del préstamo con sus abonos; el listado filtrado sale en PDF.
    ============================================================ */
+import { CargaFilas } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { SearchSelect } from '@/shared/ui/SearchSelect';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -294,7 +295,7 @@ export function AnticiposTab({ empresa, canWrite, actor, actorName }: { empresa:
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={9} className="muted" style={{ textAlign: 'center' }}>Cargando…</td></tr>}
+            {loading && <CargaFilas columnas={9} etiqueta={"Cargando…"} />}
             {!loading && !unificados.length && <tr><td colSpan={9}><EmptyState message={nFiltros ? 'Nada coincide con los filtros' : 'Sin anticipos ni préstamos'} icon="💵" /></td></tr>}
             {!loading && unificados.map((a) => {
               const p = personas.get(a.personal_id);

@@ -12,6 +12,7 @@
    En un registro NUEVO todavía no hay a qué colgarlo, así que queda pendiente
    y viaja con el alta.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '@/shared/ui/Toast';
 import { ConfirmDialog, Modal } from '@/shared/ui/Modal';
@@ -233,7 +234,7 @@ export function DocumentacionPersona({
         </div>
       )}
 
-      {cargando && <p className="muted" style={{ fontSize: '.85rem' }}>Cargando documentación…</p>}
+      {cargando && <CargaModulo tipo="tarjetas" etiqueta={"Cargando documentación…"} />}
 
       <div style={{
         display: 'grid',

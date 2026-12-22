@@ -12,6 +12,7 @@
 
    Solo Los Pinos: el Depósito Mina no entra en la revisión (02/11/2026).
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '@/modules/auth/authStore';
@@ -148,7 +149,7 @@ export function SolicitudesAlmacenMovilView() {
         </div>
       </header>
 
-      {datos.loading && datos.activo === null && <p className="muted">Cargando…</p>}
+      {datos.loading && datos.activo === null && <CargaModulo tipo="telefono" etiqueta={"Cargando…"} />}
       {!datos.loading && datos.activo === false && <AvisoApagado isAdmin={isAdmin} />}
       {datos.error && <div className="aviso danger sm" style={{ margin: '.5rem 0' }}><span className="aviso-icono">⚠</span><div>{datos.error}</div></div>}
 

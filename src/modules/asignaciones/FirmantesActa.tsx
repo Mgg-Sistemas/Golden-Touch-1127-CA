@@ -8,6 +8,7 @@
    · FirmantesCatalogoModal: el catálogo editable (agregar, corregir,
      desactivar o eliminar).
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useState } from 'react';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -115,7 +116,7 @@ export function FirmantesCatalogoModal({ canWrite, actor, onClose }: { canWrite:
           </div>
         </div>
       )}
-      {lista === null ? <p className="muted">Cargando…</p> : !lista.length ? (
+      {lista === null ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : !lista.length ? (
         <p className="muted">Todavía no hay nadie. Se agrega aquí o escribiendo el nombre en «Quien suscribe» al registrar una entrega.</p>
       ) : (
         <table className="table">

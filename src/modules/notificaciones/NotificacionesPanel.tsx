@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { intentarSalir } from '@/shared/lib/minimizadas';
@@ -97,7 +98,7 @@ export function NotificacionesPanel({ open, onClose, onAllRead }: Props) {
       }
     >
       {loading ? (
-        <p className="muted" style={{ margin: 0 }}>Cargando…</p>
+        <CargaModulo tipo="tarjetas" etiqueta={"Cargando…"} />
       ) : items.length === 0 ? (
         <EmptyState message="Sin notificaciones." />
       ) : (

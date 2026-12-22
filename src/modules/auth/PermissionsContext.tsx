@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { configurarPushSesion, normalizarPushRol, type ConfigPushRol } from '@/shared/lib/pushRol';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
@@ -220,7 +221,7 @@ function destinoInicial(p: Pick<PermissionsValue, 'allowedModules' | 'soloTelefo
  */
 export function RequireModule({ module, children }: { module: ModuleKey | readonly ModuleKey[]; children: ReactNode }) {
   const p = usePermissions();
-  if (p.loading) return <div className="p-8 muted">Cargando…</div>;
+  if (p.loading) return <CargaModulo tipo="tarjetas" etiqueta={"Cargando…"} />;
   const modulos: readonly ModuleKey[] = typeof module === 'string' ? [module] : module;
   // Solo teléfono: de las pantallas de PC solo queda Ajustes (para cambiar la clave).
   if (p.soloTelefono && !modulos.includes('ajustes')) return <Navigate to={inicioTelefono(p.vistasTelefono)} replace />;
@@ -234,7 +235,7 @@ export function RequireModule({ module, children }: { module: ModuleKey | readon
  */
 export function RequireVistaTelefono({ vista, children }: { vista: VistaTelefonoKey; children: ReactNode }) {
   const p = usePermissions();
-  if (p.loading) return <div className="p-8 muted">Cargando…</div>;
+  if (p.loading) return <CargaModulo tipo="tarjetas" etiqueta={"Cargando…"} />;
   if (p.puedeVista(vista)) return <>{children}</>;
   const v = VISTAS_TELEFONO.find((x) => x.key === vista);
   // Pantalla de un depósito: sin permiso en ese depósito, aviso; con permiso pero sin la pantalla, a su PC.
@@ -273,7 +274,7 @@ function SinAccesoDeposito({ nombre, volver }: { nombre: string; volver: string 
 export function RequireDeposito({ deposito, telefono = false, children }: { deposito?: string; telefono?: boolean; children: ReactNode }) {
   const p = usePermissions();
   const params = useParams<{ slug?: string }>();
-  if (p.loading) return <div className="p-8 muted">Cargando…</div>;
+  if (p.loading) return <CargaModulo tipo="tarjetas" etiqueta={"Cargando…"} />;
   const dep = resolverDeposito(deposito ?? params.slug ?? 'general');
   if (!telefono && p.soloTelefono) return <Navigate to={inicioTelefono(p.vistasTelefono)} replace />;
   if (!p.puedeVerAlmacen(dep.almacen)) return <SinAccesoDeposito nombre={dep.nombre} volver={destinoInicial(p)} />;
@@ -286,7 +287,7 @@ export function RequireDeposito({ deposito, telefono = false, children }: { depo
 /** Envuelve una página SOLO para administradores; a los demás los redirige a su primer módulo. */
 export function RequireAdmin({ children }: { children: ReactNode }) {
   const p = usePermissions();
-  if (p.loading) return <div className="p-8 muted">Cargando…</div>;
+  if (p.loading) return <CargaModulo tipo="tarjetas" etiqueta={"Cargando…"} />;
   if (p.isAdmin) return <>{children}</>;
   return <Navigate to={destinoInicial(p)} replace />;
 }
@@ -295,6 +296,6 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
  *  Un rol solo teléfono va a su pantalla, o a «Mis pantallas» si tiene varias. */
 export function HomeRedirect() {
   const p = usePermissions();
-  if (p.loading) return <div className="p-8 muted">Cargando…</div>;
+  if (p.loading) return <CargaModulo tipo="tarjetas" etiqueta={"Cargando…"} />;
   return <Navigate to={destinoInicial(p)} replace />;
 }

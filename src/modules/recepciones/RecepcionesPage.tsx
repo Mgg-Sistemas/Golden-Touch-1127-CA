@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { FechaResumenRecepcion } from './FechaResumenRecepcion';
 import { fechaRecepcionInput, fechaRecepcionIso, mostrarFechaRecepcion, type FechaResumenOrigen } from './fechaRecepcion';
 import { numeroDocumentoRecepcion, numeroRecepcionActual, numeroRecepcionParaResumen } from './numeroRecepcion';
@@ -487,7 +488,7 @@ export function RecepcionesPage() {
       {cierresOpen && <CierresModal numeroActual={numeroActual} canWrite={canWrite} actor={actor} actorName={actorName} onCerrado={() => void reload()} onClose={() => setCierresOpen(false)} />}
 
       {loading ? (
-        <EmptyState message="Cargando recepciones…" icon="◔" />
+        <CargaModulo tipo="tabla" etiqueta={"Cargando recepciones…"} />
       ) : (
         <>
           {/* ───────── Tabla 1: Recepciones (kg) ───────── */}
@@ -819,7 +820,7 @@ function ProcedenciasCatalogoModal({ canWrite, actor, actorName, onClose }: {
         </div>
       )}
       {loading ? (
-        <div className="muted" style={{ padding: '1rem', textAlign: 'center' }}>Cargando…</div>
+        <CargaModulo tipo="tarjetas" etiqueta={"Cargando…"} />
       ) : !rows.length ? (
         <div className="muted" style={{ padding: '1.25rem', textAlign: 'center', border: '1px dashed var(--border, #2a2f3a)', borderRadius: 'var(--r-md)' }}>
           Sin procedencias. Agrega la primera arriba.
@@ -953,7 +954,7 @@ function ConfigMineralesModal({ onClose, onChanged }: { onClose: () => void; onC
       </div>
 
       {loading ? (
-        <p className="muted">Cargando…</p>
+        <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />
       ) : (
         <div className="table-wrap">
           <table className="table" style={{ fontSize: '.85rem' }}>
@@ -1238,7 +1239,7 @@ function PesosBigbagsModal({ canWrite, actor, actorName, onClose }: {
       </div>
 
       {loading ? (
-        <p className="muted">Cargando…</p>
+        <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />
       ) : (
         <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
           {tabla('PESOS HÚMEDOS', 'peso_humedo', formulaHum, netoHum)}
@@ -1429,7 +1430,7 @@ function ConciliacionModal({ numeroActual, onSaved, canWrite, actor, actorName, 
   return (
     <Modal title={mode === 'list' ? '⚖ Conciliación de Centros de Acopio' : (draft?.id ? `Conciliación N° ${draft.numero}` : 'Nueva conciliación')} size="xl" onClose={onClose} footer={footer}>
       {mode === 'list' ? (
-        loading ? <p className="muted">Cargando…</p> : !lista.length ? (
+        loading ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : !lista.length ? (
           <EmptyState message="Sin conciliaciones. Usa «＋ Nueva conciliación»." icon="⚖" />
         ) : (
           <div className="table-wrap" style={{ overflowX: 'auto' }}>
@@ -1751,7 +1752,7 @@ function TotalesModal({ numeroActual, onSaved, canWrite, actor, actorName, pesoT
   return (
     <Modal title={mode === 'list' ? '🧮 Totales — Precio de compra' : (draft?.id ? `Totales N° ${draft.numero}` : 'Nuevos totales')} size="xl" onClose={onClose} footer={footer}>
       {mode === 'list' ? (
-        loading ? <p className="muted">Cargando…</p> : !lista.length ? (
+        loading ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : !lista.length ? (
           <EmptyState message="Sin totales. Usa «＋ Nuevos totales»." icon="🧮" />
         ) : (
           <div className="table-wrap" style={{ overflowX: 'auto' }}>
@@ -1994,7 +1995,7 @@ function CierresModal({ numeroActual, canWrite, actor, actorName, onCerrado, onC
   return (
     <Modal title={mode === 'cerrar' ? 'Cerrar recepción' : mode === 'detalle' ? `Recepción cerrada N° ${ver?.numero ?? ''}` : '🔒 Recepciones cerradas (histórico)'} size="xl" onClose={onClose} footer={footer}>
       {mode === 'list' && (
-        loading ? <p className="muted">Cargando…</p> : !lista.length ? (
+        loading ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : !lista.length ? (
           <EmptyState message="Sin recepciones cerradas. Usa «🔒 Cerrar recepción»." icon="🔒" />
         ) : (
           <div className="table-wrap" style={{ overflowX: 'auto' }}>

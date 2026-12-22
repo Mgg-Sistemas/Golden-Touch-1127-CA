@@ -6,6 +6,7 @@
    Quitar una imagen solo borra la entrada del apartado: el archivo guardado se
    limpia cuando se borra el informe.
    ============================================================ */
+import { CargaEnLinea } from '@/shared/ui/CargaModulo';
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import { ConfirmDialog } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -166,7 +167,7 @@ export function ApartadoTextoEditor({ apartado, informeId, actor, onCambio }: Ap
                   {urls[im.imagen_id]
                     ? <img src={urls[im.imagen_id]} alt={im.pie || 'Imagen del apartado'}
                         style={{ maxWidth: '9rem', maxHeight: '7rem', borderRadius: 4 }} />
-                    : <span style={{ opacity: 0.6 }}>{noDisponibles.has(im.imagen_id) ? 'Imagen no disponible' : 'Cargando…'}</span>}
+                    : <span style={{ opacity: 0.6 }}>{noDisponibles.has(im.imagen_id) ? 'Imagen no disponible' : <CargaEnLinea etiqueta={"Cargando…"} />}</span>}
                   <button type="button" className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }}
                     title="Quitar imagen" aria-label="Quitar imagen"
                     onClick={() => pedirQuitar(im.imagen_id)}>✕</button>

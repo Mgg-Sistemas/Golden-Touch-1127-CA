@@ -13,6 +13,7 @@
        personal y el sueldo nuevo de cada uno, e imprime anterior y nuevo;
        el tabulador vigente también sale en PDF y Excel.
    ============================================================ */
+import { CargaEnLinea, CargaModulo } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { empresasRrhh } from '@/shared/lib/empresa';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -163,7 +164,7 @@ export function TabuladorModal({ empresa, canWrite, onClose }: { empresa: Empres
         </button>
       </div>
 
-      {cargando && <p className="muted">Cargando…</p>}
+      {cargando && <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />}
 
       {!cargando && vista === 'tabulador' && (
         <>
@@ -683,7 +684,7 @@ export function HistoricosSalarialesModal({ empresaInicial, canWrite = false, on
       </div>
 
       <div className="muted" style={{ margin: '.6rem 0', fontSize: '.86rem' }}>
-        {cargando ? 'Cargando…' : <>{persona ? <>Histórico <strong>individual</strong> de {nombreCompleto(persona)}</> : <>Histórico <strong>general</strong></>}: {visibles.length} cambio(s) de {personas} persona(s).</>}
+        {cargando ? <CargaEnLinea etiqueta={"Cargando…"} /> : <>{persona ? <>Histórico <strong>individual</strong> de {nombreCompleto(persona)}</> : <>Histórico <strong>general</strong></>}: {visibles.length} cambio(s) de {personas} persona(s).</>}
       </div>
 
       {!cargando && !visibles.length && <EmptyState icon="💵" message="No hay cambios de sueldo con esos filtros." />}

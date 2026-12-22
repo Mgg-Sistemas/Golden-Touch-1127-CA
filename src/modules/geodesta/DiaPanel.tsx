@@ -4,6 +4,7 @@
    Todo lo de una fecha en un solo lugar: actividades planificadas, informes
    e imágenes subidas ese día. Se abre desde el calendario y desde el tablero.
    ============================================================ */
+import { CargaEnLinea, CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MESES, diaDeLaSemana, sumarDias } from '@/shared/lib/dias';
 import { date } from '@/shared/lib/format';
@@ -193,7 +194,7 @@ export function DiaPanel({ fecha, canWrite, actor, onCerrar, onCambiarDia, onVer
           {fallo}. <button type="button" className="btn btn-ghost btn-sm" onClick={() => void cargar(fecha)}>Reintentar</button>
         </p>
       ) : !d ? (
-        <p className="geo-dia-vacio" aria-busy="true">Cargando…</p>
+        <CargaModulo tipo="panel" etiqueta={"Cargando…"} />
       ) : (
         <>
           <div className="geo-dia-bloque">
@@ -257,7 +258,7 @@ export function DiaPanel({ fecha, canWrite, actor, onCerrar, onCambiarDia, onVer
                   <li key={img.id} className="geo-dia-miniatura">
                     {urls[img.id]
                       ? <img src={urls[img.id]} alt={img.nombre} />
-                      : <span className="geo-dia-meta">{noDisponibles.has(img.id) ? 'Imagen no disponible' : 'Cargando…'}</span>}
+                      : <span className="geo-dia-meta">{noDisponibles.has(img.id) ? 'Imagen no disponible' : <CargaEnLinea etiqueta={"Cargando…"} />}</span>}
                     <span className="geo-dia-meta">
                       {d.codigos[img.informe_id] ? `Informe ${d.codigos[img.informe_id]}` : 'Informe no disponible'}
                     </span>

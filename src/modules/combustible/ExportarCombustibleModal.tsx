@@ -14,6 +14,7 @@
    - Exportación a Excel (ExcelJS con estilos), PDF (look Maquinaria GT) y CSV.
    ============================================================ */
 
+import { CargaEnLinea } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -467,7 +468,7 @@ export function ExportarCombustibleModal({ tanques, tanqueInicialId, rangoInicia
       footer={
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '.5rem', flexWrap: 'wrap' }}>
           <div className="muted" style={{ fontSize: '.8rem' }}>
-            {cargando ? 'Cargando datos...' : `${filas.length} fila(s) a exportar`}
+            {cargando ? <CargaEnLinea etiqueta={"Cargando datos..."} /> : `${filas.length} fila(s) a exportar`}
           </div>
           <div style={{ display: 'flex', gap: '.4rem', alignItems: 'center' }}>
             <button className="btn btn-ghost" onClick={onClose} disabled={!!ocupado}>

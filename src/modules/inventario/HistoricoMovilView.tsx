@@ -7,6 +7,7 @@
    Buscador, fechas (por defecto los últimos 30 días, hasta 200 filas) y, al tocar una
    fila, «📄 Ver PDF» (el mismo formato de siempre) y «💬 WhatsApp» (el mismo aviso).
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { extraerSolicitadoPorDeNota } from './solicitantesMovil';
 import { toast } from '@/shared/ui/Toast';
@@ -163,7 +164,7 @@ export function HistoricoSalidasMovil({ almacen, nombre, actor, onVolver }: { al
         <button type="button" className="btn btn-ghost" onClick={onVolver}>← Volver</button>
       </div>
       <Filtros f={f} id="hist-sal" />
-      {filas === null && !f.problema && <p className="muted">Cargando…</p>}
+      {filas === null && !f.problema && <CargaModulo tipo="telefono" etiqueta={"Cargando…"} />}
       {filas && <h2>{lista.length ? `${lista.length} salida(s)` : 'No hay salidas en esas fechas'}</h2>}
       {llenas && <small className="muted">Se muestran las {LIMITE_HISTORICO} más recientes: acorta las fechas para ver las demás.</small>}
       {lista.map((fila) => {
@@ -235,7 +236,7 @@ export function HistoricoTrasladosMovil({ almacen, nombre, onVolver }: { almacen
         <button type="button" className="btn btn-ghost" onClick={onVolver}>← Volver</button>
       </div>
       <Filtros f={f} id="hist-tra" />
-      {ts === null && !f.problema && <p className="muted">Cargando…</p>}
+      {ts === null && !f.problema && <CargaModulo tipo="telefono" etiqueta={"Cargando…"} />}
       {ts && <h2>{lista.length ? `${lista.length} traslado(s)` : 'No hay traslados en esas fechas'}</h2>}
       {(ts?.length ?? 0) >= LIMITE_HISTORICO && <small className="muted">Se muestran los {LIMITE_HISTORICO} más recientes: acorta las fechas para ver los demás.</small>}
       {lista.map((g) => {

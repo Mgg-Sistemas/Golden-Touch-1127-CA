@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -128,7 +129,7 @@ export function KgMesasModal({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      {loading ? <EmptyState message="Cargando…" icon="◔" /> : !filas.length ? (
+      {loading ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : !filas.length ? (
         <EmptyState message="Sin contratos. Al crear un contrato aparecerá aquí para cargar sus pesos de mesa." icon="⚖" />
       ) : (
         <div className="table-wrap">

@@ -12,6 +12,7 @@
      (con las mismas reglas) y el formulario los sube apenas crea la
      solicitud.
    ============================================================ */
+import { CargaEnLinea, CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '@/shared/ui/Toast';
 import { ConfirmDialog } from '@/shared/ui/Modal';
@@ -130,7 +131,7 @@ export function AdjuntosSalida({ modulo, refId, actor, soloLectura = false, titu
       </div>
 
       {cargando ? (
-        <div className="muted" style={{ fontSize: '.8rem' }}>Cargando…</div>
+        <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />
       ) : !lista.length ? (
         <div className="muted" style={{ fontSize: '.8rem' }}>
           {soloLectura ? 'Sin fotos ni documentos.' : regla ? `Sin archivos. ${regla.ayuda} Hasta 10 MB cada uno.` : `Sin fotos ni documentos. Se admiten hasta ${MAX_ADJUNTOS_SALIDA} (imagen o PDF, hasta 10 MB cada uno).`}
@@ -144,7 +145,7 @@ export function AdjuntosSalida({ modulo, refId, actor, soloLectura = false, titu
                 style={{ padding: 0, aspectRatio: '1 / 1', overflow: 'hidden', cursor: 'zoom-in', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--surface-2)' }}>
                 {urls.get(a.path)
                   ? <img src={urls.get(a.path)} alt={a.nombre} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-                  : <span className="muted" style={{ fontSize: '.72rem' }}>Cargando…</span>}
+                  : <CargaEnLinea etiqueta={"Cargando…"} />}
               </button>
             ))}
           </div>

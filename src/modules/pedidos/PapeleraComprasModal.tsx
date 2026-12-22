@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useState } from 'react';
 import { usePermissions } from '@/modules/auth/PermissionsContext';
 import { previewArchivo } from '@/shared/lib/reportePreview';
@@ -67,7 +68,7 @@ export function PapeleraComprasModal({ onChanged, onClose }: { onChanged: () => 
         onClick={() => setConfirmar(true)}>Vaciar papelera</button>}
       <button className="btn btn-ghost" disabled={ocupado} onClick={onClose}>Cerrar</button>
     </>}>
-      {cargando ? <p>Cargando…</p> : !filas.length ? <p>La papelera está vacía.</p> : (
+      {cargando ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : !filas.length ? <p>La papelera está vacía.</p> : (
         <div className="table-wrap">
           <table className="table">
             <thead><tr><th>Documento</th><th>Tipo</th><th>Adjuntos</th><th>Acción</th></tr></thead>

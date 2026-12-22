@@ -9,6 +9,7 @@
    vez contra el almacén se rechazan a medias) y se recortan con el encuadre
    que se le puso a cada una en su ficha.
    ============================================================ */
+import { CargaEnLinea } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -129,7 +130,7 @@ export function DirectorioFotosModal({ personas, empresa, filtro, onClose }: {
             <figure key={p.id} className="dir-fotos-item">
               {p.foto
                 ? <img src={p.foto} alt={`Foto de ${p.nombre}`} className="dir-fotos-img" />
-                : <div className="dir-fotos-img dir-fotos-sin">{p.id in fotos ? 'Sin foto' : 'Cargando…'}</div>}
+                : <div className="dir-fotos-img dir-fotos-sin">{p.id in fotos ? 'Sin foto' : <CargaEnLinea etiqueta={"Cargando…"} />}</div>}
               <figcaption>
                 <strong>{p.nombre}</strong>
                 <span>{p.cargo}</span>

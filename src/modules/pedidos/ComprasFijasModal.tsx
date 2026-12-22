@@ -4,6 +4,7 @@
    frecuencia, la última vez y la próxima fecha en semáforo. «Generar» arma la
    solicitud precargada (o la compra directa) con las cantidades de la última vez.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -98,7 +99,7 @@ export function ComprasFijasModal({ productos, proveedores, puedeEditar, onGener
     return (
       <Modal title={`🕘 ${historial.c.icono} ${historial.c.nombre} · historial`} size="lg" onClose={() => setHistorial(null)}
         footer={<button className="btn btn-primary" onClick={() => setHistorial(null)}>← Volver</button>}>
-        {filas === null ? <p className="muted">Cargando…</p> : !filas.length ? <p className="muted">Todavía no se ha generado.</p> : (
+        {filas === null ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : !filas.length ? <p className="muted">Todavía no se ha generado.</p> : (
           <div className="table-wrap">
             <table className="table">
               <thead><tr><th>Fecha</th><th>Código</th><th>Tipo</th><th>Estatus</th><th style={{ textAlign: 'right' }}>Monto</th></tr></thead>
@@ -132,7 +133,7 @@ export function ComprasFijasModal({ productos, proveedores, puedeEditar, onGener
         con las cantidades de la última vez (se pueden cambiar) y desde ahí sigue el flujo normal.
       </p>
       {!disponible && <div className="card" style={{ borderLeft: '3px solid var(--warning)' }}>⚠ {MSG_FALTA_SQL_COMPRAS_FIJAS}</div>}
-      {lista === null ? <p className="muted">Cargando…</p> : (<>
+      {lista === null ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : (<>
         <div style={{ display: 'grid', gap: '.8rem', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
           {plantillas.map((c) => {
             const est = estadoFija(c, hoy);

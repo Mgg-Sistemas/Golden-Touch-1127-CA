@@ -13,6 +13,7 @@
    02/11/2026 · Solo Los Pinos (el Depósito Mina no entra en la revisión) y
    cada botón de lote responde con un aviso de lo que hizo.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { skuVisible } from '@/modules/pedidos/nombresGenericos';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -78,7 +79,7 @@ export function SolicitudesAlmacenPage() {
         </div>
       )}
 
-      {datos.loading && datos.activo === null && <p className="muted">Cargando…</p>}
+      {datos.loading && datos.activo === null && <CargaModulo tipo="tarjetas" etiqueta={"Cargando…"} />}
       {!datos.loading && datos.activo === false && <AvisoApagado isAdmin={isAdmin} />}
       {datos.error && <div className="aviso danger" style={{ marginBottom: '1rem' }}><span className="aviso-icono">⚠</span><div>{datos.error}</div></div>}
 

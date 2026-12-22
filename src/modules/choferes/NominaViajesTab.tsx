@@ -8,6 +8,7 @@
    Permite ver de inmediato los viajes pagados vs pendientes,
    y marcar viajes pagados por lote hasta una fecha de corte (ej. hasta el 14).
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, ConfirmDialog } from '@/shared/ui/Modal';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -771,7 +772,7 @@ export function NominaViajesTab({ datos, canWrite, actor, actorName }: PropsTab)
         </div>
       </div>
 
-      {loading && <div className="muted" style={{ textAlign: 'center', padding: '1rem' }}>Cargando nómina de viajes…</div>}
+      {loading && <CargaModulo tipo="tabla" etiqueta={"Cargando nómina de viajes…"} />}
       {!loading && !gruposPorChofer.length && (
         <EmptyState icon="📋" message="No hay viajes registrados que coincidan con los filtros." />
       )}

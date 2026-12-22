@@ -4,12 +4,13 @@
    El inicio de quien tiene varias pantallas de teléfono: un botón grande por
    cada una. Quien tiene una sola entra directo a ella y no pasa por aquí.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { Link } from 'react-router-dom';
 import { usePermissions } from './PermissionsContext';
 
 export function TelefonoInicioPage() {
   const { loading, appUser, vistasTelefono } = usePermissions();
-  if (loading) return <div className="p-8 muted">Cargando…</div>;
+  if (loading) return <CargaModulo tipo="telefono" etiqueta={"Cargando…"} />;
 
   return (
     <div className="surtidor">

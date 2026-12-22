@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { EditarFacturaBuzon } from './EditarFacturaBuzon';
 import { FiltroMesCarga } from './FiltroMesCarga';
 import { totalizarFacturasBuzon as totalizar } from './facturasCargadasReporte';
@@ -552,7 +553,7 @@ export function BuzonFacturasExternasView({
 
           {/* Tabla de Facturas */}
           {loading ? (
-            <div className="p-8 muted text-center">Cargando buzón...</div>
+            <CargaModulo tipo="tabla" etiqueta={"Cargando buzón..."} />
           ) : facturasFiltradas.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '3rem 1rem', background: 'var(--surface-1)', borderRadius: 'var(--r-lg)', border: '1px dashed var(--border)' }}>
               <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>📭</div>

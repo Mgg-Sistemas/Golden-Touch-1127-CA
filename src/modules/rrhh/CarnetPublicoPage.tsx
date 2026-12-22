@@ -8,6 +8,7 @@
      trabaja aquí no muestra nada de esa persona.
    La base (`carnet_publico`) solo devuelve lo que ya iba en el QR.
    ============================================================ */
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '@/shared/lib/supabase';
@@ -65,7 +66,7 @@ export function CarnetPublicoPage() {
     return () => { vivo = false; };
   }, [token]);
 
-  if (dato === undefined) return <div style={fondo}>Cargando…</div>;
+  if (dato === undefined) return <CargaModulo tipo="tarjetas" etiqueta={"Cargando…"} />;
   const emp = identidadEmpresa(dato?.empresa);
   // Inactivo, o un QR que no es de nadie: solo el logo (de SU empresa).
   if (!dato || !dato.activo) return <SoloLogo emp={emp} />;

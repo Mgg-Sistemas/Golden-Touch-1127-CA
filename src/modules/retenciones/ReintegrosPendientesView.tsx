@@ -9,6 +9,7 @@
    con el flujo de Conciliación de Entradas de Golden Touch.
    ============================================================ */
 
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { bs, usd } from '@/modules/conciliacion/reporteConciliacion';
 import { Modal } from '@/shared/ui/Modal';
@@ -394,7 +395,7 @@ export function ReintegrosPendientesView({
       {/* ── Tabla de Reintegros ── */}
       {cargando ? (
         <div className="card text-center" style={{ padding: '2.5rem' }}>
-          <p className="muted">Consultando reintegros de retenciones post-pago…</p>
+          <CargaModulo tipo="tabla" etiqueta={"Consultando reintegros de retenciones post-pago…"} />
         </div>
       ) : errorCarga && !filas.length ? null : filtradas.length === 0 ? (
         <div

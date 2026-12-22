@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { skuVisible } from './nombresGenericos';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -372,7 +373,7 @@ export function OfertasComparativa({
     return (
       <div className="card" style={{ marginTop: '1rem' }}>
         {headLine}
-        <p className="muted" style={{ margin: 0 }}>Cargando ofertas…</p>
+        <CargaModulo tipo="tabla" etiqueta={"Cargando ofertas…"} />
       </div>
     );
   }

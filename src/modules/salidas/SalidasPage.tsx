@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { quienSync } from '@/shared/lib/directorioUsuarios';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -289,7 +290,7 @@ export function SalidasPage() {
       </div>
 
       {loading ? (
-        <EmptyState message="Cargando…" icon="◔" />
+        <CargaModulo tipo="tablero" etiqueta={"Cargando…"} />
       ) : vista === 'kanban' ? (
         <>
           {/* Filtro por usuario (correlativo propio de cada uno) y por solicitante */}

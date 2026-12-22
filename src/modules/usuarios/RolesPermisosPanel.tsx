@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import './usuarios.css';
 import { toast } from '@/shared/ui/Toast';
@@ -306,7 +307,7 @@ export function RolesPermisosPanel({
   if (rolInicial && loading && !rolSel) {
     return (
       <div className="card" style={{ padding: '1.25rem' }}>
-        <p className="muted" style={{ margin: 0 }}>Cargando permisos del rol…</p>
+        <CargaModulo tipo="formulario" etiqueta={"Cargando permisos del rol…"} />
       </div>
     );
   }
@@ -390,7 +391,7 @@ export function RolesPermisosPanel({
 
       {loading ? (
         <div className="card" style={{ padding: '1.25rem' }}>
-          <p className="muted" style={{ margin: 0 }}>Cargando roles…</p>
+          <CargaModulo tipo="formulario" etiqueta={"Cargando roles…"} />
         </div>
       ) : !rolesVisibles.length ? (
         <div className="card muted" style={{ padding: '1.25rem' }}>Ningún rol coincide con «{buscarRol}».</div>

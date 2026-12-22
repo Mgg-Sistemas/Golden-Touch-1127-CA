@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { SelectorVistaFlota, type VistaFlotaPrincipal } from './SelectorVistaFlota';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -451,7 +452,7 @@ export function MaquinariaPage() {
       <div key={vista} className="flo-vista-animada">
         {vista !== 'lista' ? (
           loading ? (
-            <EmptyState message="Cargando…" />
+            <CargaModulo tipo="tarjetas" etiqueta={"Cargando…"} />
           ) : !equipos.length ? (
             <EmptyState icon="🚜" message="Aún no hay equipos registrados." />
           ) : (
@@ -853,7 +854,7 @@ export function MaquinariaPage() {
       </div>
 
       {loading ? (
-        <EmptyState message="Cargando…" />
+        <CargaModulo tipo="tarjetas" etiqueta={"Cargando…"} />
       ) : !lista.length ? (
         <div style={{ textAlign: 'center', padding: '1rem 0' }}>
           <EmptyState message={equipos.length ? 'Sin resultados con estos filtros combinados.' : 'Aún no hay equipos registrados.'} icon="🔎" />

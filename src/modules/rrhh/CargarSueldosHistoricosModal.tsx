@@ -6,6 +6,7 @@
    viejo (cédula, fecha o año, sueldo, motivo y nota). Entra todo o nada, y
    nunca toca el sueldo de hoy: solo se aceptan fechas anteriores al vigente.
    ============================================================ */
+import { CargaEnLinea } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useState } from 'react';
 import { ConfirmDialog, Modal } from '@/shared/ui/Modal';
 import { VistaPrevia, Dato } from '@/shared/ui/VistaPrevia';
@@ -124,7 +125,7 @@ export function CargarSueldosHistoricosModal({ onClose, onCargado }: { onClose: 
         <label>Archivo Excel</label>
         <input id="sueldos-historicos-archivo" className="input" type="file" accept=".xlsx,.xls,.csv" disabled={leyendo || guardando || !personal.length}
           onChange={(e) => { const f = e.target.files?.[0]; if (f) void leer(f); e.target.value = ''; }} />
-        {archivo && <small className="muted">{leyendo ? 'Leyendo…' : archivo}</small>}
+        {archivo && <small className="muted">{leyendo ? <CargaEnLinea etiqueta={"Leyendo…"} /> : archivo}</small>}
       </div>
 
       {!!filas.length && (

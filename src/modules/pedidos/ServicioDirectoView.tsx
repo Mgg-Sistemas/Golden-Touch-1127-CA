@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { AnticipoPagoBloque } from './AnticipoPagoBloque';
 import { CATEGORIA_SERVICIOS_TECNOLOGICOS, OPCIONES_SERVICIOS_TECNOLOGICOS, esCategoriaTecnologica, esTipoTecnologico, ERROR_TIPO_TECNOLOGICO } from './serviciosTecnologicos';
 import { Quien } from '@/shared/ui/Quien';
@@ -134,7 +135,7 @@ export function ServicioDirectoView({ actor, actorName }: { actor: string; actor
       </div>
 
       {loading ? (
-        <EmptyState message="Cargando servicios directos..." icon="◔" />
+        <CargaModulo tipo="tabla" etiqueta={"Cargando servicios directos..."} />
       ) : !servicios.length ? (
         <EmptyState message="Sin servicios directos registrados." icon="🔧" />
       ) : vista === 'kanban' ? (
