@@ -1,5 +1,4 @@
 import { CargaModulo } from '@/shared/ui/CargaModulo';
-import { quienSync } from '@/shared/lib/directorioUsuarios';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -17,7 +16,7 @@ import { BarChart, type ChartPoint } from '@/shared/ui/Chart';
 import type { Producto } from '@/shared/lib/types';
 import {
   listViveres, listMovimientosCocina, crearMovimientoCocina, actualizarMovimientoCocina, eliminarMovimientoCocina,
-  verificarMovimientoCocina, resumirCocina, TIPOS_COMIDA, labelTipoComida, viveresBajos, alertarViveresBajosACompras,
+  resumirCocina, TIPOS_COMIDA, labelTipoComida, viveresBajos, alertarViveresBajosACompras,
   type CocinaMovimiento, type CocinaItem, type TipoComida, type ResumenCocina,
 } from './cocina.repository';
 import { descargarCocinaPdf } from './cocinaPdf';
@@ -78,7 +77,7 @@ function inicioSemana(iso: string): string {
 }
 function inicioMes(iso: string): string { return `${iso.slice(0, 7)}-01`; }
 
-type TabCocina = 'pendientes' | 'comidas' | 'existencias' | 'kardex' | 'sugerencia';
+type TabCocina = 'comidas' | 'existencias' | 'kardex' | 'sugerencia';
 
 /** Módulo Cocina (vista PC). La vista de teléfono (/app/cocina/telefono) no se modifica. */
 export function CocinaPage() {
@@ -135,7 +134,7 @@ export function CocinaPage() {
   const [mercadoPrevio, setMercadoPrevio] = useState<ReferenciaCostoPrevio | null>(null);
   const [listaMercadoCount, setListaMercadoCount] = useState(0);
   const [resumenReposicion, setResumenReposicion] = useState<{ reordenar: number; alerta: number } | null>(null);
-  const [tabActiva, setTabActiva] = useState<TabCocina>('pendientes');
+  const [tabActiva, setTabActiva] = useState<TabCocina>('comidas');
   const [kardexFiltro, setKardexFiltro] = useState('');
   const [tipoNuevoModal, setTipoNuevoModal] = useState<TipoComida | null>(null);
   const [soloDif, setSoloDif] = useState(false);
@@ -274,15 +273,6 @@ export function CocinaPage() {
   // Víveres al 20% o menos de su mínimo (se avisa a Compras y se muestra aquí).
   const bajos = useMemo(() => viveresBajos(viveres), [viveres]);
 
-  /** La analista revisa lo cargado (sobre todo desde el teléfono) y lo deja marcado. */
-  async function alternarVerificada(m: CocinaMovimiento) {
-    try {
-      await verificarMovimientoCocina(m.id, !m.verificado_at, actorName ?? actor);
-      toast(m.verificado_at ? 'Se quitó la marca de verificada' : `${m.codigo ?? 'Comida'} verificada`, 'success');
-      await cargar();
-    } catch (e) { toast(e instanceof Error ? e.message : 'No se pudo marcar', 'error'); }
-  }
-
   async function confirmarEliminar(m: CocinaMovimiento) {
     try {
       const r = await eliminarMovimientoCocina(m.id, actor, actorName);
@@ -308,17 +298,15 @@ export function CocinaPage() {
     () => new Map(diferenciasPorViver(resMercado).map((d) => [d.producto_id, d] as const)),
     [resMercado],
   );
-  // Derivados de HOY y bandeja de pendientes (sin solapamiento entre indicadores).
+  // Derivados de HOY y del ciclo (sin marca de verificación manual).
   const hoyStr = hoyISO();
   const comidasHoy = useMemo(() => movs.filter((m) => diaCaracas(m.at) === hoyStr), [movs, hoyStr]);
   const platosHoy = useMemo(() => comidasHoy.reduce((a, m) => a + (Number(m.platos) || 0), 0), [comidasHoy]);
   const valorHoy = useMemo(() => comidasHoy.reduce((a, m) => a + (Number(m.valor_total) || 0), 0), [comidasHoy]);
-  const porVerificar = useMemo(() => movsBase.filter((m) => !m.verificado_at && m.origen === 'telefono'), [movsBase]);
-  const porVerificarHoy = useMemo(() => comidasHoy.filter((m) => !m.verificado_at), [comidasHoy]);
+  const serviciosHoy = useMemo(() => new Set(comidasHoy.map((m) => m.tipo_comida)).size, [comidasHoy]);
   const mermasCiclo = useMemo(() => resMercado.reduce((a, r) => a + (Number(r.mermas) || 0), 0), [resMercado]);
   const countReponer = resumenReposicion ? resumenReposicion.reordenar : bajos.length;
   const countAlertas = resumenReposicion?.alerta ?? 0;
-  const totalPendientes = porVerificar.length + countReponer + difPorProducto.size;
 
   function alternarSoloDif(activar: boolean) {
     setSoloDif(activar);
@@ -343,7 +331,7 @@ export function CocinaPage() {
     const raf = requestAnimationFrame(medirInk);
     window.addEventListener('resize', medirInk);
     return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', medirInk); };
-  }, [medirInk, totalPendientes, movsFiltrados.length, resMercado.length, countReponer]);
+  }, [medirInk, movsFiltrados.length, resMercado.length, countReponer]);
 
   // Detalle de un víver del ciclo (lo que quedó + la nueva entrada + los consumos).
   async function abrirDetalleViver(item: ResumenViver) {
@@ -511,10 +499,12 @@ export function CocinaPage() {
               <span className="coc-hoy-num">{num(platosHoy)}</span>
               <span className="coc-hoy-unit">platos servidos</span>
             </div>
-            <span className={`coc-st ${porVerificarHoy.length > 0 ? 'coc-st-warn' : 'coc-st-ok'}`}>
-              {porVerificarHoy.length > 0
-                ? `${porVerificarHoy.length} ${porVerificarHoy.length === 1 ? 'comida de hoy sin verificar' : 'comidas de hoy sin verificar'}`
-                : comidasHoy.length > 0 ? '✓ Hoy verificado' : 'Sin registros hoy'}
+            <span className={`coc-st ${serviciosHoy >= 3 ? 'coc-st-ok' : serviciosHoy > 0 ? 'coc-st-info' : 'coc-st-muted'}`}>
+              {serviciosHoy >= 3
+                ? '✓ 3 de 3 servicios registrados'
+                : serviciosHoy > 0
+                  ? `${serviciosHoy} de 3 servicios registrados`
+                  : 'Sin registros hoy'}
             </span>
           </div>
           <div className="coc-slots">
@@ -540,19 +530,16 @@ export function CocinaPage() {
                   </button>
                 );
               }
-              const pendiente = !m.verificado_at;
               return (
                 <button
                   key={t.value}
                   type="button"
-                  className={`coc-slot ${pendiente ? 'pending' : 'done'}`}
+                  className="coc-slot done"
                   onClick={() => setComidaDetalle(m)}
                 >
                   <div className="coc-slot-top">
                     <span>{t.icono} {t.label}</span>
-                    <span className={`coc-st ${pendiente ? 'coc-st-warn' : 'coc-st-ok'}`}>
-                      {pendiente ? '⏳ Revisar' : '✓ Verificada'}
-                    </span>
+                    <span className="coc-st coc-st-ok">✓ Registrada</span>
                   </div>
                   <div className="coc-slot-val">
                     {num(m.platos)} <span style={{ fontSize: '.74rem', fontWeight: 600, color: 'var(--text-muted)' }}>platos</span>
@@ -670,18 +657,18 @@ export function CocinaPage() {
         <section className="coc-triage coc-anim-2" aria-label="Indicadores de atención">
           <button
             type="button"
-            aria-pressed={effectiveTab === 'pendientes'}
-            className={`coc-triage-item ${porVerificar.length > 0 ? 'tone-warn' : 'tone-ok'}${effectiveTab === 'pendientes' ? ' active' : ''}`}
-            onClick={() => elegirTab('pendientes', undefined, { scroll: true })}
+            aria-pressed={effectiveTab === 'comidas'}
+            className={`coc-triage-item tone-info${effectiveTab === 'comidas' ? ' active' : ''}`}
+            onClick={() => elegirTab('comidas', undefined, { scroll: true })}
           >
-            <span className="coc-triage-n" style={{ color: porVerificar.length > 0 ? 'var(--warning)' : 'var(--success)' }}>
-              {porVerificar.length}
+            <span className="coc-triage-n" style={{ color: 'var(--primary)' }}>
+              {movsBase.length}
             </span>
             <div className="coc-triage-meta">
-              <div className="coc-triage-lbl">Por verificar</div>
-              <div className="coc-triage-sub">{porVerificar.length > 0 ? 'Registradas desde teléfono' : 'Todo verificado'}</div>
+              <div className="coc-triage-lbl">Comidas del ciclo</div>
+              <div className="coc-triage-sub">{num(movsBase.reduce((a, m) => a + (Number(m.platos) || 0), 0))} platos registrados</div>
             </div>
-            <span className="coc-triage-arrow" aria-hidden="true">{effectiveTab === 'pendientes' ? '↘' : '→'}</span>
+            <span className="coc-triage-arrow" aria-hidden="true">{effectiveTab === 'comidas' ? '↘' : '→'}</span>
           </button>
 
           <button
@@ -760,11 +747,6 @@ export function CocinaPage() {
         {mercado && (
           <div className="coc-tabs-bar">
             <div className="coc-tabs" role="tablist" aria-label="Secciones de Cocina" ref={tabsRowRef}>
-              <button type="button" role="tab" aria-selected={effectiveTab === 'pendientes'} data-tab="pendientes"
-                className={`coc-tab${effectiveTab === 'pendientes' ? ' active' : ''}`} onClick={() => elegirTab('pendientes')}>
-                Pendientes
-                <span className={`coc-tab-count${totalPendientes > 0 ? ' danger' : ''}`}>{totalPendientes}</span>
-              </button>
               <button type="button" role="tab" aria-selected={effectiveTab === 'comidas'} data-tab="comidas"
                 className={`coc-tab${effectiveTab === 'comidas' ? ' active' : ''}`} onClick={() => elegirTab('comidas')}>
                 Comidas
@@ -785,104 +767,6 @@ export function CocinaPage() {
                 <span className={`coc-tab-count${countReponer > 0 ? ' danger' : ''}`}>{countReponer}</span>
               </button>
               <div className="coc-tab-ink" style={{ width: tabInk.width, transform: `translateX(${tabInk.left}px)` }} aria-hidden="true" />
-            </div>
-          </div>
-        )}
-
-        {/* Pestaña · Pendientes */}
-        {effectiveTab === 'pendientes' && mercado && (
-          <div className="coc-pend-grid coc-panel-enter">
-            <div className="coc-box">
-              <div className="coc-kicker-row" style={{ marginBottom: '.7rem' }}>
-                <div>
-                  <strong style={{ fontSize: '.9rem' }}>Comidas por verificar</strong>
-                  <div className="muted" style={{ fontSize: '.72rem' }}>Registradas desde la vista de teléfono</div>
-                </div>
-                <span className={`coc-st ${porVerificar.length > 0 ? 'coc-st-warn' : 'coc-st-ok'}`}>
-                  {porVerificar.length > 0 ? `${porVerificar.length} pendientes` : 'Al día'}
-                </span>
-              </div>
-              {porVerificar.length === 0 ? (
-                <p className="muted" style={{ margin: '1rem 0', textAlign: 'center' }}>
-                  No hay registros de teléfono pendientes de verificación.
-                </p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '.48rem' }}>
-                  {porVerificar.slice(0, 8).map((m) => (
-                    <div key={m.id} className="coc-row-card">
-                      <div style={{ minWidth: 0, flex: 1, cursor: 'pointer' }} onClick={() => setComidaDetalle(m)}>
-                        <div style={{ fontSize: '.82rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '.4rem', flexWrap: 'wrap' }}>
-                          <span>{TIPOS_COMIDA.find((t) => t.value === m.tipo_comida)?.icono} {labelTipoComida(m.tipo_comida)}</span>
-                          <span className="mono muted" style={{ fontWeight: 500, fontSize: '.72rem' }}>{m.codigo ?? '—'}</span>
-                          {(fotos.get(m.id) ?? 0) > 0 && <span className="coc-st coc-st-muted">📎 {fotos.get(m.id)}</span>}
-                        </div>
-                        <div className="muted" style={{ fontSize: '.71rem', marginTop: 2 }}>
-                          {num(m.platos)} platos · {money(Number(m.valor_total))} · {dateTime(m.at)}
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: '.35rem' }}>
-                        {canWrite && (
-                          <button type="button" className="btn btn-sm btn-ghost" style={{ color: 'var(--success)' }} onClick={() => void alternarVerificada(m)}>
-                            ✓ Verificar
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                  {porVerificar.length > 8 && (
-                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => elegirTab('comidas')}>
-                      Ver todas en Comidas ({porVerificar.length})
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="coc-box">
-              <div className="coc-kicker-row" style={{ marginBottom: '.7rem' }}>
-                <div>
-                  <strong style={{ fontSize: '.9rem' }}>Existencias bajas y diferencias</strong>
-                  <div className="muted" style={{ fontSize: '.72rem' }}>Artículos bajo mínimo (≤20%) o con diferencia de saldo</div>
-                </div>
-                {canWrite && (
-                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => setModal('alerta')}>
-                    {alertasPendientes.length > 0 ? '✓ Solicitud activa' : 'Solicitar reposición'}
-                  </button>
-                )}
-              </div>
-              {bajos.length === 0 && difPorProducto.size === 0 ? (
-                <p className="muted" style={{ margin: '1rem 0', textAlign: 'center' }}>
-                  No hay artículos bajo mínimo ni diferencias de saldo.
-                </p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '.48rem' }}>
-                  {resMercado
-                    .filter((r) => difPorProducto.has(r.producto_id) || bajos.some((b) => b.id === r.producto_id))
-                    .slice(0, 8)
-                    .map((r) => {
-                      const dif = difPorProducto.get(r.producto_id);
-                      const esBajo = bajos.some((b) => b.id === r.producto_id);
-                      return (
-                        <div key={r.producto_id} className="coc-row-card">
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{ fontSize: '.82rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '.4rem', flexWrap: 'wrap' }}>
-                              <span>{r.nombre}</span>
-                              {esBajo && <span className="coc-st coc-st-danger">Bajo mínimo</span>}
-                              {dif && <span className="coc-st coc-st-warn">Dif. {dif.diferencia > 0 ? '+' : ''}{num(dif.diferencia)}</span>}
-                            </div>
-                            <div className="muted" style={{ fontSize: '.71rem', marginTop: 2 }}>
-                              Saldo: <strong style={{ color: 'var(--text)' }}>{num(r.queda)} {r.unidad ?? ''}</strong>
-                              {' · '}<span className="mono">{r.sku}</span>
-                            </div>
-                          </div>
-                          <button type="button" className="btn btn-sm btn-ghost" onClick={() => void abrirDetalleViver(r)}>
-                            Detalle
-                          </button>
-                        </div>
-                      );
-                    })}
-                </div>
-              )}
             </div>
           </div>
         )}
@@ -1008,7 +892,6 @@ export function CocinaPage() {
                       <th className="coc-r">Valor</th>
                       <th className="coc-r">$/plato</th>
                       <th>Artículos</th>
-                      <th>Estado</th>
                       {canWrite && <th className="coc-r">Acciones</th>}
                     </tr>
                   </thead>
@@ -1049,26 +932,9 @@ export function CocinaPage() {
                               {(m.items ?? []).length ? (m.items ?? []).map((i) => `${num(i.cantidad)} ${i.nombre}`).join(' · ') : '—'}
                             </div>
                           </td>
-                          <td className="coc-nw">
-                            <span
-                              className={`coc-st ${m.verificado_at ? 'coc-st-ok' : 'coc-st-warn'}`}
-                              title={m.verificado_at ? `Verificada por ${quienSync(null, m.verificado_por) || '—'} · ${dateTime(m.verificado_at)}` : 'Pendiente de verificación'}
-                            >
-                              {m.verificado_at ? '✓ Verificada' : '⏳ Pendiente'}
-                            </span>
-                          </td>
                           {canWrite && (
                             <td className="coc-r coc-nw" onClick={(e) => e.stopPropagation()}>
                               <span className="coc-acts">
-                                <button
-                                  type="button"
-                                  className={`btn btn-sm ${m.verificado_at ? 'btn-ghost' : 'btn-ok'}`}
-                                  style={m.verificado_at ? undefined : { color: 'var(--success)', borderColor: 'color-mix(in srgb, var(--success) 35%, transparent)' }}
-                                  title={m.verificado_at ? 'Quitar verificación' : 'Marcar como verificada'}
-                                  onClick={() => void alternarVerificada(m)}
-                                >
-                                  {m.verificado_at ? 'Quitar' : '✓ Verificar'}
-                                </button>
                                 <button type="button" className="btn btn-sm btn-ghost" title="Editar registro" onClick={() => setEditando(m)}>
                                   Editar
                                 </button>
@@ -1098,7 +964,7 @@ export function CocinaPage() {
                           return tp > 0 ? money(tv / tp) : '—';
                         })()}
                       </td>
-                      <td colSpan={canWrite ? 3 : 2} />
+                      <td colSpan={canWrite ? 2 : 1} />
                     </tr>
                   </tfoot>
                 </table>
@@ -1192,17 +1058,10 @@ export function CocinaPage() {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-sm btn-ghost"
+                    className="btn btn-sm btn-primary"
                     onClick={() => { const x = comidaDetalle; setComidaDetalle(null); setEditando(x); }}
                   >
-                    Editar
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-primary"
-                    onClick={() => { const x = comidaDetalle; setComidaDetalle(null); void alternarVerificada(x); }}
-                  >
-                    {comidaDetalle.verificado_at ? 'Quitar verificación' : '✓ Marcar verificada'}
+                    ✏ Editar
                   </button>
                 </>
               )}
@@ -1210,9 +1069,6 @@ export function CocinaPage() {
           }
         >
           <div className="coc-m-badges">
-            <span className={`coc-st ${comidaDetalle.verificado_at ? 'coc-st-ok' : 'coc-st-warn'}`}>
-              {comidaDetalle.verificado_at ? '✓ Verificada' : '⏳ Por verificar'}
-            </span>
             <span className="coc-st coc-st-muted">
               {comidaDetalle.origen === 'telefono' ? '📱 Registrada desde teléfono' : '🖥 Registrada en PC'}
             </span>
@@ -1269,7 +1125,7 @@ export function CocinaPage() {
           )}
 
           <div className="coc-m-callout info" style={{ marginBottom: 0 }}>
-            Fecha de registro: <strong>{dateTime(comidaDetalle.at)}</strong>. Si el registro se edita desde el teléfono, la marca de <strong>Verificada</strong> se reinicia para nueva revisión.
+            Fecha de registro: <strong>{dateTime(comidaDetalle.at)}</strong>. Use <strong>Editar</strong> si necesita ajustar cantidades, agregar o quitar artículos.
           </div>
         </Modal>
       )}
