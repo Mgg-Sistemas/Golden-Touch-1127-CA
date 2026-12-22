@@ -1,4 +1,4 @@
-import { CargaModulo } from '@/shared/ui/CargaModulo';
+import { CargaEnLinea, CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useRef, useState, Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '@/modules/auth/authStore';
@@ -290,7 +290,7 @@ export function RetencionesMovilView() {
           className={`buzon-tab-btn ${paso === 'lista' ? 'activo' : ''}`}
           onClick={() => setPaso('lista')}
         >
-          📋 Facturas ({facturasFiltradas.length})
+          📋 Facturas {loading ? <CargaEnLinea etiqueta="Cargando cantidad de facturas…" /> : !errorCarga && `(${facturasFiltradas.length})`}
         </button>
         {canCargar && (
           <button
@@ -304,7 +304,7 @@ export function RetencionesMovilView() {
       </div>
 
       {/* Pestaña: Formulario de Carga (con lectura en Retenciones) */}
-      {paso === 'cargar' && canCargar && (
+      {paso === 'cargar' && canCargar && (loading ? <CargaModulo tipo="formulario" etiqueta="Cargando formulario y empresas receptoras…" /> : !errorCarga && (
         empresas.some((e) => e.activo) ? (
           <FormularioFacturaBuzon
             modo="crear"
@@ -323,7 +323,7 @@ export function RetencionesMovilView() {
         ) : (
           <AvisoSinEmpresas canWrite={canWrite} onAgregar={() => setEmpresaModal({})} onCancelar={() => setPaso('lista')} />
         )
-      )}
+      ))}
 
       {/* Pestaña: Lista de Facturas */}
       {paso === 'lista' && (
@@ -360,7 +360,7 @@ export function RetencionesMovilView() {
                   className={`buzon-empresa-chip ${empresaFiltro === 'todas' ? 'sel' : ''}`}
                   onClick={() => setEmpresaFiltro('todas')}
                 >
-                  🏢 Todas ({facturas.length})
+                  🏢 Todas {loading ? <CargaEnLinea etiqueta="Cargando cantidad de facturas…" /> : !errorCarga && `(${facturas.length})`}
                 </button>
                 {empresas.map((emp) => {
                   const cant = facturas.filter((f) => f.empresaId === emp.id).length;

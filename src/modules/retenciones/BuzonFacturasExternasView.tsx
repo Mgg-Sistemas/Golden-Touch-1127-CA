@@ -1,4 +1,4 @@
-import { CargaModulo } from '@/shared/ui/CargaModulo';
+import { CargaEnLinea, CargaModulo } from '@/shared/ui/CargaModulo';
 import { EditarFacturaBuzon } from './EditarFacturaBuzon';
 import { FiltroMesCarga } from './FiltroMesCarga';
 import { totalizarFacturasBuzon as totalizar } from './facturasCargadasReporte';
@@ -388,7 +388,7 @@ export function BuzonFacturasExternasView({
             onClick={() => setModalEmpresas(true)}
             title={canWrite ? 'Ver, agregar y editar las empresas que reciben facturas y su ficha fiscal' : 'Ver las empresas que reciben facturas'}
           >
-            🏢 Empresas ({empresas.length})
+            🏢 Empresas {loading ? <CargaEnLinea etiqueta="Cargando cantidad de empresas…" /> : !errorCarga && `(${empresas.length})`}
           </button>
 
 
@@ -513,7 +513,7 @@ export function BuzonFacturasExternasView({
                     }
                   }}
                 >
-                  <option value="todas">Todas las empresas ({facturas.length})</option>
+                  <option value="todas">Todas las empresas {!loading && !errorCarga && `(${facturas.length})`}</option>
                   {empresas.map((emp) => (
                     <option key={emp.id} value={emp.id}>
                       {emp.nombreCorto || emp.nombre}{emp.activo ? '' : ' (desactivada)'} ({facturas.filter((f) => f.empresaId === emp.id).length})
@@ -808,7 +808,9 @@ export function BuzonFacturasExternasView({
 
       {/* Modal de Gestión de Empresas Receptoras */}
       {modalEmpresas && (
-        <ModalGestionEmpresas
+        (loading ? <Modal title="Empresas que reciben facturas y su ficha fiscal" size="lg" onClose={() => setModalEmpresas(false)}>
+          <CargaModulo tipo="tabla" etiqueta="Cargando empresas receptoras…" />
+        </Modal> : <ModalGestionEmpresas
           empresas={empresas}
           facturas={facturas}
           canWrite={canWrite}
@@ -819,7 +821,7 @@ export function BuzonFacturasExternasView({
             setEmpresaFichaEditar(emp);
           }}
 
-        />
+        />)
       )}
 
       {/* Identidad de la empresa — editor ÚNICO EmpresaEditor (C4b, modo identidad). Lo fiscal, en Parámetros. */}
