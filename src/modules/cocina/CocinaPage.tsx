@@ -1,8 +1,9 @@
 import { quienSync } from '@/shared/lib/directorioUsuarios';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Modal } from '@/shared/ui/Modal';
+import { MenuAcciones } from '@/shared/ui/MenuAcciones';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { FechaInput } from '@/shared/ui/FechaInput';
 import { ConfirmDialog } from '@/shared/ui/Modal';
@@ -19,7 +20,7 @@ import {
   type CocinaMovimiento, type CocinaItem, type TipoComida, type ResumenCocina,
 } from './cocina.repository';
 import { descargarCocinaPdf } from './cocinaPdf';
-import { crearAlertaMercado } from './alertasMercado.repository';
+import { listAlertasMercadoPendientes, crearAlertaMercado, type AlertaMercado } from './alertasMercado.repository';
 import {
   getMercadoActivo, iniciarMercado, computeResumen, cerrarMercado, diasDelCiclo, detalleViverCiclo,
   listMercadosCerrados, listRecepcionesDelCiclo, listRecepcionesEntre, previaCorte, reanclarCorte,
@@ -32,9 +33,9 @@ import {
   claveRecepcion, comidasDelCiclo, cortePrevio, instanteAntesDe, motivoCorteValido, MOTIVO_CORTE_MIN, MOTIVO_CORTE_SUGERIDO,
   type RecepcionCiclo,
 } from './mercadoCorte';
-import { EcuacionMercado, SelectorVista, TablaDisponible } from './PanelMercado';
+import { EcuacionMercado, TablaDisponible, type ReferenciaCostoPrevio } from './PanelMercado';
 import { MovimientosInventario } from './MovimientosInventario';
-import { diferenciasPorViver, explicarDiferencia, guardarVista, vistaGuardada, type VistaMercado } from './mercadoPanel';
+import { diferenciasPorViver, explicarDiferencia } from './mercadoPanel';
 import { descargarCocinaCierrePdf } from './cocinaCierrePdf';
 import { enviarCierreCocinaPorCorreo } from './enviarCierreCocina';
 import { MercadosHistoricoModal } from './MercadosHistoricoModal';
@@ -81,8 +82,11 @@ function inicioSemana(iso: string): string {
 }
 function inicioMes(iso: string): string { return `${iso.slice(0, 7)}-01`; }
 
-/** Módulo Cocina. Un rol solo teléfono no llega aquí: RequireModule lo manda a su pantalla. */
+type TabCocina = 'pendientes' | 'comidas' | 'existencias' | 'kardex' | 'sugerencia';
+
+/** Módulo Cocina (vista PC). La vista de teléfono (/app/cocina/telefono) no se modifica. */
 export function CocinaPage() {
+  const navigate = useNavigate();
   const { appUser, can, isAdmin, puedeVista } = usePermissions();
   const actor = appUser?.email ?? 'sistema';
   const actorName = appUser?.nombre ?? null;
@@ -144,23 +148,40 @@ export function CocinaPage() {
   // lectura previa (las comidas), la pantalla decía «No hay un mercado abierto» sin
   // haberlo consultado.
   const [mercadoLeido, setMercadoLeido] = useState(false);
-  // Panel por capas, como MGG: qué se mira (se recuerda en el navegador), el filtro de
-  // víveres que no cuadran y el aviso de víveres bajos plegado a una línea.
-  const [vista, setVista] = useState<VistaMercado>(() => vistaGuardada());
+  // Estado de integración con otros módulos y pestañas unificadas.
+  const [alertasPendientes, setAlertasPendientes] = useState<AlertaMercado[]>([]);
+  const [ultimaRecepcion, setUltimaRecepcion] = useState<RecepcionCiclo | null>(null);
+  const [mercadoPrevio, setMercadoPrevio] = useState<ReferenciaCostoPrevio | null>(null);
+  const [listaMercadoCount, setListaMercadoCount] = useState(0);
+  const [resumenReposicion, setResumenReposicion] = useState<{ reordenar: number; alerta: number } | null>(null);
+  const [tabActiva, setTabActiva] = useState<TabCocina>('pendientes');
+  const [kardexFiltro, setKardexFiltro] = useState('');
+  const [tipoNuevoModal, setTipoNuevoModal] = useState<TipoComida | null>(null);
   const [soloDif, setSoloDif] = useState(false);
-  const [verBajos, setVerBajos] = useState(false);
-  // Sube en cada recarga (y con Realtime): la tabla de entradas y salidas lee el kardex
-  // por su cuenta y así se entera de un movimiento nuevo sin recargar la pantalla.
   const [recarga, setRecarga] = useState(0);
-  function elegirVista(v: VistaMercado) { setVista(v); guardarVista(v); }
+  const tabsRowRef = useRef<HTMLDivElement | null>(null);
+  const tabsSectionRef = useRef<HTMLElement | null>(null);
+  const [flashTab, setFlashTab] = useState(0);
+  const [tabInk, setTabInk] = useState({ left: 0, width: 0 });
+  const elegirTab = useCallback((t: TabCocina, filtroKardex?: string, opts?: { scroll?: boolean }) => {
+    if (filtroKardex !== undefined) setKardexFiltro(filtroKardex);
+    setTabActiva(t);
+    if (opts?.scroll) {
+      setFlashTab((n) => n + 1);
+      requestAnimationFrame(() => {
+        tabsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, []);
 
   async function enviarAlertaMercado() {
     setEnviandoAlerta(true);
     try {
       await crearAlertaMercado({ nota: notaAlerta || null, actor, actorName });
-      notify('Alerta enviada a Compras: hay que restablecer el mercado', 'success', { link: '#/app/pedidos' });
+      notify('Solicitud de reposición enviada a Compras', 'success', { link: '#/app/pedidos' });
       setNotaAlerta('');
       setModal('none');
+      await cargar();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'No se pudo enviar la alerta', 'error');
     } finally {
@@ -199,12 +220,30 @@ export function CocinaPage() {
       // reaparecía abierto en la carga siguiente sin que nadie lo decidiera. Ahora, sin
       // mercado abierto, se ofrece «Iniciar mercado» y lo abre una persona.
       try {
-        const mk = await getMercadoActivo();
-        // El resumen se calcula ANTES de mostrar el mercado: si no, el panel pintaba ceros y
-        // «Sin víveres» mientras tanto.
+        const [mk, alertas, cerrados] = await Promise.all([
+          getMercadoActivo(),
+          listAlertasMercadoPendientes().catch(() => [] as AlertaMercado[]),
+          listMercadosCerrados().catch(() => [] as Mercado[]),
+        ]);
         const res = mk ? await computeResumen(mk, v) : null;
         setMercado(mk);
+        setAlertasPendientes(alertas);
         setResMercado(res?.items ?? []); setTotMercado(res?.totales ?? null);
+        // Referencia del último ciclo cerrado con registro de platos para comparar costo por plato.
+        const prev = cerrados.find((c) => Number(c.totales?.platos) > 0 && Number(c.totales?.consumo_valor) > 0);
+        setMercadoPrevio(prev ? {
+          numero: prev.numero ?? null,
+          porPlato: Number(prev.totales?.consumo_valor) / Number(prev.totales?.platos),
+        } : null);
+        if (mk) {
+          void listRecepcionesDelCiclo(mk).then((rs) => setUltimaRecepcion(rs[0] ?? null)).catch(() => setUltimaRecepcion(null));
+          void adjuntosMercado.contar(MODULO_LISTA_MERCADO, [mk.id])
+            .then((mp) => setListaMercadoCount(mp.get(mk.id) ?? 0))
+            .catch(() => setListaMercadoCount(0));
+        } else {
+          setUltimaRecepcion(null);
+          setListaMercadoCount(0);
+        }
         setMercadoLeido(true);
         setErrorMercado(null);
       } catch (e) {
@@ -226,7 +265,7 @@ export function CocinaPage() {
   useEffect(() => { void cargar(); }, [cargar]);
   useEffect(() => { setRecarga((v) => v + 1); }, [cargar]);
   // `productos`: al desactivar uno en Inventario sale de las listas sin recargar (no mueve existencias).
-  useRealtime(['cocina_movimientos', 'movimientos', 'existencias', 'productos', 'cocina_mercados', 'cocina_adjuntos', 'cocina_categorias'], () => { void cargar(); setRecarga((v) => v + 1); });
+  useRealtime(['cocina_movimientos', 'movimientos', 'existencias', 'productos', 'cocina_mercados', 'cocina_adjuntos', 'cocina_categorias', 'alertas_mercado'], () => { void cargar(); setRecarga((v) => v + 1); });
 
   // Búsqueda general (cliente): código, tipo, nota, fecha/hora, productos.
   // Sin filtro de fechas se parte del mercado en curso (01/10/2026): las comidas de los
@@ -291,22 +330,46 @@ export function CocinaPage() {
   // Qué se lleva el ciclo nuevo: es la cifra que hace entendible que no se descarta nada.
   const avance = useMemo(() => avanceCierre(resMercado), [resMercado]);
 
-  // Víveres cuya cuenta del ciclo no da lo que hay en el inventario (para el detalle).
   const difPorProducto = useMemo(
     () => new Map(diferenciasPorViver(resMercado).map((d) => [d.producto_id, d] as const)),
     [resMercado],
   );
-  // Del aviso a los víveres concretos: enciende el filtro y, si hacía falta, cambia a la
-  // vista que tiene la tabla. Solo cambiar de vista dejaba buscándolos a ojo.
+  // Derivados de HOY y bandeja de pendientes (sin solapamiento entre indicadores).
+  const hoyStr = hoyISO();
+  const comidasHoy = useMemo(() => movs.filter((m) => diaCaracas(m.at) === hoyStr), [movs, hoyStr]);
+  const platosHoy = useMemo(() => comidasHoy.reduce((a, m) => a + (Number(m.platos) || 0), 0), [comidasHoy]);
+  const valorHoy = useMemo(() => comidasHoy.reduce((a, m) => a + (Number(m.valor_total) || 0), 0), [comidasHoy]);
+  const porVerificar = useMemo(() => movsBase.filter((m) => !m.verificado_at && m.origen === 'telefono'), [movsBase]);
+  const porVerificarHoy = useMemo(() => comidasHoy.filter((m) => !m.verificado_at), [comidasHoy]);
+  const mermasCiclo = useMemo(() => resMercado.reduce((a, r) => a + (Number(r.mermas) || 0), 0), [resMercado]);
+  const countReponer = resumenReposicion ? resumenReposicion.reordenar : bajos.length;
+  const countAlertas = resumenReposicion?.alerta ?? 0;
+  const totalPendientes = porVerificar.length + countReponer + difPorProducto.size;
+
   function alternarSoloDif(activar: boolean) {
     setSoloDif(activar);
-    if (activar && vista === 'movimientos') elegirVista('disponible');
+    if (activar) elegirTab('existencias');
   }
-  const verDistribucion = !!mercado && vista === 'distribucion';
-  const verDisponible = !!mercado && vista !== 'movimientos' && !verDistribucion;
-  // Sin mercado no hay tabla de víveres ni selector: las comidas quedan siempre a la vista.
-  const verMovimientos = !verDistribucion
-    && (vista !== 'disponible' || (!mercado && (mercadoLeido || !!errorMercado)));
+
+  // Sin mercado abierto, mostrar directamente Comidas para no bloquear el registro diario.
+  const effectiveTab: TabCocina = (!mercado && (mercadoLeido || !!errorMercado) && tabActiva !== 'comidas')
+    ? 'comidas'
+    : tabActiva;
+
+  // Mantiene el indicador deslizante alineado en una sola línea (sin saltos ni scroll visible).
+  const medirInk = useCallback(() => {
+    const row = tabsRowRef.current;
+    if (!row) return;
+    const active = row.querySelector<HTMLButtonElement>(`.coc-tab[data-tab="${effectiveTab}"]`);
+    if (!active) return;
+    setTabInk({ left: active.offsetLeft, width: active.offsetWidth });
+  }, [effectiveTab]);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(medirInk);
+    window.addEventListener('resize', medirInk);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', medirInk); };
+  }, [medirInk, totalPendientes, movsFiltrados.length, resMercado.length, countReponer]);
 
   // Detalle de un víver del ciclo (lo que quedó + la nueva entrada + los consumos).
   async function abrirDetalleViver(item: ResumenViver) {
@@ -432,151 +495,532 @@ export function CocinaPage() {
 
   return (
     <div className="page">
-      <div className="page-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap' }}>
+      {/* Cabecera con z-index elevado para que los menús desplegables floten sobre las tarjetas */}
+      <header className="coc-head coc-anim-1">
         <div>
-          <h1 style={{ margin: 0 }}>🍽 Control de Alimentación (Cocina)</h1>
-          <p className="muted hint" style={{ margin: '.25rem 0 0' }}>Consumo de víveres por comida (desayuno, almuerzo, cena), con platos y costo del inventario.</p>
-        </div>
-        <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          {/* El contador del ciclo, «Cerrar» y «Descartar» van en el panel del mercado, como
-              en MGG: la cabecera queda para lo que se hace todos los días. */}
-          {puedeVista('comidas') && <Link to="/app/cocina/telefono" className="btn btn-ghost" title="La pantalla para cargar las comidas desde el celular, con botones grandes">📱 Vista teléfono</Link>}
-          <button className="btn btn-ghost" onClick={() => setModal('resumen')}>📊 Consumo / Resumen</button>
-          <button className="btn btn-ghost" onClick={() => setModal('dinamico')}>📊 Reporte dinámico</button>
-          <button className="btn btn-ghost" onClick={() => setModal('control')} title="Control diario por producto con lote óptimo de compra (EOQ) y punto de reorden">📋 Control de distribución</button>
-          <button className="btn btn-ghost" onClick={() => setModal('historico')} title="Ver los mercados ya cerrados: visualizar, editar y sacar reportes">🗂 Mercados cerrados</button>
-          <button className="btn btn-ghost" onClick={() => setModal('categorias')} title="Qué categorías del inventario entran a Cocina (comida o limpieza)">⚙ Categorías de cocina</button>
-          {canWrite && <button className="btn btn-warning" onClick={() => setModal('alerta')} title="Avisar a Compras que hay que montar el mercado">🔔 Alerta a Restablecer</button>}
-          {canWrite && <button className="btn btn-primary" onClick={() => setModal('add')}>➕ Añadir Movimiento</button>}
-        </div>
-      </div>
-
-      {/* Sin mercado abierto: lo inicia una persona. La pantalla ya no lo crea sola
-          (ver iniciarMercado), así que este es el único camino para abrir uno. */}
-      {/* No depende de `loading`: cada evento de tiempo real recarga, y la tarjeta se
-          desmontaba y plegaba la leyenda. */}
-      {mercadoLeido && !mercado && !errorMercado && (
-        <div className="card" style={{ marginBottom: '1rem', borderColor: 'var(--brand, #ff8a00)' }}>
-          <div className="card-title"><span>🛒 Iniciar mercado</span></div>
-          <p className="hint muted" style={{ marginTop: 0 }}>
-            Todavía no hay un mercado activo. El mercado empieza en el <strong>instante exacto en que presiones «Iniciar mercado ahora»</strong>:
-            el <strong>stock de víveres de ese momento</strong> es el saldo inicial, y solo cuentan las entradas y comidas registradas desde ahí.
-            <strong>No tiene fecha de fin</strong>: sigue abierto, y su libro llega hasta hoy, hasta que alguien lo <strong>cierre</strong> con «Cerrar mercado» (se elige la fecha del cierre), con PDF y el stock de ese momento como saldo del siguiente.
+          <div className="coc-eyebrow">
+            <span className="coc-live-dot" aria-hidden="true" />
+            {mercado ? (
+              <>
+                <span>Mercado {mercado.numero ?? ''}</span>
+                {ciclo && <><span>·</span><span>Día {ciclo.dia} (cierre manual)</span></>}
+              </>
+            ) : (
+              <span>Sin ciclo activo</span>
+            )}
+            <span>·</span>
+            <span>CC-05 Comedor</span>
+          </div>
+          <h1 className="coc-title">Control de Alimentación</h1>
+          <p className="coc-sub">
+            {mercado && <span className="coc-ctx-chip">Desde {dateTime(mercado.inicio_at)}</span>}
+            <span>Control de comidas, existencias, movimientos del ciclo y costo por plato.</span>
+            {!canWrite && <span className="coc-st coc-st-info">Solo consulta</span>}
           </p>
-          {/* Sin fecha para elegir (decisión del usuario, 14/09/2026 16:54): el inicio es el
-              instante del clic, y lo movido antes queda dentro del saldo inicial. */}
-          {canWrite ? (
-            <button className="btn btn-primary" onClick={() => void iniciar()} disabled={iniciando}>
-              {iniciando ? 'Iniciando…' : '🛒 Iniciar mercado ahora'}
+        </div>
+        <div className="coc-head-acts">
+          <MenuAcciones
+            label="Reportes"
+            icon="📊"
+            alinear="right"
+            variant="outline"
+            items={[
+              { id: 'resumen', label: 'Consumo / Resumen', icon: '📊', onClick: () => setModal('resumen') },
+              { id: 'dinamico', label: 'Reporte dinámico', icon: '📄', onClick: () => setModal('dinamico') },
+              { id: 'control', label: 'Control de distribución', icon: '📋', onClick: () => setModal('control') },
+              { id: 'historico', label: 'Mercados cerrados', icon: '🗂', onClick: () => setModal('historico') },
+              { id: 'pdf', label: 'PDF de comidas filtradas', icon: '↓', onClick: () => void descargarCocinaPdf({ titulo: soloCiclo && mercado ? `Consumo · mercado ${mercado.numero ?? ''} en curso` : tituloRango(fDesde, fHasta), resumen: resumirCocina(movsFiltrados), movs: movsFiltrados }).catch(() => toast('No se pudo generar el PDF', 'error')) },
+            ]}
+          />
+          <MenuAcciones
+            label="Ciclo y gestión"
+            icon="⚙"
+            alinear="right"
+            variant="outline"
+            items={[
+              ...(canWrite && mercado ? [
+                { id: 'cerrar', label: 'Cerrar mercado…', icon: '🧾', onClick: () => { setFechaCierre(hoyISO()); setCerrandoId(mercado.id); } },
+                { id: 'corte', label: 'Corte de mercado…', icon: '✂', onClick: () => { setMotivoCorte(MOTIVO_CORTE_SUGERIDO); setCorteId(mercado.id); } },
+              ] : []),
+              ...(canWrite ? [{ id: 'alerta', label: 'Solicitar reposición a Compras', icon: '🛒', onClick: () => setModal('alerta') }] : []),
+              { id: 'categorias', label: 'Categorías de cocina', icon: '🏷', onClick: () => setModal('categorias') },
+              ...(puedeVista('comidas') ? [{ id: 'movil', label: 'Ir a vista teléfono', icon: '📱', onClick: () => navigate('/app/cocina/telefono') }] : []),
+            ]}
+          />
+          {canWrite && (
+            <button type="button" className="btn btn-primary" onClick={() => { setTipoNuevoModal(null); setModal('add'); }}>
+              + Registrar comida
             </button>
-          ) : <p className="muted" style={{ margin: 0 }}>No tienes permiso para iniciar el mercado.</p>}
-          <p className="muted" style={{ fontSize: '.8rem', margin: '.5rem 0 0' }}>
-            Mientras no haya mercado, las comidas se registran y descuentan stock igual, pero no entran en ningún ciclo. Carga las comidas atrasadas antes de iniciarlo: lo registrado antes del clic queda dentro del saldo inicial.
+          )}
+        </div>
+      </header>
+
+      {/* Sin mercado abierto */}
+      {mercadoLeido && !mercado && !errorMercado && (
+        <div className="card coc-anim-2" style={{ marginBottom: '1rem', borderColor: 'var(--brand, #ff8a00)' }}>
+          <div className="card-title"><span>Iniciar mercado</span></div>
+          <p className="hint muted" style={{ marginTop: 0 }}>
+            Actualmente no existe un mercado abierto. Al iniciar, el <strong>saldo actual en Inventario General</strong> se registra como saldo inicial y el ciclo permanece abierto hasta su cierre manual.
           </p>
-          <LeyendaCocina />
+          {canWrite ? (
+            <button type="button" className="btn btn-primary" onClick={() => void iniciar()} disabled={iniciando}>
+              {iniciando ? 'Iniciando…' : 'Iniciar mercado ahora'}
+            </button>
+          ) : <p className="muted" style={{ margin: 0 }}>No tiene permiso para iniciar un mercado.</p>}
+          <p className="muted" style={{ fontSize: '.78rem', margin: '.5rem 0 0' }}>
+            Mientras no exista un mercado activo, las comidas se registran y descuentan inventario normalmente, fuera de ciclo.
+          </p>
         </div>
       )}
       {errorMercado && (
         <div className="card" style={{ marginBottom: '1rem', borderColor: 'var(--danger)' }}>
-          <strong>No se pudo leer el mercado de cocina.</strong> <span className="muted">{errorMercado}</span>
-          <div style={{ marginTop: '.5rem' }}><button className="btn btn-sm btn-ghost" onClick={() => void cargar()}>↻ Reintentar</button></div>
+          <strong>No se pudo consultar el mercado de cocina.</strong> <span className="muted">{errorMercado}</span>
+          <div style={{ marginTop: '.5rem' }}><button type="button" className="btn btn-sm btn-ghost" onClick={() => void cargar()}>↻ Reintentar</button></div>
         </div>
       )}
 
-      {/* ── CAPA 1 · La ecuación del ciclo (portado de MGG) ───────────────────
-          Los cinco números del ciclo, lo que costó el plato y, solo si no cuadra, el
-          contraste con el inventario. Reemplaza al contador de la cabecera. */}
-      {mercado && (
-        <EcuacionMercado mercado={mercado} items={resMercado} platos={totMercado?.platos ?? null}
-          consumoValor={totMercado?.consumo_valor ?? 0} ciclo={ciclo} soloDif={soloDif} onSoloDif={alternarSoloDif} />
-      )}
-
-      {/* Aviso de víveres bajos (20% o menos del mínimo): también se notifica a Compras.
-          Plegado a una línea: el aviso y la cuenta quedan a la vista; la lista, a un clic. */}
-      {bajos.length > 0 && (
-        <div className="card" style={{ borderColor: 'var(--warning)', marginBottom: '.7rem', padding: '.55rem .8rem', fontSize: '.83rem' }}>
-          🥫 <strong className="mono">{num(bajos.length)}</strong> {bajos.length === 1 ? 'víver' : 'víveres'} para reponer
-          <span className="muted"> · 20% o menos del mínimo · avisado a Compras</span>
-          <button className="btn btn-sm btn-ghost" style={{ marginLeft: '.4rem' }} aria-expanded={verBajos} onClick={() => setVerBajos((v) => !v)}>
-            {verBajos ? 'ocultar' : 'ver cuáles'}
-          </button>
-          {verBajos && (
-            <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', marginTop: '.5rem' }}>
-              {bajos.map((p) => (
-                <span key={p.id} className="btn btn-sm btn-ghost" style={{ cursor: 'default' }}
-                  title={`Stock ${num(Number(p.stock))} · mínimo ${num(Number(p.stock_min))} · umbral 20% = ${num(Number(p.stock_min) * 0.2)}`}>
-                  {p.nombre} · {num(Number(p.stock))} {p.unidad ?? ''}
-                </span>
-              ))}
+      {/* Banda 1 · Comidas de hoy + Integración con otros módulos */}
+      <section className="coc-top-bento coc-anim-2">
+        <div className="coc-box">
+          <div className="coc-kicker-row">
+            <span className="coc-kicker">Comidas de hoy · {dmy(hoyStr)}</span>
+            <span className="muted" style={{ fontSize: '.76rem' }}>
+              <strong style={{ color: 'var(--text)' }}>{money(valorHoy)}</strong> hoy · prom.{' '}
+              <strong style={{ color: 'var(--text)' }}>{platosHoy > 0 ? money(valorHoy / platosHoy) : '—'}</strong> / plato
+            </span>
+          </div>
+          <div className="coc-hoy-head">
+            <div className="coc-hoy-big">
+              <span className="coc-hoy-num">{num(platosHoy)}</span>
+              <span className="coc-hoy-unit">platos servidos</span>
             </div>
-          )}
+            <span className={`coc-st ${porVerificarHoy.length > 0 ? 'coc-st-warn' : 'coc-st-ok'}`}>
+              {porVerificarHoy.length > 0
+                ? `${porVerificarHoy.length} ${porVerificarHoy.length === 1 ? 'comida de hoy sin verificar' : 'comidas de hoy sin verificar'}`
+                : comidasHoy.length > 0 ? '✓ Hoy verificado' : 'Sin registros hoy'}
+            </span>
+          </div>
+          <div className="coc-slots">
+            {TIPOS_COMIDA.map((t) => {
+              const m = comidasHoy.find((x) => x.tipo_comida === t.value);
+              if (!m) {
+                return (
+                  <button
+                    key={t.value}
+                    type="button"
+                    className="coc-slot empty"
+                    onClick={() => { if (canWrite) { setTipoNuevoModal(t.value); setModal('add'); } }}
+                    disabled={!canWrite}
+                  >
+                    <div className="coc-slot-top">
+                      <span>{t.icono} {t.label}</span>
+                      <span className="coc-st coc-st-muted">Sin registrar</span>
+                    </div>
+                    <div className="coc-slot-val" style={{ color: 'var(--muted)' }}>
+                      {canWrite ? '+ Registrar' : 'Pendiente'}
+                    </div>
+                    <div className="coc-slot-sub">Pendiente de registro hoy</div>
+                  </button>
+                );
+              }
+              const pendiente = !m.verificado_at;
+              return (
+                <button
+                  key={t.value}
+                  type="button"
+                  className={`coc-slot ${pendiente ? 'pending' : 'done'}`}
+                  onClick={() => (canWrite ? setEditando(m) : elegirTab('comidas'))}
+                >
+                  <div className="coc-slot-top">
+                    <span>{t.icono} {t.label}</span>
+                    <span className={`coc-st ${pendiente ? 'coc-st-warn' : 'coc-st-ok'}`}>
+                      {pendiente ? '⏳ Revisar' : '✓ Verificada'}
+                    </span>
+                  </div>
+                  <div className="coc-slot-val">
+                    {num(m.platos)} <span style={{ fontSize: '.74rem', fontWeight: 600, color: 'var(--muted)' }}>platos</span>
+                  </div>
+                  <div className="coc-slot-sub">
+                    {m.origen === 'telefono' ? '📱 Teléfono' : '🖥 PC'} · {money(Number(m.valor_total))}
+                    {(fotos.get(m.id) ?? 0) > 0 ? ` · 📎${fotos.get(m.id)}` : ''}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      )}
 
-      {/* ── CAPA 2 · Qué se quiere mirar ── */}
-      {mercado && <SelectorVista vista={vista} onElegir={elegirVista} />}
+        <div className="coc-box">
+          <div className="coc-kicker-row">
+            <span className="coc-kicker">Integración con otros módulos</span>
+            <span className="muted" style={{ fontSize: '.72rem' }}>En tiempo real</span>
+          </div>
+          <div className="coc-eco-list">
+            <div className="coc-eco-row">
+              <div className="coc-eco-ic">🛒</div>
+              <div className="coc-eco-body">
+                <div className="coc-eco-name">
+                  Compras · Pedidos
+                  {alertasPendientes.length > 0 && (
+                    <span className="coc-st coc-st-warn">Solicitud activa ({alertasPendientes.length})</span>
+                  )}
+                </div>
+                <div className="coc-eco-desc">
+                  {alertasPendientes.length > 0
+                    ? `Enviada el ${dateTime(alertasPendientes[0].creada_en)} · en espera de atención`
+                    : ultimaRecepcion
+                      ? `Última entrada: ${ultimaRecepcion.ref} (${dateTime(ultimaRecepcion.desde)})`
+                      : 'Sin solicitudes pendientes en Compras'}
+                </div>
+              </div>
+              {canWrite && (
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setModal('alerta')}>
+                  {alertasPendientes.length > 0 ? 'Nueva' : 'Solicitar'}
+                </button>
+              )}
+            </div>
 
-      {/* ── CAPA 3 · Distribución (EOQ) ── */}
-      {verDistribucion && mercado && (
-        <DistribucionPanel inicioCiclo={mercado.inicio_at} saldoCiclo={mercado.saldo_inicial}
-          onAbrirDetalle={() => setModal('control')} />
-      )}
+            <div className="coc-eco-row">
+              <div className="coc-eco-ic">📦</div>
+              <div className="coc-eco-body">
+                <div className="coc-eco-name">
+                  Inventario General
+                  {mercado && (
+                    <span className={`coc-st ${difPorProducto.size > 0 ? 'coc-st-danger' : 'coc-st-ok'}`}>
+                      {difPorProducto.size > 0 ? `${difPorProducto.size} dif.` : 'Conciliado'}
+                    </span>
+                  )}
+                </div>
+                <div className="coc-eco-desc">
+                  {difPorProducto.size > 0
+                    ? 'Existen artículos cuyo saldo difiere del cálculo del ciclo'
+                    : `${num(viveres.length)} artículos activos en categorías de cocina`}
+                </div>
+              </div>
+              {mercado && (
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setSoloDif(difPorProducto.size > 0); elegirTab('existencias'); }}>
+                  Revisar
+                </button>
+              )}
+            </div>
 
-      {/* Cerrar, al lado del panel. El cierre es MANUAL (27/10/2026): el mercado no tiene
-          fin hasta que una persona lo cierra, eligiendo la fecha (por defecto hoy). Ya no hay
-          «día 21» ni cierre anticipado. Descartar se quitó el 28/09/2026: el cierre NO
-          descarta lo que hay, lo pasa al ciclo siguiente. */}
-      {canWrite && mercado && (
-        <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '.8rem' }}>
-          <button className="btn btn-primary"
-            onClick={() => { setFechaCierre(hoyISO()); setCerrandoId(mercado.id); }}
-            title="Cerrar el mercado en la fecha que elijas (por defecto hoy): guarda sus movimientos en el histórico, genera el reporte y arranca el siguiente en esa fecha con lo que quedó en la despensa">
-            🧾 Cerrar mercado{ciclo ? ` (día ${ciclo.dia})` : ''} — el saldo pasa al siguiente
-          </button>
-          {/* Corte de inventario (01/10/2026): partir del stock real y dejar lo anterior en
-              el histórico mostrando solo las entradas. */}
-          <button className="btn btn-ghost" style={{ borderStyle: 'dashed' }}
-            onClick={() => { setMotivoCorte(MOTIVO_CORTE_SUGERIDO); setCorteId(mercado.id); }}
-            title="Corte de mercado: el saldo que estaba es el inicio del mercado nuevo, más lo que entró. Los ciclos anteriores quedan en el histórico mostrando solo las entradas">
-            ✂ Corte: saldo anterior + mercado nuevo
-          </button>
+            <div className="coc-eco-row">
+              <div className="coc-eco-ic">📋</div>
+              <div className="coc-eco-body">
+                <div className="coc-eco-name">
+                  Salidas y lista física
+                  {mercado && (
+                    <span className={`coc-st ${listaMercadoCount > 0 ? 'coc-st-ok' : 'coc-st-muted'}`}>
+                      {listaMercadoCount > 0 ? `${listaMercadoCount} adj.` : 'Sin adjunto'}
+                    </span>
+                  )}
+                </div>
+                <div className="coc-eco-desc">
+                  Vales a Cocina no duplican el descuento de alimentos
+                </div>
+              </div>
+              {mercado && (
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => elegirTab('kardex')}>
+                  Kardex
+                </button>
+              )}
+            </div>
+          </div>
         </div>
-      )}
+      </section>
 
+      {/* Skeleton inicial mientras lee el mercado */}
       {!mercadoLeido && !errorMercado && errorCarga && (
         <div className="card" style={{ marginBottom: '1rem', borderColor: 'var(--danger)' }}>
           <strong>No se pudo cargar Cocina.</strong> <span className="muted">{errorCarga}</span>
-          <div style={{ marginTop: '.5rem' }}><button className="btn btn-sm btn-ghost" onClick={() => void cargar()}>↻ Reintentar</button></div>
+          <div style={{ marginTop: '.5rem' }}><button type="button" className="btn btn-sm btn-ghost" onClick={() => void cargar()}>↻ Reintentar</button></div>
         </div>
       )}
-      {!mercadoLeido && !errorMercado && !errorCarga && !verMovimientos && (
-        <div className="card"><p className="muted" style={{ margin: 0 }}>Cargando…</p></div>
+      {!mercadoLeido && !errorMercado && !errorCarga && (
+        <div style={{ display: 'grid', gap: '.75rem', marginBottom: '1rem' }} aria-label="Cargando ciclo de alimentación">
+          <div className="coc-triage">
+            <div className="coc-skel" style={{ height: 64 }} />
+            <div className="coc-skel" style={{ height: 64 }} />
+            <div className="coc-skel" style={{ height: 64 }} />
+            <div className="coc-skel" style={{ height: 64 }} />
+          </div>
+          <div className="coc-skel" style={{ height: 148, borderRadius: 16 }} />
+        </div>
       )}
 
-      {/* ── CAPA 3a · Disponible a consumir ── */}
-      {verDisponible && (
-        <TablaDisponible items={resMercado} soloDif={soloDif} onSoloDif={setSoloDif} onElegir={(r) => void abrirDetalleViver(r)} />
-      )}
-
-      {/* ── CAPA 3b · Movimientos: las comidas registradas, con sus tarjetas y filtros ──
-          Las tarjetas resumen lo mismo que muestra la tabla, así que van con ella. */}
-      {verMovimientos && (<>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', margin: '0 0 1rem' }}>
-        <KpiCard titulo="Platos" valor={num(resFiltrado.platos)} nota={`${resFiltrado.movimientos} movimiento(s) · ${notaPeriodo}`} />
-        <KpiCard titulo="Consumo" valor={money(resFiltrado.valorTotal)} nota={`costo de víveres · ${notaPeriodo}`} destacado />
-        <KpiCard titulo="Promedio por plato" valor={money(resFiltrado.promedioPorPlato)} nota={notaPeriodo} />
-        <KpiCard titulo="Víveres en catálogo" valor={num(viveres.length)} nota="productos disponibles" />
-      </div>
-
-      {/* Entradas, salidas y ajustes del inventario en el ciclo (28/09/2026, pedido del
-          usuario). Van ANTES de las comidas: primero qué entró y qué salió del almacén,
-          después qué se sirvió. Los dos totales de su cabecera son los mismos que las
-          tarjetas «+ Entradas» y «− Mermas / salidas» del panel. */}
-      {mercado && <MovimientosInventario mercado={mercado} viveres={viveres} recargar={recarga} />}
+      {/* Banda 2 · Triage sin solapamiento (con estado activo, desplazamiento suave y confirmación visual) */}
       {mercado && (
-        <AdjuntosSalida repo={adjuntosMercado} modulo={MODULO_LISTA_MERCADO} refId={mercado.id} actor={actor}
-          titulo={`📋 Lista física del mercado ${mercado.numero ?? ''}`} regla={REGLA_LISTA_MERCADO} soloLectura={!canWrite} />
+        <section className="coc-triage coc-anim-2" aria-label="Indicadores de atención">
+          <button
+            type="button"
+            aria-pressed={effectiveTab === 'pendientes'}
+            className={`coc-triage-item ${porVerificar.length > 0 ? 'tone-warn' : 'tone-ok'}${effectiveTab === 'pendientes' ? ' active' : ''}`}
+            onClick={() => elegirTab('pendientes', undefined, { scroll: true })}
+          >
+            <span className="coc-triage-n" style={{ color: porVerificar.length > 0 ? 'var(--warning)' : 'var(--success, #34d399)' }}>
+              {porVerificar.length}
+            </span>
+            <div className="coc-triage-meta">
+              <div className="coc-triage-lbl">Por verificar</div>
+              <div className="coc-triage-sub">{porVerificar.length > 0 ? 'Registradas desde teléfono' : 'Todo verificado'}</div>
+            </div>
+            <span className="coc-triage-arrow" aria-hidden="true">{effectiveTab === 'pendientes' ? '↘' : '→'}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={effectiveTab === 'sugerencia'}
+            className={`coc-triage-item ${countReponer > 0 ? 'tone-danger' : 'tone-ok'}${effectiveTab === 'sugerencia' ? ' active' : ''}`}
+            onClick={() => elegirTab('sugerencia', undefined, { scroll: true })}
+          >
+            <span className="coc-triage-n" style={{ color: countReponer > 0 ? 'var(--danger)' : 'var(--success, #34d399)' }}>
+              {countReponer}
+            </span>
+            <div className="coc-triage-meta">
+              <div className="coc-triage-lbl">Por reponer</div>
+              <div className="coc-triage-sub">
+                {resumenReposicion
+                  ? `${countAlertas} próximos · cálculo automático`
+                  : `${bajos.length} bajo mínimo (≤20%)`}
+              </div>
+            </div>
+            <span className="coc-triage-arrow" aria-hidden="true">{effectiveTab === 'sugerencia' ? '↘' : '→'}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={effectiveTab === 'existencias' && soloDif}
+            className={`coc-triage-item ${difPorProducto.size > 0 ? 'tone-danger' : 'tone-ok'}${effectiveTab === 'existencias' && soloDif ? ' active' : ''}`}
+            onClick={() => { setSoloDif(difPorProducto.size > 0); elegirTab('existencias', undefined, { scroll: true }); }}
+          >
+            <span className="coc-triage-n" style={{ color: difPorProducto.size > 0 ? 'var(--danger)' : 'var(--success, #34d399)' }}>
+              {difPorProducto.size}
+            </span>
+            <div className="coc-triage-meta">
+              <div className="coc-triage-lbl">Diferencias de saldo</div>
+              <div className="coc-triage-sub">{difPorProducto.size > 0 ? 'Difiere del saldo calculado' : 'Sin diferencias'}</div>
+            </div>
+            <span className="coc-triage-arrow" aria-hidden="true">{effectiveTab === 'existencias' && soloDif ? '↘' : '→'}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={effectiveTab === 'kardex'}
+            className={`coc-triage-item tone-info${effectiveTab === 'kardex' ? ' active' : ''}`}
+            onClick={() => elegirTab('kardex', '', { scroll: true })}
+          >
+            <span className="coc-triage-n" style={{ color: '#38bdf8' }}>{num(mermasCiclo)}</span>
+            <div className="coc-triage-meta">
+              <div className="coc-triage-lbl">Mermas y salidas</div>
+              <div className="coc-triage-sub">und · excluidas del costo/plato</div>
+            </div>
+            <span className="coc-triage-arrow" aria-hidden="true">{effectiveTab === 'kardex' ? '↘' : '→'}</span>
+          </button>
+        </section>
       )}
+
+      {/* Banda 3 · Economía del ciclo (1 KPI principal + 3 cifras + flujo) */}
+      {mercado && (
+        <div className="coc-anim-3">
+          <EcuacionMercado
+            mercado={mercado}
+            items={resMercado}
+            platos={totMercado?.platos ?? null}
+            consumoValor={totMercado?.consumo_valor ?? 0}
+            ciclo={ciclo}
+            soloDif={soloDif}
+            onSoloDif={alternarSoloDif}
+            mercadoPrevio={mercadoPrevio}
+            sinCabecera
+            onIrSeccion={(t) => elegirTab(t)}
+          />
+        </div>
+      )}
+
+      {/* Banda 4 · Pestañas unificadas en una sola línea */}
+      <section className="coc-anim-4" ref={tabsSectionRef} style={{ scrollMarginTop: 72 }}>
+        <div key={flashTab} className={flashTab > 0 ? 'coc-flash' : undefined}>
+        {mercado && (
+          <div className="coc-tabs-bar">
+            <div className="coc-tabs" role="tablist" aria-label="Secciones de Cocina" ref={tabsRowRef}>
+              <button type="button" role="tab" aria-selected={effectiveTab === 'pendientes'} data-tab="pendientes"
+                className={`coc-tab${effectiveTab === 'pendientes' ? ' active' : ''}`} onClick={() => elegirTab('pendientes')}>
+                Pendientes
+                <span className={`coc-tab-count${totalPendientes > 0 ? ' danger' : ''}`}>{totalPendientes}</span>
+              </button>
+              <button type="button" role="tab" aria-selected={effectiveTab === 'comidas'} data-tab="comidas"
+                className={`coc-tab${effectiveTab === 'comidas' ? ' active' : ''}`} onClick={() => elegirTab('comidas')}>
+                Comidas
+                <span className="coc-tab-count">{movsFiltrados.length}</span>
+              </button>
+              <button type="button" role="tab" aria-selected={effectiveTab === 'existencias'} data-tab="existencias"
+                className={`coc-tab${effectiveTab === 'existencias' ? ' active' : ''}`} onClick={() => elegirTab('existencias')}>
+                Existencias y conciliación
+                <span className="coc-tab-count">{resMercado.length}</span>
+              </button>
+              <button type="button" role="tab" aria-selected={effectiveTab === 'kardex'} data-tab="kardex"
+                className={`coc-tab${effectiveTab === 'kardex' ? ' active' : ''}`} onClick={() => elegirTab('kardex')}>
+                Kardex del ciclo
+              </button>
+              <button type="button" role="tab" aria-selected={effectiveTab === 'sugerencia'} data-tab="sugerencia"
+                className={`coc-tab${effectiveTab === 'sugerencia' ? ' active' : ''}`} onClick={() => elegirTab('sugerencia')}>
+                Sugerencia de compra
+                <span className={`coc-tab-count${countReponer > 0 ? ' danger' : ''}`}>{countReponer}</span>
+              </button>
+              <div className="coc-tab-ink" style={{ width: tabInk.width, transform: `translateX(${tabInk.left}px)` }} aria-hidden="true" />
+            </div>
+          </div>
+        )}
+
+        {/* Pestaña · Pendientes */}
+        {effectiveTab === 'pendientes' && mercado && (
+          <div className="coc-pend-grid coc-panel-enter">
+            <div className="coc-box">
+              <div className="coc-kicker-row" style={{ marginBottom: '.7rem' }}>
+                <div>
+                  <strong style={{ fontSize: '.9rem' }}>Comidas por verificar</strong>
+                  <div className="muted" style={{ fontSize: '.72rem' }}>Registradas desde la vista de teléfono</div>
+                </div>
+                <span className={`coc-st ${porVerificar.length > 0 ? 'coc-st-warn' : 'coc-st-ok'}`}>
+                  {porVerificar.length > 0 ? `${porVerificar.length} pendientes` : 'Al día'}
+                </span>
+              </div>
+              {porVerificar.length === 0 ? (
+                <p className="muted" style={{ margin: '1rem 0', textAlign: 'center' }}>
+                  No hay registros de teléfono pendientes de verificación.
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '.48rem' }}>
+                  {porVerificar.slice(0, 8).map((m) => (
+                    <div key={m.id} className="coc-row-card">
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: '.82rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '.4rem', flexWrap: 'wrap' }}>
+                          <span>{TIPOS_COMIDA.find((t) => t.value === m.tipo_comida)?.icono} {labelTipoComida(m.tipo_comida)}</span>
+                          <span className="mono muted" style={{ fontWeight: 500, fontSize: '.72rem' }}>{m.codigo ?? '—'}</span>
+                          {(fotos.get(m.id) ?? 0) > 0 && <span className="coc-st coc-st-muted">📎 {fotos.get(m.id)}</span>}
+                        </div>
+                        <div className="muted" style={{ fontSize: '.71rem', marginTop: 2 }}>
+                          {num(m.platos)} platos · {money(Number(m.valor_total))} · {dateTime(m.at)}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: '.35rem' }}>
+                        {canWrite && (
+                          <button type="button" className="btn btn-sm btn-ghost" style={{ color: 'var(--success, #34d399)' }} onClick={() => void alternarVerificada(m)}>
+                            ✓ Verificar
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  {porVerificar.length > 8 && (
+                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => elegirTab('comidas')}>
+                      Ver todas en Comidas ({porVerificar.length})
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="coc-box">
+              <div className="coc-kicker-row" style={{ marginBottom: '.7rem' }}>
+                <div>
+                  <strong style={{ fontSize: '.9rem' }}>Existencias bajas y diferencias</strong>
+                  <div className="muted" style={{ fontSize: '.72rem' }}>Artículos bajo mínimo (≤20%) o con diferencia de saldo</div>
+                </div>
+                {canWrite && (
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => setModal('alerta')}>
+                    {alertasPendientes.length > 0 ? '✓ Solicitud activa' : 'Solicitar reposición'}
+                  </button>
+                )}
+              </div>
+              {bajos.length === 0 && difPorProducto.size === 0 ? (
+                <p className="muted" style={{ margin: '1rem 0', textAlign: 'center' }}>
+                  No hay artículos bajo mínimo ni diferencias de saldo.
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '.48rem' }}>
+                  {resMercado
+                    .filter((r) => difPorProducto.has(r.producto_id) || bajos.some((b) => b.id === r.producto_id))
+                    .slice(0, 8)
+                    .map((r) => {
+                      const dif = difPorProducto.get(r.producto_id);
+                      const esBajo = bajos.some((b) => b.id === r.producto_id);
+                      return (
+                        <div key={r.producto_id} className="coc-row-card">
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: '.82rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '.4rem', flexWrap: 'wrap' }}>
+                              <span>{r.nombre}</span>
+                              {esBajo && <span className="coc-st coc-st-danger">Bajo mínimo</span>}
+                              {dif && <span className="coc-st coc-st-warn">Dif. {dif.diferencia > 0 ? '+' : ''}{num(dif.diferencia)}</span>}
+                            </div>
+                            <div className="muted" style={{ fontSize: '.71rem', marginTop: 2 }}>
+                              Saldo: <strong style={{ color: 'var(--text)' }}>{num(r.queda)} {r.unidad ?? ''}</strong>
+                              {' · '}<span className="mono">{r.sku}</span>
+                            </div>
+                          </div>
+                          <button type="button" className="btn btn-sm btn-ghost" onClick={() => void abrirDetalleViver(r)}>
+                            Detalle
+                          </button>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Pestaña · Existencias y conciliación */}
+        {effectiveTab === 'existencias' && mercado && (
+          <div className="coc-panel-enter">
+            <TablaDisponible items={resMercado} soloDif={soloDif} onSoloDif={setSoloDif} onElegir={(r) => void abrirDetalleViver(r)} />
+          </div>
+        )}
+
+        {/* Pestaña · Kardex del ciclo + Lista física */}
+        {effectiveTab === 'kardex' && mercado && (
+          <div className="coc-panel-enter">
+            <MovimientosInventario
+              mercado={mercado}
+              viveres={viveres}
+              recargar={recarga}
+              filtroInicial={kardexFiltro}
+              onLimpiarFiltroInicial={() => setKardexFiltro('')}
+            />
+            <AdjuntosSalida
+              repo={adjuntosMercado}
+              modulo={MODULO_LISTA_MERCADO}
+              refId={mercado.id}
+              actor={actor}
+              titulo={`Lista física del mercado ${mercado.numero ?? ''}`}
+              regla={REGLA_LISTA_MERCADO}
+              soloLectura={!canWrite}
+            />
+          </div>
+        )}
+
+        {/* Pestaña · Sugerencia de compra */}
+        {effectiveTab === 'sugerencia' && mercado && (
+          <div className="coc-panel-enter">
+            <DistribucionPanel
+              inicioCiclo={mercado.inicio_at}
+              saldoCiclo={mercado.saldo_inicial}
+              onAbrirDetalle={() => setModal('control')}
+              onResumen={setResumenReposicion}
+              onSolicitarReposicion={canWrite ? () => setModal('alerta') : undefined}
+            />
+          </div>
+        )}
+
+        {/* Pestaña · Comidas */}
+        {effectiveTab === 'comidas' && (
+          <div className="coc-panel-enter">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '.75rem', margin: '0 0 .9rem' }}>
+              <KpiCard titulo="Platos" valor={num(resFiltrado.platos)} nota={`${resFiltrado.movimientos} registros · ${notaPeriodo}`} />
+              <KpiCard titulo="Consumo" valor={money(resFiltrado.valorTotal)} nota={`costo de artículos · ${notaPeriodo}`} destacado />
+              <KpiCard titulo="Promedio por plato" valor={money(resFiltrado.promedioPorPlato)} nota={notaPeriodo} />
+              <KpiCard titulo="Catálogo activo" valor={num(viveres.length)} nota="artículos disponibles" />
+            </div>
 
       {/* Filtros de la tabla de comidas */}
       <div className="card" style={{ marginBottom: '1rem' }}>
@@ -690,14 +1134,19 @@ export function CocinaPage() {
           </div>
         </div>
       )}
-      </>)}
+          </div>
+        )}
+        </div>
+      </section>
 
-      {/* Va al pie y cerrada: las mismas preguntas vuelven cada ciclo (portado de MGG). */}
+      {/* Guía del módulo plegada */}
       {mercado && <LeyendaCocina />}
 
       {modal === 'add' && (
         <AddMovimientoModal viveres={viveres} actor={actor} actorName={actorName} mercado={mercado}
-          onClose={() => setModal('none')} onSaved={async () => { setModal('none'); await cargar(); }} />
+          tipoInicial={tipoNuevoModal ?? undefined}
+          onClose={() => { setModal('none'); setTipoNuevoModal(null); }}
+          onSaved={async () => { setModal('none'); setTipoNuevoModal(null); await cargar(); }} />
       )}
       {editando && (
         <AddMovimientoModal viveres={viveres} actor={actor} actorName={actorName} editar={editando} mercado={mercado}
@@ -721,56 +1170,118 @@ export function CocinaPage() {
         <MercadosHistoricoModal canWrite={canWrite} onClose={() => setModal('none')} />
       )}
       {modal === 'alerta' && (
-        <Modal title="🔔 Alerta a Restablecer el mercado" size="md" onClose={() => !enviandoAlerta && setModal('none')} footer={
+        <Modal title="🛒 Solicitar reposición a Compras" size="md" onClose={() => !enviandoAlerta && setModal('none')} footer={
           <>
-            <button className="btn btn-ghost" onClick={() => setModal('none')} disabled={enviandoAlerta}>Cancelar</button>
-            <button className="btn btn-warning" onClick={() => void enviarAlertaMercado()} disabled={enviandoAlerta}>{enviandoAlerta ? 'Enviando…' : '🔔 Enviar alerta a Compras'}</button>
+            <button type="button" className="btn btn-ghost" onClick={() => setModal('none')} disabled={enviandoAlerta}>Cancelar</button>
+            <button type="button" className="btn btn-warning" onClick={() => void enviarAlertaMercado()} disabled={enviandoAlerta}>
+              {enviandoAlerta ? 'Enviando…' : 'Solicitar reposición'}
+            </button>
           </>
         }>
-          <p style={{ marginTop: 0 }}>
-            Esto le avisa a <strong>Compras</strong> que hay que <strong>montar el mercado</strong>. Aparece como una <strong>tarjeta en Pedidos</strong> para que el analista cree la Solicitud de Pedido de <strong>MERCADO</strong>.
-          </p>
+          {alertasPendientes.length > 0 && (
+            <div className="coc-m-callout warn">
+              Ya existe <strong>{alertasPendientes.length}</strong> solicitud(es) pendiente(s) en <strong>Compras / Pedidos</strong>
+              {' '}({dateTime(alertasPendientes[0].creada_en)}). Solo envíe otra si desea agregar una nota distinta.
+            </div>
+          )}
+          <div className="coc-m-callout info">
+            Esta solicitud aparece en el módulo <strong>Compras / Pedidos</strong> para que el analista seleccione <strong>«Montar mercado»</strong> y genere la solicitud correspondiente.
+          </div>
           <div className="form-row">
             <label>Nota para Compras <span className="muted">(opcional)</span></label>
-            <textarea className="textarea" value={notaAlerta} onChange={(e) => setNotaAlerta(e.target.value)} placeholder="Ej.: falta arroz, pollo y aceite; urge para mañana…" rows={3} />
+            <textarea className="textarea" value={notaAlerta} onChange={(e) => setNotaAlerta(e.target.value)}
+              placeholder="Ejemplo: artículos prioritarios o fecha requerida…" rows={3} />
           </div>
         </Modal>
       )}
       {aEliminar && (
         <ConfirmDialog title="Eliminar movimiento de cocina"
-          message={`¿Eliminar ${aEliminar.codigo ?? 'el movimiento'} (${labelTipoComida(aEliminar.tipo_comida)})? Los víveres vuelven al inventario y se borran sus fotos. No se puede deshacer.`}
+          message={`¿Eliminar ${aEliminar.codigo ?? 'el movimiento'} (${labelTipoComida(aEliminar.tipo_comida)})? Los artículos se reintegran al inventario y se eliminan sus adjuntos.`}
           confirmText="Eliminar" onCancel={() => setAEliminar(null)} onConfirm={() => confirmarEliminar(aEliminar)} />
       )}
 
-      {/* Detalle de un víver del ciclo: lo que quedó + la nueva entrada + los consumos. */}
+      {/* Ficha estructurada de balance y movimientos del artículo */}
       {detalleViver && (
-        <Modal title={`Víver · ${detalleViver.item.nombre}`} size="lg" onClose={() => setDetalleViver(null)}
-          footer={<button className="btn btn-primary" onClick={() => setDetalleViver(null)}>Cerrar</button>}>
-          {/* La cuenta del víver en el orden en que se lee, como el detalle de MGG. */}
+        <Modal
+          title={detalleViver.item.nombre}
+          size="lg"
+          onClose={() => setDetalleViver(null)}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => {
+                const q = detalleViver.item.nombre;
+                setDetalleViver(null);
+                elegirTab('kardex', q);
+              }}>
+                Ver en Kardex
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => setDetalleViver(null)}>Cerrar</button>
+            </>
+          }
+        >
           {(() => {
             const it = detalleViver.item;
             const u = it.unidad ?? '';
             const dif = difPorProducto.get(it.producto_id);
+            const cuenta = Number(it.disponible) - Number(it.consumo) - Number(it.mermas ?? 0);
             return (
-              <div className="card" style={{ margin: '0 0 .8rem', background: 'var(--bg-2)', fontSize: '.9rem' }}>
-                <div>Al iniciar el ciclo{mercado ? <> (<strong>{dateTime(mercado.inicio_at)}</strong>)</> : null} había <strong className="mono">{num(it.saldo_inicial)} {u}</strong></div>
-                <div>+ entradas desde entonces: <strong className="mono" style={{ color: 'var(--primary-3, #2ecc71)' }}>{num(it.entradas)} {u}</strong></div>
-                <div style={{ marginTop: '.2rem' }}>= <strong>TOTAL DISPONIBLE A CONSUMIR</strong>: <strong className="mono" style={{ fontSize: '1.05rem' }}>{num(it.disponible)} {u}</strong></div>
-                <div className="muted">
-                  − consumido: <strong className="mono" style={{ color: 'var(--danger)' }}>{num(it.consumo)} {u}</strong>
-                  {' · − mermas / salidas: '}<strong className="mono" style={{ color: 'var(--warning)' }}>{num(it.mermas ?? 0)} {u}</strong>
-                  {' · en inventario hay: '}<strong className="mono" style={{ color: it.queda <= 0 ? 'var(--danger)' : 'var(--primary-3, #2ecc71)' }}>{num(it.queda)} {u}</strong>
+              <>
+                <div className="coc-m-badges">
+                  <span className="coc-st coc-st-muted mono">{it.sku}</span>
+                  {u && <span className="coc-st coc-st-muted">Unidad: {u}</span>}
+                  <span className={`coc-st ${dif ? 'coc-st-danger' : 'coc-st-ok'}`}>
+                    {dif ? `Diferencia ${dif.diferencia > 0 ? '+' : ''}${num(dif.diferencia)} ${u}` : '✓ Conciliado'}
+                  </span>
                 </div>
-                {dif && (
-                  <div style={{ marginTop: '.45rem', paddingTop: '.4rem', borderTop: '1px solid var(--border)' }}>
-                    <span style={{ color: 'var(--warning)' }}>
-                      ⚠ la cuenta del ciclo da <strong className="mono">{num(dif.cuenta)} {u}</strong>
-                      {' · '}{dif.diferencia < 0 ? 'faltan' : 'sobran'} <strong className="mono">{num(Math.abs(dif.diferencia))} {u}</strong>
-                    </span>
-                    <div className="dim" style={{ fontSize: '.8rem', marginTop: '.15rem' }}>↳ {explicarDiferencia(dif.diferencia)}</div>
+
+                <div className="coc-m-stats">
+                  <div className="coc-m-stat">
+                    <div className="coc-m-stat-lbl">Inicial</div>
+                    <div className="coc-m-stat-val">{num(it.saldo_inicial)}</div>
+                    <div className="coc-m-stat-sub">al iniciar ciclo</div>
+                  </div>
+                  <div className="coc-m-stat">
+                    <div className="coc-m-stat-lbl">+ Entradas</div>
+                    <div className="coc-m-stat-val" style={{ color: 'var(--success, #34d399)' }}>+{num(it.entradas)}</div>
+                    <div className="coc-m-stat-sub">compras</div>
+                  </div>
+                  <div className="coc-m-stat">
+                    <div className="coc-m-stat-lbl">− Consumo</div>
+                    <div className="coc-m-stat-val" style={{ color: 'var(--brand, #ff8a00)' }}>−{num(it.consumo)}</div>
+                    <div className="coc-m-stat-sub">comidas</div>
+                  </div>
+                  <div className="coc-m-stat">
+                    <div className="coc-m-stat-lbl">− Mermas</div>
+                    <div className="coc-m-stat-val" style={{ color: 'var(--danger)' }}>−{num(it.mermas ?? 0)}</div>
+                    <div className="coc-m-stat-sub">salidas / bajas</div>
+                  </div>
+                </div>
+
+                <div className="coc-m-compare">
+                  <div className="coc-m-compare-col">
+                    <div className="coc-m-compare-lbl">Saldo calculado</div>
+                    <div className="coc-m-compare-val mono">{num(cuenta)} <span className="muted" style={{ fontSize: '.75rem' }}>{u}</span></div>
+                  </div>
+                  <div className="coc-m-compare-sep">{dif ? `Dif. ${dif.diferencia > 0 ? '+' : ''}${num(dif.diferencia)}` : '='}</div>
+                  <div className="coc-m-compare-col">
+                    <div className="coc-m-compare-lbl">Saldo en Inventario</div>
+                    <div className="coc-m-compare-val mono" style={{ color: dif ? 'var(--danger)' : 'var(--success, #34d399)' }}>
+                      {num(it.queda)} <span className="muted" style={{ fontSize: '.75rem' }}>{u}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {dif ? (
+                  <div className="coc-m-callout danger">
+                    <strong>Diferencia de {num(Math.abs(dif.diferencia))} {u} respecto al saldo calculado.</strong>{' '}
+                    {explicarDiferencia(dif.diferencia)}
+                  </div>
+                ) : (
+                  <div className="coc-m-callout ok">
+                    <strong>Conciliación correcta.</strong> El saldo calculado coincide con la existencia en Inventario General.
                   </div>
                 )}
-              </div>
+              </>
             );
           })()}
           {cargandoDetalle ? (
@@ -963,10 +1474,10 @@ function KpiCard({ titulo, valor, nota, destacado }: { titulo: string; valor: st
 }
 
 /* ───────────── Añadir / editar movimiento (consumo de víveres) ───────────── */
-function AddMovimientoModal({ viveres, actor, actorName, editar, mercado, onClose, onSaved }: {
+function AddMovimientoModal({ viveres, actor, actorName, editar, mercado, tipoInicial, onClose, onSaved }: {
   viveres: Producto[]; actor: string; actorName: string | null; editar?: CocinaMovimiento | null;
-  /** El mercado abierto, para avisar si la fecha de la comida cae fuera de su ciclo. */
   mercado?: Mercado | null;
+  tipoInicial?: TipoComida;
   onClose: () => void; onSaved: () => void;
 }) {
   const esEdicion = !!editar;
@@ -984,7 +1495,7 @@ function AddMovimientoModal({ viveres, actor, actorName, editar, mercado, onClos
     return m;
   }, [editar]);
 
-  const [tipo, setTipo] = useState<TipoComida>(editar?.tipo_comida ?? 'almuerzo');
+  const [tipo, setTipo] = useState<TipoComida>(editar?.tipo_comida ?? tipoInicial ?? 'almuerzo');
   const [platos, setPlatos] = useState(editar ? String(editar.platos ?? '') : '');
   const [nota, setNota] = useState(editar?.nota ?? '');
   // Fecha del servicio (por defecto hoy): permite cargar comidas de un día desfasado.

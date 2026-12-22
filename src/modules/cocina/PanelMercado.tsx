@@ -1,16 +1,8 @@
 /* ============================================================
-   Golden Touch · Cocina · Panel del mercado, por capas
+   Golden Touch · Cocina · Panel de economía y existencias del ciclo
 
-   Portado de MGG (MercadoPanel). Las mismas capas y el mismo dibujo; las
-   cuentas viven en mercadoPanel.ts:
-     · EcuacionMercado: los números del ciclo en tarjetas, lo que costó el plato y el
-       contraste con el inventario, que aparece SOLO si no cuadra. Un «0» que
-       tranquiliza ocupa lugar y enseña a no mirar.
-     · SelectorVista: Disponible, Movimientos o Ambos.
-     · TablaDisponible: los víveres que se movieron; los quietos detrás de un botón.
-
-   Los dos sistemas comparten la hoja de estilos, así que las clases y los
-   colores son los de MGG.
+   Usado por CocinaPage (ciclo activo) y MercadosHistoricoModal (ciclos cerrados).
+   Todas las cuentas provienen de `mercadoPanel.ts` (pruebas en mercadoPanel.test.ts).
    ============================================================ */
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { dateTime, money, num } from '@/shared/lib/format';
@@ -23,162 +15,242 @@ import {
   vistaEncendida, type CifraCiclo, type InterruptorVista, type VistaMercado,
 } from './mercadoPanel';
 
-/** Un cero en una tabla larga es ruido: se muestra un punto tenue. */
 function cifra(v: number): string { return v === 0 ? '·' : num(v); }
-/** Día de un instante en Caracas, como DD-MM-AAAA. */
 function dmy(instante: string): string { const [y, m, d] = diaCaracas(instante).split('-'); return `${d}-${m}-${y}`; }
 
-/* ───────── CAPA 1 · La ecuación del ciclo ───────── */
+export interface ReferenciaCostoPrevio {
+  numero: string | null;
+  porPlato: number;
+}
 
-export function EcuacionMercado({ mercado, items, platos, consumoValor, ciclo, soloDif, onSoloDif }: {
+/* ───────── Economía del ciclo (1 KPI principal + 3 cifras + barra de flujo) ───────── */
+
+export function EcuacionMercado({
+  mercado,
+  items,
+  platos,
+  consumoValor,
+  ciclo,
+  soloDif,
+  onSoloDif,
+  mercadoPrevio,
+  onIrSeccion,
+  sinCabecera = false,
+}: {
   mercado: Mercado;
   items: ResumenViver[];
-  /** Platos servidos en el ciclo. `null` si el mercado es anterior a que se guardaran. */
   platos: number | null;
   consumoValor: number;
-  /** Contador del ciclo abierto (qué día va). `null` para uno cerrado. */
   ciclo: { dia: number } | null;
   soloDif: boolean;
   onSoloDif: (activar: boolean) => void;
+  mercadoPrevio?: ReferenciaCostoPrevio | null;
+  onIrSeccion?: (tab: 'comidas' | 'existencias' | 'kardex') => void;
+  sinCabecera?: boolean;
 }) {
   const ec = useMemo(() => ecuacionDelCiclo(items), [items]);
   const costo = useMemo(() => costoDelCiclo(platos, consumoValor), [platos, consumoValor]);
   const abierto = mercado.estado === 'abierto';
-  // La tarjeta abierta: cuál cifra se está mirando por dentro.
   const [detalle, setDetalle] = useState<CifraCiclo | 'costo' | null>(null);
 
+  const base = ec.disponible > 0 ? ec.disponible : 0;
+  const pConsumo = base > 0 ? Math.min(100, (Math.max(0, ec.consumo) / base) * 100) : 0;
+  const pMermas = base > 0 ? Math.min(100 - pConsumo, (Math.max(0, ec.mermas) / base) * 100) : 0;
+  const pSaldo = base > 0 ? Math.max(0, Math.min(100 - pConsumo - pMermas, (Math.max(0, ec.queda) / base) * 100)) : 0;
+
+  const deltaPrevio = useMemo(() => {
+    if (!mercadoPrevio || costo.porPlato == null || mercadoPrevio.porPlato <= 0) return null;
+    const diffPct = ((costo.porPlato - mercadoPrevio.porPlato) / mercadoPrevio.porPlato) * 100;
+    return { diffPct, previo: mercadoPrevio.porPlato, numero: mercadoPrevio.numero };
+  }, [mercadoPrevio, costo.porPlato]);
+
   return (
-    <div style={{ margin: '.3rem 0 .9rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '.6rem', flexWrap: 'wrap', marginBottom: '.5rem' }}>
-        <strong style={{ fontSize: '.95rem' }}>🛒 Mercado {mercado.numero ?? ''}</strong>
-        <span className="muted" style={{ fontSize: '.78rem' }} title={`Inició ${dateTime(mercado.inicio_at)}`}>
-          {dmy(mercado.inicio_at)} → {mercado.cierre_at ? dmy(mercado.cierre_at) : 'en curso'}
-          {!abierto && (esDescartado(mercado) ? ' · descartado' : ' · cerrado')}
-          {/* El contador dice qué día va. Ya no hay «de 21» ni «¡toca cerrar!»: el mercado
-              no tiene fin hasta que una persona lo cierra (27/10/2026). */}
-          {abierto && ciclo && ` · día ${ciclo.dia} · hasta hoy`}
-        </span>
+    <section className="coc-econ" aria-label="Resumen económico del ciclo">
+      {!sinCabecera && (
+        <div className="coc-kicker-row" style={{ marginBottom: '.7rem' }}>
+          <strong style={{ fontSize: '.9rem' }}>Mercado {mercado.numero ?? ''}</strong>
+          <span className="muted" style={{ fontSize: '.76rem' }} title={`Inicio: ${dateTime(mercado.inicio_at)}`}>
+            {dmy(mercado.inicio_at)} → {mercado.cierre_at ? dmy(mercado.cierre_at) : 'en curso'}
+            {!abierto && (esDescartado(mercado) ? ' · descartado' : ' · cerrado')}
+            {abierto && ciclo && ` · día ${ciclo.dia} · cierre manual`}
+          </span>
+        </div>
+      )}
+
+      <div className="coc-econ-grid">
+        {/* Métrica principal */}
+        <button type="button" className="coc-econ-hero" onClick={() => setDetalle('costo')} title="Ver cálculo de costo por plato">
+          <div className="coc-econ-eyebrow">
+            <span>★ Costo por plato</span>
+            {deltaPrevio && (
+              <span className={`coc-st ${deltaPrevio.diffPct <= 0 ? 'coc-st-ok' : 'coc-st-warn'}`}>
+                {deltaPrevio.diffPct <= 0 ? '↓' : '↑'} {num(Math.abs(deltaPrevio.diffPct), 1)}% vs. {deltaPrevio.numero ?? 'anterior'} ({money(deltaPrevio.previo)})
+              </span>
+            )}
+          </div>
+          <div className="coc-econ-val">
+            {costo.porPlato != null ? money(costo.porPlato) : '—'}
+          </div>
+          <div className="coc-econ-sub">
+            {costo.platos != null
+              ? <>Sobre <strong>{num(costo.platos)}</strong> platos registrados{ciclo ? ` · ${ciclo.dia} días` : ''}</>
+              : 'Sin platos registrados en este ciclo'}
+          </div>
+        </button>
+
+        {/* Tres cifras secundarias sobrias */}
+        <button type="button" className="coc-econ-stat" onClick={() => setDetalle('consumo')}>
+          <div className="coc-econ-stat-lbl">Consumo servido</div>
+          <div className="coc-econ-stat-val" style={{ color: 'var(--brand, #ff8a00)' }}>{money(costo.consumo)}</div>
+          <div className="coc-econ-stat-sub">
+            {num(ec.consumo)} und{base > 0 ? ` · ${num(pConsumo, 1)}% disponible` : ''}
+          </div>
+        </button>
+
+        <button type="button" className="coc-econ-stat" onClick={() => setDetalle('queda')}>
+          <div className="coc-econ-stat-lbl">{abierto ? 'Saldo en inventario' : 'Saldo al cierre'}</div>
+          <div className="coc-econ-stat-val" style={{ color: ec.queda <= 0 ? 'var(--danger)' : 'var(--success, #34d399)' }}>
+            {num(ec.queda)}
+          </div>
+          <div className="coc-econ-stat-sub">
+            und{base > 0 ? ` · ${num(pSaldo, 1)}% disponible` : ''} · {abierto ? 'existencia actual' : 'trasladado al siguiente ciclo'}
+          </div>
+        </button>
+
+        <button type="button" className="coc-econ-stat" onClick={() => setDetalle('mermas')}>
+          <div className="coc-econ-stat-lbl">Mermas y salidas</div>
+          <div className="coc-econ-stat-val" style={{ color: ec.mermas > 0 ? 'var(--danger)' : undefined }}>
+            {num(ec.mermas)}
+          </div>
+          <div className="coc-econ-stat-sub">und · excluidas del costo por plato</div>
+        </button>
       </div>
 
-      {/* La cuenta del ciclo, en UNIDADES, en tarjetas (28/09/2026). Cada una se toca y
-          abre quién puso ese número: un total sin el detrás hay que creerlo, y cuadrar
-          el almacén es justamente no creerle al total. */}
-      <div className="coc-kpis">
-        <TarjetaCifra rotulo="Saldo inicial" valor={num(ec.saldoInicial)} nota="lo que quedó del ciclo anterior"
-          onAbrir={() => setDetalle('saldoInicial')} />
-        <TarjetaCifra rotulo="+ Entradas" valor={num(ec.entradas)} color="var(--primary-3, #2ecc71)" nota="compras del ciclo"
-          onAbrir={() => setDetalle('entradas')} />
-        <TarjetaCifra rotulo="= Disponible" valor={num(ec.disponible)} fuerte nota="saldo + entradas"
-          onAbrir={() => setDetalle('disponible')} />
-        <TarjetaCifra rotulo="− Consumo" valor={num(ec.consumo)} color="var(--danger)" nota="servido en comidas"
-          onAbrir={() => setDetalle('consumo')} />
-        {/* Las pérdidas restan en la cuenta a la vista, pero no son comida servida: no van
-            al costo por plato de abajo (decisión del usuario, 15/09/2026). */}
-        <TarjetaCifra rotulo="− Mermas / salidas" valor={num(ec.mermas)} color="var(--warning)" nota="dañado, ajustes y traslados"
-          onAbrir={() => setDetalle('mermas')} />
-        {/* Sin «=», a diferencia de MGG: en GT «Queda» no sale de la cuenta, es el stock. */}
-        <TarjetaCifra rotulo={abierto ? 'Queda en inventario' : 'Quedó en inventario'} valor={num(ec.queda)} fuerte
-          color="var(--primary-3, #2ecc71)" nota={abierto ? 'pasa al próximo mercado' : 'pasó al próximo mercado'}
-          onAbrir={() => setDetalle('queda')} />
-      </div>
+      {/* Distribución visual del ciclo + ecuación interactiva en una línea */}
+      <div className="coc-flow-wrap">
+        <div
+          className="coc-flow-bar"
+          role="img"
+          aria-label={`Consumo ${Math.round(pConsumo)}%, mermas y salidas ${Math.round(pMermas)}%, saldo ${Math.round(pSaldo)}%`}
+        >
+          {pConsumo > 0 && (
+            <div
+              className="coc-flow-seg consumo"
+              style={{ width: `${pConsumo}%` }}
+              title={`Consumo: ${num(ec.consumo)} und (${num(pConsumo, 1)}%)`}
+              onClick={() => (onIrSeccion ? onIrSeccion('comidas') : setDetalle('consumo'))}
+            />
+          )}
+          {pMermas > 0 && (
+            <div
+              className="coc-flow-seg mermas"
+              style={{ width: `${pMermas}%` }}
+              title={`Mermas y salidas: ${num(ec.mermas)} und (${num(pMermas, 1)}%)`}
+              onClick={() => (onIrSeccion ? onIrSeccion('kardex') : setDetalle('mermas'))}
+            />
+          )}
+          {pSaldo > 0 && (
+            <div
+              className="coc-flow-seg saldo"
+              style={{ width: `${pSaldo}%` }}
+              title={`Saldo: ${num(ec.queda)} und (${num(pSaldo, 1)}%)`}
+              onClick={() => (onIrSeccion ? onIrSeccion('existencias') : setDetalle('queda'))}
+            />
+          )}
+        </div>
 
-      {/* Lo que costó dar de comer. La cuenta de arriba se lee en UNIDADES y sirve para
-          cuadrar el almacén; esta fila responde la pregunta del presupuesto. Va aparte:
-          son otra unidad y mezclarlas con los kilos haría leer mal las dos. */}
-      <div className="coc-kpis" style={{ marginTop: '.7rem' }}>
-        {costo.platos != null && <TarjetaCifra rotulo="Platos servidos" valor={num(costo.platos)} nota="en este ciclo"
-          onAbrir={() => setDetalle('costo')} />}
-        <TarjetaCifra rotulo="Costo del consumo" valor={money(costo.consumo)} color="var(--danger)" nota="víveres servidos"
-          onAbrir={() => setDetalle('costo')} />
-        {costo.platos != null && (
-          <TarjetaCifra rotulo="Costo por plato" valor={costo.porPlato != null ? money(costo.porPlato) : '—'} color="var(--warning)" destacado
-            nota={costo.porPlato == null ? 'todavía no se sirvió ningún plato' : 'consumo ÷ platos'}
-            onAbrir={() => setDetalle('costo')} />
-        )}
+        <div className="coc-eq-line">
+          <button type="button" className="coc-eq-btn" onClick={() => setDetalle('saldoInicial')}>
+            <strong className="mono">{num(ec.saldoInicial)}</strong> inicial
+          </button>
+          <span>+</span>
+          <button type="button" className="coc-eq-btn" onClick={() => setDetalle('entradas')}>
+            <strong className="mono">{num(ec.entradas)}</strong> entradas
+          </button>
+          <span>=</span>
+          <button type="button" className="coc-eq-btn" onClick={() => setDetalle('disponible')}>
+            <strong className="mono">{num(ec.disponible)}</strong> disponible
+          </button>
+          <span>−</span>
+          <button type="button" className="coc-eq-btn" onClick={() => setDetalle('consumo')}>
+            <span className="coc-eq-dot" style={{ background: 'var(--brand, #ff8a00)' }} />
+            <strong className="mono">{num(ec.consumo)}</strong> consumo
+          </button>
+          <span>−</span>
+          <button type="button" className="coc-eq-btn" onClick={() => setDetalle('mermas')}>
+            <span className="coc-eq-dot" style={{ background: 'var(--danger, #f87171)' }} />
+            <strong className="mono">{num(ec.mermas)}</strong> mermas
+          </button>
+          <span>→</span>
+          <button type="button" className="coc-eq-btn" onClick={() => setDetalle('queda')}>
+            <span className="coc-eq-dot" style={{ background: 'var(--success, #34d399)' }} />
+            <strong className="mono">{num(ec.queda)}</strong> {abierto ? 'saldo' : 'saldo final'}
+          </button>
+        </div>
       </div>
 
       {ec.viveresConDiferencia > 0 && (
-        <div className="card" style={{ marginTop: '.7rem', borderColor: 'var(--warning)', padding: '.55rem .8rem', fontSize: '.83rem' }}>
-          ⚠ Según la cuenta del ciclo {abierto ? 'deberían quedar' : 'debían quedar'} <strong className="mono">{num(ec.cuenta)}</strong>
-          {ec.diferencia !== 0 ? (
-            <>
-              {' · diferencia '}
-              <strong className="mono" style={{ color: ec.diferencia < 0 ? 'var(--danger)' : 'var(--warning)' }}>
-                {ec.diferencia > 0 ? '+' : ''}{num(ec.diferencia)}
-              </strong>
-              {' en '}
-            </>
-          ) : ' · no cuadran '}
-          {ec.viveresConDiferencia} {ec.viveresConDiferencia === 1 ? 'víver' : 'víveres'}
-          {ec.diferencia === 0 && <span className="muted"> (las diferencias se compensan entre sí)</span>}
-          {/* Un solo botón lleva de la advertencia a los víveres concretos. */}
-          <button className={`btn btn-sm ${soloDif ? 'btn-primary' : 'btn-ghost'}`} style={{ marginLeft: '.5rem' }}
-            onClick={() => onSoloDif(!soloDif)}>
-            {soloDif ? '↩ Ver todos' : 'Ver solo estos'}
+        <div
+          className="coc-m-callout warn"
+          style={{ marginTop: '.75rem', marginBottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '.6rem', flexWrap: 'wrap' }}
+        >
+          <span>
+            ⚠ Saldo calculado: <strong className="mono">{num(ec.cuenta)}</strong>
+            {ec.diferencia !== 0 && (
+              <>
+                {' · diferencia '}
+                <strong className="mono" style={{ color: ec.diferencia < 0 ? 'var(--danger)' : 'var(--warning)' }}>
+                  {ec.diferencia > 0 ? '+' : ''}{num(ec.diferencia)}
+                </strong>
+              </>
+            )}
+            {' · '}{ec.viveresConDiferencia} {ec.viveresConDiferencia === 1 ? 'artículo requiere revisión' : 'artículos requieren revisión'}
+          </span>
+          <button type="button" className={`btn btn-sm ${soloDif ? 'btn-primary' : 'btn-ghost'}`} onClick={() => onSoloDif(!soloDif)}>
+            {soloDif ? '↩ Mostrar todos' : 'Ver diferencias'}
           </button>
         </div>
       )}
 
       {detalle && (
-        <DetalleCifraModal cual={detalle} items={items} ec={ec} costo={costo} abierto={abierto}
-          onClose={() => setDetalle(null)} />
+        <DetalleCifraModal cual={detalle} items={items} ec={ec} costo={costo} abierto={abierto} onClose={() => setDetalle(null)} />
       )}
-    </div>
+    </section>
   );
 }
 
-/** Una cifra del ciclo. Es un botón: se toca y se abre de dónde sale. */
-function TarjetaCifra({ rotulo, valor, nota, color, fuerte, destacado, onAbrir }: {
-  rotulo: string; valor: string; nota?: string; color?: string;
-  /** Número más grande: los dos que se miran primero (Disponible y Queda). */
-  fuerte?: boolean;
-  /** Borde de marca, como el KPI destacado del resto del sistema. */
-  destacado?: boolean;
-  onAbrir: () => void;
-}) {
-  return (
-    <button type="button" className={`card coc-kpi${destacado ? ' destacado' : ''}`} onClick={onAbrir}
-      title={`Ver de dónde sale «${rotulo}»`}>
-      <div className="coc-kpi-rotulo">{rotulo}<span className="coc-kpi-lupa" aria-hidden="true">🔎</span></div>
-      <div className="mono coc-kpi-valor" style={{ fontSize: fuerte ? '1.5rem' : '1.3rem', color }}>{valor}</div>
-      {nota && <div className="muted coc-kpi-nota">{nota}</div>}
-    </button>
-  );
-}
+/* ───────── Modal estructurado de desglose de cifra ───────── */
 
-/* ───────── El detrás de una cifra ───────── */
-
-/** Qué es cada cifra y cómo se saca, en palabras de quien maneja la cocina. */
 const EXPLICA: Record<CifraCiclo, { titulo: string; que: string; como: string }> = {
   saldoInicial: {
     titulo: 'Saldo inicial',
-    que: 'Lo que quedó en la despensa cuando cerró el mercado anterior y arrancó este.',
-    como: 'Es la foto del inventario al abrir el ciclo. No se descarta nada al cerrar: lo que queda arranca el mercado siguiente.',
+    que: 'Existencia registrada al iniciar este ciclo, trasladada desde el cierre anterior.',
+    como: 'Los movimientos previos al inicio del ciclo están incluidos dentro de este saldo.',
   },
   entradas: {
-    titulo: '+ Entradas',
-    que: 'Todo lo que entró a la despensa durante este ciclo: las compras del mercado.',
-    como: 'Suma de las entradas de inventario de víveres entre el inicio del ciclo y hoy.',
+    titulo: 'Entradas del ciclo',
+    que: 'Total de unidades ingresadas a Inventario General durante este ciclo.',
+    como: 'Incluye recepciones de órdenes de compra, compras directas y entradas manuales.',
   },
   disponible: {
-    titulo: '= Disponible',
-    que: 'Todo lo que hubo para consumir en el ciclo.',
-    como: 'Saldo inicial + entradas. Es el techo: de aquí salen las comidas y las mermas.',
+    titulo: 'Total disponible',
+    que: 'Cantidad máxima disponible para consumo dentro del ciclo.',
+    como: 'Se obtiene sumando el saldo inicial más las entradas registradas en el período.',
   },
   consumo: {
-    titulo: '− Consumo',
-    que: 'Lo que se sirvió en comidas: desayuno, almuerzo y cena.',
-    como: 'Suma de los víveres de los movimientos de cocina del ciclo. Es lo único que entra en el costo por plato.',
+    titulo: 'Consumo servido',
+    que: 'Unidades descontadas en desayunos, almuerzos y cenas del ciclo.',
+    como: 'Es el único componente que integra el cálculo del costo por plato.',
   },
   mermas: {
-    titulo: '− Mermas / salidas',
-    que: 'Lo que bajó del inventario sin ser comida servida: dañado, ajustes a la baja y traslados.',
-    como: 'Resta en la cuenta a la vista, pero NO entra en el costo del consumo ni en el costo por plato.',
+    titulo: 'Mermas y salidas',
+    que: 'Disminuciones de inventario distintas al consumo de comidas: daños, ajustes negativos y traslados.',
+    como: 'Se registran por separado para no alterar el costo por plato.',
   },
   queda: {
-    titulo: 'Queda en inventario',
-    que: 'Lo que hay ahora mismo en la despensa, según el inventario.',
-    como: 'Es el stock real, no el resultado de la resta. Si no coincide con disponible − consumo − mermas, el panel avisa y muestra en cuáles víveres.',
+    titulo: 'Saldo en inventario',
+    que: 'Existencia actual registrada en Inventario General.',
+    como: 'Corresponde al stock real del sistema. Si difiere del saldo calculado, el panel identifica los artículos afectados.',
   },
 };
 
@@ -195,61 +267,67 @@ function DetalleCifraModal({ cual, items, ec, costo, abierto, onClose }: {
 
   if (cual === 'costo') {
     return (
-      <Modal title="💲 Lo que costó dar de comer" size="md" onClose={onClose}>
-        <p style={{ marginTop: 0 }}>
-          La cuenta de arriba se lee en <strong>unidades</strong> y sirve para cuadrar la despensa.
-          Esta fila responde otra pregunta: <strong>cuánto costó</strong>.
-        </p>
-        <div className="coc-kpis" style={{ marginBottom: '.8rem' }}>
-          <div className="card" style={{ padding: '.6rem .75rem' }}>
-            <div className="coc-kpi-rotulo">Platos servidos</div>
-            <div className="mono coc-kpi-valor" style={{ fontSize: '1.3rem' }}>{costo.platos != null ? num(costo.platos) : '—'}</div>
-            <div className="muted coc-kpi-nota">raciones cargadas en las comidas del ciclo</div>
+      <Modal title="💲 Cálculo de costo por plato" size="md" onClose={onClose}>
+        <div className="coc-m-stats c3">
+          <div className="coc-m-stat">
+            <div className="coc-m-stat-lbl">Consumo servido</div>
+            <div className="coc-m-stat-val" style={{ color: 'var(--brand, #ff8a00)' }}>{money(costo.consumo)}</div>
+            <div className="coc-m-stat-sub">costo de artículos servidos</div>
           </div>
-          <div className="card" style={{ padding: '.6rem .75rem' }}>
-            <div className="coc-kpi-rotulo">Costo del consumo</div>
-            <div className="mono coc-kpi-valor" style={{ fontSize: '1.3rem', color: 'var(--danger)' }}>{money(costo.consumo)}</div>
-            <div className="muted coc-kpi-nota">los víveres servidos, al precio del inventario</div>
+          <div className="coc-m-stat">
+            <div className="coc-m-stat-lbl">Platos servidos</div>
+            <div className="coc-m-stat-val">{costo.platos != null ? num(costo.platos) : '—'}</div>
+            <div className="coc-m-stat-sub">raciones registradas</div>
           </div>
-          <div className="card" style={{ padding: '.6rem .75rem', borderColor: 'var(--brand, #ff8a00)' }}>
-            <div className="coc-kpi-rotulo">Costo por plato</div>
-            <div className="mono coc-kpi-valor" style={{ fontSize: '1.3rem', color: 'var(--warning)' }}>
+          <div className="coc-m-stat" style={{ borderColor: 'var(--brand, #ff8a00)' }}>
+            <div className="coc-m-stat-lbl">Costo por plato</div>
+            <div className="coc-m-stat-val" style={{ color: 'var(--success, #34d399)' }}>
               {costo.porPlato != null ? money(costo.porPlato) : '—'}
             </div>
-            <div className="muted coc-kpi-nota">costo del consumo ÷ platos servidos</div>
+            <div className="coc-m-stat-sub">consumo ÷ platos</div>
           </div>
         </div>
-        <p className="muted" style={{ marginBottom: 0, fontSize: '.85rem' }}>
-          Las <strong>mermas y salidas no entran aquí</strong>: lo dañado, los ajustes y los traslados no son comida
-          servida, así que no encarecen el plato. {costo.platos == null && 'Este mercado es anterior a que se guardaran los platos del ciclo, por eso no hay costo por plato.'}
-        </p>
+        <div className="coc-m-callout info" style={{ marginBottom: 0 }}>
+          Las <strong>mermas y salidas de inventario</strong> se registran por separado y no afectan el costo por plato.
+          {costo.platos == null && ' Este ciclo no posee registro de platos por ser anterior a esa función.'}
+        </div>
       </Modal>
     );
   }
 
   const x = EXPLICA[cual];
-  const titulo = cual === 'queda' && !abierto ? 'Quedó en inventario' : x.titulo;
+  const titulo = cual === 'queda' && !abierto ? 'Saldo al cierre' : x.titulo;
   return (
     <Modal title={`🧮 ${titulo}`} size="lg" onClose={onClose}>
-      <p style={{ marginTop: 0 }}>{x.que}</p>
-      <p className="muted" style={{ fontSize: '.85rem' }}>{x.como}</p>
+      <div className="coc-m-stats c2">
+        <div className="coc-m-stat">
+          <div className="coc-m-stat-lbl">Total del ciclo</div>
+          <div className="coc-m-stat-val">{num(ec[cual])}</div>
+          <div className="coc-m-stat-sub">unidades acumuladas</div>
+        </div>
+        <div className="coc-m-stat">
+          <div className="coc-m-stat-lbl">Artículos incluidos</div>
+          <div className="coc-m-stat-val">{num(filas.length)}</div>
+          <div className="coc-m-stat-sub">con saldo en este concepto</div>
+        </div>
+      </div>
 
-      <div className="card" style={{ padding: '.55rem .8rem', marginBottom: '.7rem' }}>
-        <span className="muted" style={{ fontSize: '.72rem', textTransform: 'uppercase', letterSpacing: '.05em' }}>Total del ciclo</span>
-        <div className="mono" style={{ fontSize: '1.4rem', fontWeight: 800 }}>{num(ec[cual])}</div>
-        <div className="muted" style={{ fontSize: '.75rem' }}>{num(filas.length)} {filas.length === 1 ? 'víver aporta' : 'víveres aportan'} a esta cifra</div>
+      <div className="coc-m-callout info">
+        <strong>{x.que}</strong> {x.como}
       </div>
 
       {filas.length === 0 ? (
-        <p className="muted" style={{ margin: 0 }}>Ningún víver aporta a esta cifra en el ciclo.</p>
+        <p className="muted" style={{ margin: 0 }}>No existen artículos con movimiento en este concepto.</p>
       ) : (
         <div className="table-wrap" style={{ maxHeight: 360, overflow: 'auto' }}>
-          <table className="table" style={{ fontSize: '.85rem' }}>
-            <thead><tr>
-              <th>Víver</th>
-              <th style={{ textAlign: 'right' }}>Cantidad</th>
-              <th style={{ textAlign: 'right' }}>Parte</th>
-            </tr></thead>
+          <table className="table" style={{ fontSize: '.84rem' }}>
+            <thead>
+              <tr>
+                <th>Artículo</th>
+                <th style={{ textAlign: 'right' }}>Cantidad</th>
+                <th style={{ textAlign: 'right' }}>Participación</th>
+              </tr>
+            </thead>
             <tbody>
               {filas.map((r) => (
                 <tr key={r.producto_id}>
@@ -268,36 +346,33 @@ function DetalleCifraModal({ cual, items, ec, costo, abierto, onClose }: {
   );
 }
 
-/* ───────── CAPA 2 · Qué se quiere mirar ───────── */
+/* ───────── Selector de vistas (compatibilidad) ───────── */
 
-/* Tres interruptores en vez de cuatro botones (28/09/2026, pedido del usuario).
-   «Ambos» dejó de ser una opción aparte: encender Disponible y Movimientos a la vez
-   ES ambos, que es como se piensa al mirar la pantalla. Cada uno dice qué prende. */
 const INTERRUPTORES: { vista: InterruptorVista; icono: string; titulo: string; que: string }[] = [
-  { vista: 'disponible', icono: '📋', titulo: 'Disponible', que: 'Qué hay de cada víver y cuánto queda' },
-  { vista: 'movimientos', icono: '🧾', titulo: 'Movimientos', que: 'Entradas, traslados, consumos y mermas' },
-  // 21/09/2026: el control de distribución vive aquí, no en una
-  // pantalla aparte, porque mira el mismo ciclo que las otras dos vistas.
-  { vista: 'distribucion', icono: '📊', titulo: 'Distribución', que: 'Consumo por día, lote de compra y reorden' },
+  { vista: 'disponible', icono: '📋', titulo: 'Existencias', que: 'Saldo y conciliación por artículo' },
+  { vista: 'movimientos', icono: '🧾', titulo: 'Movimientos', que: 'Entradas, salidas, consumos y mermas' },
+  { vista: 'distribucion', icono: '📊', titulo: 'Sugerencia de compra', que: 'Consumo diario y nivel de reposición' },
 ];
 
 export function SelectorVista({ vista, onElegir }: { vista: VistaMercado; onElegir: (v: VistaMercado) => void }) {
-  // Lo último que se miraba antes de Distribución: al apagarla se vuelve ahí y no a
-  // una vista cualquiera. Se guarda en el render porque no debe provocar otro.
   const previa = useRef<VistaMercado>(vista === 'distribucion' ? 'disponible' : vista);
   if (vista !== 'distribucion') previa.current = vista;
 
   return (
-    <div className="coc-vistas" role="group" aria-label="Qué mirar del mercado">
+    <div className="coc-vistas" role="group" aria-label="Vistas del mercado">
       {INTERRUPTORES.map((it) => {
         const on = vistaEncendida(vista, it.vista);
-        // Apagar el último encendido dejaría la pantalla en blanco: se avisa en vez de hacerlo.
         const ultimo = on && it.vista !== 'distribucion' && alternarVista(vista, it.vista, previa.current) === vista;
         return (
-          <button key={it.vista} type="button" role="switch" aria-checked={on} aria-label={`${it.titulo}: ${it.que}`}
+          <button
+            key={it.vista}
+            type="button"
+            role="switch"
+            aria-checked={on}
+            aria-label={`${it.titulo}: ${it.que}`}
             className={`coc-vista${on ? ' on' : ''}${ultimo ? ' ultimo' : ''}`}
-            title={ultimo ? 'Es lo único encendido: enciende otra vista antes de apagar esta' : `${on ? 'Apagar' : 'Encender'} ${it.titulo}`}
-            onClick={() => onElegir(alternarVista(vista, it.vista, previa.current))}>
+            onClick={() => onElegir(alternarVista(vista, it.vista, previa.current))}
+          >
             <span className="coc-vista-txt">
               <span className="coc-vista-titulo">{it.icono} {it.titulo}</span>
               <span className="coc-vista-que">{it.que}</span>
@@ -310,27 +385,24 @@ export function SelectorVista({ vista, onElegir }: { vista: VistaMercado; onEleg
   );
 }
 
-/* ───────── CAPA 3 · Disponible a consumir ───────── */
+/* ───────── Tabla de existencias y conciliación ───────── */
 
-const sinTildes = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-export function TablaDisponible({ items, soloDif, onSoloDif, onElegir, alCierre = false, maxHeight = 420 }: {
+export function TablaDisponible({ items, soloDif, onSoloDif, onElegir, alCierre = false, maxHeight = 460 }: {
   items: ResumenViver[];
   soloDif: boolean;
   onSoloDif: (activar: boolean) => void;
-  /** Tocar un víver abre su detalle. Sin esto, la tabla es de solo lectura. */
   onElegir?: (r: ResumenViver) => void;
-  /** Un ciclo ya cerrado: los verbos van en pasado y la última columna es «Quedó». */
   alCierre?: boolean;
   maxHeight?: number | string;
 }) {
-  const [verQuietos, setVerQuietos] = useState(false);
-  // Buscador (13/10/2026): busca en TODOS los víveres del mercado, también en los que no se movieron.
+  const [verSinMov, setVerSinMov] = useState(false);
   const [busca, setBusca] = useState('');
   const q = sinTildes(busca.trim());
   const { filas: todas, quietosOcultables, difPorProducto } = useMemo(
-    () => filasDisponible(items, { verQuietos: verQuietos || !!q, soloDif }),
-    [items, verQuietos, soloDif, q],
+    () => filasDisponible(items, { verQuietos: verSinMov || !!q, soloDif }),
+    [items, verSinMov, soloDif, q],
   );
   const filas = useMemo(
     () => (q ? todas.filter((r) => sinTildes(`${r.nombre} ${r.sku ?? ''}`).includes(q)) : todas),
@@ -339,88 +411,132 @@ export function TablaDisponible({ items, soloDif, onSoloDif, onElegir, alCierre 
 
   return (
     <div className="card" style={{ marginBottom: '.9rem' }}>
-      <div className="card-title" style={{ marginBottom: '.5rem' }}>
-        Disponible a consumir{' '}
-        <span className="muted" style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>
-          · saldo inicial + entradas − consumos − mermas{onElegir ? ' · toca un víver para el detalle' : ''}
-        </span>
-      </div>
-
-      <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap', marginBottom: '.5rem' }}>
-        <input id="coc-disponible-buscar" className="input" type="search" value={busca} onChange={(e) => setBusca(e.target.value)}
-          placeholder="🔍 Buscar víver o código…" aria-label="Buscar víver" autoComplete="off" style={{ flex: '1 1 220px', maxWidth: 360 }} />
-        {q && <span className="muted" style={{ fontSize: '.8rem' }}>{filas.length} de {items.length}</span>}
-      </div>
-
-      {/* Una tabla filtrada que no lo dice se lee como si fuera todo el mercado. El aviso
-          lleva su propia salida, para no tener que volver a la tira de arriba. */}
-      {soloDif && (
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap', marginBottom: '.5rem', padding: '.4rem .6rem',
-          borderLeft: '3px solid var(--warning)', background: 'var(--bg-2, rgba(255,255,255,.03))', borderRadius: 'var(--r-sm, 4px)', fontSize: '.79rem',
-        }}>
-          <span style={{ color: 'var(--warning)' }}>
-            Mostrando solo los <strong>{filas.length}</strong> víveres que no cuadran, de {items.length}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap', marginBottom: '.65rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
+          <strong style={{ fontSize: '.9rem' }}>Existencias y conciliación con Inventario</strong>
+          <span className="coc-st coc-st-muted">
+            {filas.length} de {items.length} artículos
           </span>
-          <button className="btn btn-sm btn-ghost" onClick={() => onSoloDif(false)}>↩ Ver todos</button>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
+          <input
+            id="coc-disponible-buscar"
+            className="input"
+            type="search"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="🔍 Buscar artículo o código…"
+            aria-label="Buscar artículo"
+            autoComplete="off"
+            style={{ width: 240, maxWidth: '100%' }}
+          />
+          {!soloDif && !q && quietosOcultables > 0 && (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setVerSinMov((v) => !v)}>
+              {verSinMov ? 'Ocultar sin movimiento' : `Mostrar sin movimiento (${quietosOcultables})`}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {soloDif && (
+        <div
+          className="coc-m-callout warn"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '.5rem', flexWrap: 'wrap', marginBottom: '.65rem' }}
+        >
+          <span>Mostrando únicamente los <strong>{filas.length}</strong> artículos con diferencia de saldo (de {items.length}).</span>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onSoloDif(false)}>↩ Mostrar todos</button>
         </div>
       )}
 
       {!filas.length ? (
         <p className="muted" style={{ margin: 0 }}>
           {q
-            ? `Ningún víver coincide con «${busca.trim()}».`
+            ? `No hay artículos que coincidan con «${busca.trim()}».`
             : soloDif
-            ? 'Ya no queda ningún víver descuadrado: la cuenta del ciclo y el inventario coinciden.'
-            : items.length ? 'Ningún víver se movió en este mercado todavía.' : 'Sin víveres en este mercado todavía.'}
+              ? 'No existen diferencias de saldo: el saldo calculado coincide con Inventario General.'
+              : items.length
+                ? 'No hay artículos con movimiento en este ciclo.'
+                : 'No existen artículos registrados en este ciclo.'}
         </p>
       ) : (
         <div className="table-wrap" style={{ maxHeight, overflowY: 'auto' }}>
           <table className="table" style={{ fontSize: '.83rem' }}>
-            <thead><tr>
-              <th>Víver</th>
-              <th style={{ textAlign: 'right' }}>Saldo inicial</th>
-              <th style={{ textAlign: 'right' }}>Entradas</th>
-              <th style={{ textAlign: 'right' }}>Disponible</th>
-              <th style={{ textAlign: 'right' }}>Consumido</th>
-              <th style={{ textAlign: 'right' }} title="Salidas que no son comidas: pérdidas, salidas manuales, ajustes a la baja, traslados">Mermas / salidas</th>
-              <th style={{ textAlign: 'right' }}>{alCierre ? 'Quedó' : 'Queda'}</th>
-            </tr></thead>
+            <thead>
+              <tr>
+                <th>Artículo</th>
+                <th style={{ textAlign: 'right' }}>Inicial</th>
+                <th style={{ textAlign: 'right' }}>+ Entradas</th>
+                <th style={{ textAlign: 'right' }}>Disponible</th>
+                <th style={{ textAlign: 'right' }}>− Consumo</th>
+                <th style={{ textAlign: 'right' }} title="Bajas por daño, salidas manuales, ajustes negativos o traslados">− Mermas</th>
+                <th style={{ textAlign: 'right' }}>{alCierre ? 'Saldo al cierre' : 'Saldo inv.'}</th>
+                <th>Conciliación</th>
+              </tr>
+            </thead>
             <tbody>
               {filas.map((r) => {
                 const dif = difPorProducto.get(r.producto_id);
                 const unidad = r.unidad ?? '';
+                const pct = r.disponible > 0 ? Math.max(0, Math.min(100, (r.queda / r.disponible) * 100)) : 0;
+                const fill = pct <= 15 ? 'var(--danger, #f87171)' : pct <= 35 ? 'var(--warning, #f59e0b)' : 'var(--success, #34d399)';
                 return (
-                  // El Fragment lleva la key: la fila y su sub-línea de diferencia son dos <tr>.
                   <Fragment key={r.producto_id}>
-                    <tr className={onElegir ? 'row-selectable' : undefined}
+                    <tr
+                      className={onElegir ? 'row-selectable' : undefined}
                       style={{ cursor: onElegir ? 'pointer' : undefined, ...(dif ? { borderLeft: '3px solid var(--warning)' } : {}) }}
                       onClick={onElegir ? () => onElegir(r) : undefined}
                       onKeyDown={onElegir ? (e) => { if (e.key === 'Enter') onElegir(r); } : undefined}
                       tabIndex={onElegir ? 0 : undefined}
-                      title={onElegir ? 'Ver saldo, entradas y consumos' : undefined}>
-                      {/* La unidad va UNA vez, con el nombre: repetida en cada celda partía los números. */}
+                      title={onElegir ? 'Ver balance y movimientos del artículo' : undefined}
+                    >
                       <td>
-                        {r.nombre}{' '}
-                        {unidad && <span className="muted mono" style={{ fontSize: '.72rem' }}>{unidad}</span>}
-                        {' '}{r.sku && <span className="dim mono" style={{ fontSize: '.7rem' }}>{r.sku}</span>}
+                        <strong>{r.nombre}</strong>
+                        <div className="muted mono" style={{ fontSize: '.7rem' }}>
+                          {r.sku}{unidad ? ` · ${unidad}` : ''}
+                        </div>
                       </td>
                       <td className="mono" style={{ textAlign: 'right' }}>{cifra(r.saldo_inicial)}</td>
-                      <td className="mono" style={{ textAlign: 'right', color: r.entradas ? 'var(--primary-3, #2ecc71)' : undefined }}>{r.entradas ? `+${num(r.entradas)}` : '·'}</td>
+                      <td className="mono" style={{ textAlign: 'right', color: r.entradas ? 'var(--success, #34d399)' : undefined }}>
+                        {r.entradas ? `+${num(r.entradas)}` : '·'}
+                      </td>
                       <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>{cifra(r.disponible)}</td>
-                      <td className="mono" style={{ textAlign: 'right', color: r.consumo ? 'var(--danger)' : undefined }}>{r.consumo ? `−${num(r.consumo)}` : '·'}</td>
-                      <td className="mono" style={{ textAlign: 'right', color: r.mermas ? 'var(--warning)' : undefined }}>{r.mermas ? `−${num(r.mermas)}` : '·'}</td>
-                      <td className="mono" style={{ textAlign: 'right', fontWeight: 800, color: r.queda <= 0 ? 'var(--danger)' : 'var(--primary-3, #2ecc71)' }}>{num(r.queda)}</td>
+                      <td className="mono" style={{ textAlign: 'right', color: r.consumo ? 'var(--brand, #ff8a00)' : undefined }}>
+                        {r.consumo ? `−${num(r.consumo)}` : '·'}
+                      </td>
+                      <td className="mono" style={{ textAlign: 'right', color: r.mermas ? 'var(--danger, #f87171)' : undefined }}>
+                        {r.mermas ? `−${num(r.mermas)}` : '·'}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <span className="coc-lvl-wrap">
+                          <span className="mono" style={{ fontWeight: 800, color: r.queda <= 0 ? 'var(--danger)' : undefined }}>
+                            {num(r.queda)}
+                          </span>
+                          {r.disponible > 0 && (
+                            <span className="coc-lvl-track" title={`${Math.round(pct)}% respecto al disponible`}>
+                              <span className="coc-lvl-fill" style={{ width: `${pct}%`, background: fill }} />
+                            </span>
+                          )}
+                        </span>
+                      </td>
+                      <td>
+                        {dif ? (
+                          <span className="coc-st coc-st-danger">
+                            Dif. {dif.diferencia > 0 ? '+' : ''}{num(dif.diferencia)}
+                          </span>
+                        ) : (
+                          <span className="coc-st coc-st-ok">✓ Conciliado</span>
+                        )}
+                      </td>
                     </tr>
-                    {/* La diferencia se dice con números y palabras, no solo con el color. */}
                     {dif && (
                       <tr style={{ borderLeft: '3px solid var(--warning)' }}>
-                        <td colSpan={7} style={{ paddingTop: 0, fontSize: '.76rem' }}>
+                        <td colSpan={8} style={{ paddingTop: 0, fontSize: '.75rem' }}>
                           <span style={{ color: 'var(--warning)' }}>
-                            ⚠ la cuenta del ciclo {alCierre ? 'daba' : 'da'} <strong className="mono">{num(dif.cuenta)}</strong>
+                            Saldo calculado: <strong className="mono">{num(dif.cuenta)}</strong>
                           </span>
-                          {' · '}{dif.diferencia < 0 ? (alCierre ? 'faltaban' : 'faltan') : (alCierre ? 'sobraban' : 'sobran')}{' '}
-                          <strong className="mono">{num(Math.abs(dif.diferencia))}</strong>{unidad ? ` ${unidad.toLowerCase()}` : ''}
+                          {' · diferencia: '}
+                          <strong className="mono">{dif.diferencia > 0 ? '+' : ''}{num(dif.diferencia)}</strong>
+                          {unidad ? ` ${unidad.toLowerCase()}` : ''}
                           <span className="dim" style={{ display: 'block', marginTop: '.1rem' }}>↳ {explicarDiferencia(dif.diferencia)}</span>
                         </td>
                       </tr>
@@ -431,14 +547,6 @@ export function TablaDisponible({ items, soloDif, onSoloDif, onElegir, alCierre 
             </tbody>
           </table>
         </div>
-      )}
-
-      {/* Los que no se movieron no desaparecen: su stock sigue siendo real. Con el filtro
-          encendido el botón no va: contradiría al filtro. */}
-      {!soloDif && !q && quietosOcultables > 0 && (
-        <button className="btn btn-sm btn-ghost" style={{ marginTop: '.5rem' }} onClick={() => setVerQuietos((v) => !v)}>
-          {verQuietos ? `Ocultar los ${quietosOcultables} que no se movieron` : `Ver los ${quietosOcultables} víveres que no se movieron`}
-        </button>
       )}
     </div>
   );
