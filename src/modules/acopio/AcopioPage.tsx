@@ -62,6 +62,7 @@ export function AcopioPage() {
 
   const [productos, setProductos] = useState<Producto[]>([]);
   const [cajas, setCajas] = useState<CajaCierre[]>([]);
+  const [cajasLeidas, setCajasLeidas] = useState(false);
   const [entrantes, setEntrantes] = useState<TransferenciaInter[]>([]);
   const [gastosPorAceptar, setGastosPorAceptar] = useState<GastoPorAceptar[]>([]);
   // Contratos de producción ACTIVOS — se incluyen como referencia en la foto del cierre.
@@ -104,7 +105,8 @@ export function AcopioPage() {
   // Filas actuales de la tabla (para tomar la foto exacta al cerrar la caja).
   const [filasActuales, setFilasActuales] = useState<FilaMov[]>([]);
   const navigate = useNavigate();
-  const onResumenAcopio = useCallback((r: ResumenAcopio) => { setResumen(r); }, []);
+  const [falloResumen, setFalloResumen] = useState<string | null>(null);
+  const [resumenLeido, setResumenLeido] = useState<string | null>(null);
   const onFilasAcopio = useCallback((f: FilaMov[]) => { setFilasActuales(f); }, []);
 
   // Tendencia de la TASA: ▲ verde si subió, ▼ rojo si bajó (vs. el último valor visto).
@@ -132,6 +134,7 @@ export function AcopioPage() {
     ]);
     setProductos(ps);
     setCajas(cjs);
+    setCajasLeidas(true);
     setEntrantes(ent);
     setContratosActivos(cts.filter((c) => c.estado === 'activo'));
     setGastosPorAceptar(gpa);
@@ -146,6 +149,14 @@ export function AcopioPage() {
 
   // Caja a la que se asocian los movimientos nuevos (la ACTUALMENTE ABIERTA).
   const cajaActual = useMemo(() => cajas.find((c) => c.estado === 'abierta') ?? cajas[0] ?? null, [cajas]);
+  const claveCaja = cajaActual?.id ?? '';
+  const resumenListo = (cajasLeidas) && resumenLeido === claveCaja;
+  const onResumenAcopio = useCallback((r: ResumenAcopio) => {
+    setResumen(r);
+    setResumenLeido(claveCaja);
+    setFalloResumen(null);
+  }, [claveCaja]);
+  const onErrorResumen = useCallback(() => setFalloResumen(claveCaja), [claveCaja]);
 
   // CIERRE de caja: congela la caja actual (movimientos + saldos de las tarjetas) en
   // histórico y abre una nueva que arranca con el saldo acumulado (USD como movimiento
@@ -219,7 +230,7 @@ export function AcopioPage() {
             onClick={() => setVerReporteDia(true)}
             onConfigClick={recJornada.puedeConfigurar ? () => setVerConfigAviso(true) : undefined}
           />
-          {canWrite && <button className="btn btn-ghost" onClick={() => { proximoNumeroCaja().then(setNumeroCierre).catch(() => setNumeroCierre('')); setConfirmarCierre(true); }} title="Cierra la caja actual y abre una nueva con el saldo acumulado">🔒 Cerrar caja</button>}
+          {canWrite && <button className="btn btn-ghost" disabled={!resumenListo} onClick={() => { proximoNumeroCaja().then(setNumeroCierre).catch(() => setNumeroCierre('')); setConfirmarCierre(true); }} title="Cierra la caja actual y abre una nueva con el saldo acumulado">🔒 Cerrar caja</button>}
           <label className="switch-inline" title="Mostrar u ocultar la lista de movimientos del centro de acopio">
             <span className="switch">
               <input type="checkbox" checked={listar} onChange={(e) => setListar(e.target.checked)} />
@@ -240,6 +251,7 @@ export function AcopioPage() {
       {/* Tarjetas del centro (como en MGG): tasa del material, USD entregados, facturados, saldo de
           caja, saldo en Kg, gastos (con la nómina) y traspaso de caja. El resto de columnas del Excel
           (Kg cerrados, inversión, Kg recibidos…) sigue en la tabla de movimientos y en el cierre. */}
+      {falloResumen === claveCaja ? <p role="alert">No se pudieron cargar los saldos del centro de costo.</p> : !resumenListo ? <CargaModulo tipo="tarjetas" etiqueta="Cargando saldos del centro de costo…" /> : (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.25rem' }}>
         <div className="card" style={{ borderColor: 'var(--primary)', background: 'linear-gradient(135deg, var(--surface-2), var(--surface))' }}>
           <div className="card-title"><span>💲 Tasa actual del material</span></div>
@@ -268,9 +280,10 @@ export function AcopioPage() {
         <div className="card"><div className="card-title"><span>Gastos</span></div><div style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--danger)' }} className="mono">{money((Number(resumen.gastos) || 0) + (Number(resumen.nominas) || 0))}</div><div className="muted" style={{ fontSize: '.72rem' }}>incluye la nómina</div></div>
         <div className="card"><div className="card-title"><span>Traspaso de caja</span></div><div style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--primary-3)' }} className="mono">{money(Number(resumen.traslado) || 0)}</div><div className="muted" style={{ fontSize: '.72rem' }}>sumatoria de la columna Traspaso de Caja</div></div>
       </div>
+      )}
       {/* Lista de movimientos del centro de acopio (contratos cerrados se reflejan aquí).
           Se muestra solo con el switch «Listar movimientos»; aun oculta, alimenta las tarjetas. */}
-      <MovimientosAcopioView onResumen={onResumenAcopio} onFilas={onFilasAcopio} visible={listar} caja={cajaActual} />
+      {cajasLeidas && <MovimientosAcopioView key={claveCaja} onResumen={onResumenAcopio} onErrorResumen={onErrorResumen} onFilas={onFilasAcopio} visible={listar} caja={cajaActual} />}
 
       {categorias && <CategoriasModal canWrite={canWrite} onClose={() => setCategorias(false)} />}
 

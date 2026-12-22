@@ -1,3 +1,4 @@
+import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useState } from 'react';
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
 import { Modal } from '@/shared/ui/Modal';
@@ -65,6 +66,7 @@ export function RecepcionGeneral({
   const [checks, setChecks] = useState<Record<string, boolean>>({});
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [mostrarCeros, setMostrarCeros] = useState(false);
+  const [cargandoCierres, setCargandoCierres] = useState(true);
   const [cierres, setCierres] = useState<CierreRecepcion[]>([]);
   const [cierreSelId, setCierreSelId] = useState<string>('');
   const [aReabrir, setAReabrir] = useState<CierreRecepcion | null>(null);
@@ -75,6 +77,7 @@ export function RecepcionGeneral({
 
   useEffect(() => {
     let cancel = false;
+    setCargandoCierres(true);
     listCierres()
       .then((cs) => {
         if (cancel) return;
@@ -84,7 +87,8 @@ export function RecepcionGeneral({
           setCierreSelId(cs[0].id);
         }
       })
-      .catch(() => { /* no crítico */ });
+      .catch(() => { /* no crítico */ })
+      .finally(() => { if (!cancel) setCargandoCierres(false); });
     return () => { cancel = true; };
   }, [hayActivas]);
 
@@ -106,6 +110,7 @@ export function RecepcionGeneral({
     mostrarCeros,
   ).sort((a, b) => b.fecha_hora.localeCompare(a.fecha_hora));
   const t = totalesRecepcion(visibles);
+  const esperandoResumen = cargandoCierres && !hayActivas;
   const sinDatos = !visibles.some((f) => f.tieneDatos);
 
   async function verPdf() {
@@ -155,12 +160,12 @@ export function RecepcionGeneral({
         )}
         <button
           className="btn btn-ghost"
-          disabled={sinDatos}
+          disabled={esperandoResumen || sinDatos}
           onClick={() => setMensaje(whatsappResumenRecepcion(tituloRecepcionGeneral([numeroEfectivo]), visibles))}
         >
           💬 Resumen por WhatsApp
         </button>
-        <button className="btn btn-primary" disabled={sinDatos} onClick={() => void verPdf()}>↓ PDF (vista previa)</button>
+        <button className="btn btn-primary" disabled={esperandoResumen || sinDatos} onClick={() => void verPdf()}>↓ PDF (vista previa)</button>
       </>
     }>
       {/* Selector de recepción: En curso vs Histórico de recepciones cerradas */}
@@ -190,6 +195,7 @@ export function RecepcionGeneral({
         </div>
       )}
 
+      {esperandoResumen ? <CargaModulo tipo="tarjetas" etiqueta="Cargando resumen de la recepción cerrada…" /> : <>
       <details className="card" style={{ marginBottom: '1rem' }}>
         <summary style={{ cursor: 'pointer', fontWeight: 700, marginBottom: '.65rem' }}>
           Procedencias para mostrar <span className="badge">{visibles.length} de {filasEfectivas.length}</span>
@@ -253,8 +259,10 @@ export function RecepcionGeneral({
         ) : <p className="hint muted">Sin recepciones en el historial.</p>}
       </section>
 
+      </>}
+
       {/* Histórico global de recepciones cerradas */}
-      {cierres.length > 0 && (
+      {cargandoCierres ? <CargaModulo tipo="tabla" etiqueta="Cargando histórico de recepciones…" /> : cierres.length > 0 && (
         <section className="card" style={{ marginTop: '1rem' }}>
           <div className="card-title"><span>🔒 Histórico de recepciones cerradas ({cierres.length})</span></div>
           <div className="table-wrap">

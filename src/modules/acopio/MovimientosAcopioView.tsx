@@ -26,8 +26,8 @@ export type { ResumenAcopio } from './movimientosAcopioCalc';
  * Incluye filtros (estilo Tesorería) y reportes PDF / Excel / correo.
  */
 
-export function MovimientosAcopioView({ onResumen, onFilas, visible = true, caja = null, esHistorico = false }: {
-  onResumen?: (r: ResumenAcopio) => void;
+export function MovimientosAcopioView({ onResumen, onErrorResumen, onFilas, visible = true, caja = null, esHistorico = false }: {
+  onResumen?: (r: ResumenAcopio) => void; onErrorResumen?: () => void;
   onFilas?: (filas: FilaMov[]) => void;
   visible?: boolean;
   /** Caja a la que se scopea la vista (la ABIERTA en la página; una cerrada en el histórico). */
@@ -46,6 +46,8 @@ export function MovimientosAcopioView({ onResumen, onFilas, visible = true, caja
   const [costoClases, setCostoClases] = useState<CostoClase[]>([]);
   const [editMov, setEditMov] = useState<CajaMovimiento | null>(null);
   const [loading, setLoading] = useState(true);
+  const [errorCarga, setErrorCarga] = useState(false);
+  useEffect(() => { if (errorCarga) onErrorResumen?.(); }, [errorCarga, onErrorResumen]);
   // Filtros (estilo Tesorería).
   const [fTexto, setFTexto] = useState('');
   const [fDesde, setFDesde] = useState('');
@@ -63,7 +65,7 @@ export function MovimientosAcopioView({ onResumen, onFilas, visible = true, caja
   useEffect(() => {
     let cancel = false;
     setLoading(true);
-    recargar().catch((e) => { if (!cancel) toast(e instanceof Error ? e.message : 'Error al cargar movimientos', 'error'); })
+    recargar().catch((e) => { if (!cancel) { setErrorCarga(true); toast(e instanceof Error ? e.message : 'Error al cargar movimientos', 'error'); } })
       .finally(() => { if (!cancel) setLoading(false); });
     return () => { cancel = true; };
   }, [recargar]);
@@ -95,8 +97,8 @@ export function MovimientosAcopioView({ onResumen, onFilas, visible = true, caja
 
   // Reflejamos en las tarjetas de la página el MISMO resumen que alimenta la tabla,
   // y exponemos las filas (para que el cierre tome la foto exacta de lo mostrado).
-  useEffect(() => { onResumen?.(resumenScope); }, [resumenScope, onResumen]);
-  useEffect(() => { onFilas?.(filas); }, [filas, onFilas]);
+  useEffect(() => { if (!loading && !errorCarga) onResumen?.(resumenScope); }, [resumenScope, onResumen, loading, errorCarga]);
+  useEffect(() => { if (!loading && !errorCarga) onFilas?.(filas); }, [filas, onFilas, loading, errorCarga]);
 
   // Totales de la vista (para la fila de totales de la tabla, respeta el filtro).
   const totUsdEntregadoVista = mostradas.reduce((a, f) => a + (f.usdEntregado ?? 0), 0);
@@ -148,7 +150,7 @@ export function MovimientosAcopioView({ onResumen, onFilas, visible = true, caja
         <button className="btn btn-ghost btn-sm" disabled={!mostradas.length} onClick={() => setCorreoOpen(true)}>✉ Correo</button>
       </div>
 
-      {loading ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : !filas.length ? (
+      {loading ? <CargaModulo tipo="tabla" etiqueta={"Cargando…"} /> : errorCarga ? <p role="alert">No se pudieron cargar los movimientos.</p> : !filas.length ? (
         <EmptyState message="Sin movimientos. Al cerrar un contrato de producción, se reflejará aquí." icon="📋" />
       ) : (
         <>

@@ -1,4 +1,4 @@
-import { CargaModulo } from '@/shared/ui/CargaModulo';
+import { CargaEnLinea, CargaModulo } from '@/shared/ui/CargaModulo';
 import { Quien } from '@/shared/ui/Quien';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -662,11 +662,11 @@ export function CocinaPage() {
             onClick={() => elegirTab('comidas', undefined, { scroll: true })}
           >
             <span className="coc-triage-n" style={{ color: 'var(--primary)' }}>
-              {movsBase.length}
+              {loading ? <CargaEnLinea etiqueta="Cargando cantidad de comidas…" /> : movsBase.length}
             </span>
             <div className="coc-triage-meta">
               <div className="coc-triage-lbl">Comidas del ciclo</div>
-              <div className="coc-triage-sub">{num(movsBase.reduce((a, m) => a + (Number(m.platos) || 0), 0))} platos registrados</div>
+              <div className="coc-triage-sub">{!loading && `${num(movsBase.reduce((a, m) => a + (Number(m.platos) || 0), 0))} platos registrados`}</div>
             </div>
             <span className="coc-triage-arrow" aria-hidden="true">{effectiveTab === 'comidas' ? '↘' : '→'}</span>
           </button>
@@ -750,7 +750,7 @@ export function CocinaPage() {
               <button type="button" role="tab" aria-selected={effectiveTab === 'comidas'} data-tab="comidas"
                 className={`coc-tab${effectiveTab === 'comidas' ? ' active' : ''}`} onClick={() => elegirTab('comidas')}>
                 Comidas
-                <span className="coc-tab-count">{movsFiltrados.length}</span>
+                <span className="coc-tab-count">{loading ? <CargaEnLinea etiqueta="Cargando cantidad de comidas…" /> : movsFiltrados.length}</span>
               </button>
               <button type="button" role="tab" aria-selected={effectiveTab === 'existencias'} data-tab="existencias"
                 className={`coc-tab${effectiveTab === 'existencias' ? ' active' : ''}`} onClick={() => elegirTab('existencias')}>
@@ -858,7 +858,7 @@ export function CocinaPage() {
             <div className="coc-table-meta">
               <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
                 <strong>Comidas del ciclo</strong>
-                <span className="coc-st coc-st-muted">{movsFiltrados.length} registros</span>
+                <span className="coc-st coc-st-muted">{loading ? <CargaEnLinea etiqueta="Cargando registros de comidas…" /> : `${movsFiltrados.length} registros`}</span>
                 {mercado && !fDesde && !fHasta && anteriores > 0 && (
                   <span className="muted" style={{ fontSize: '.74rem' }}>
                     {verAnteriores
