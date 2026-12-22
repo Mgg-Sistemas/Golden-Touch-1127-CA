@@ -1168,3 +1168,278 @@ button.coc-chip-stat:hover { border-color: color-mix(in srgb, var(--primary) 50%
   .coc-slot, .coc-triage-item, .coc-flow-seg, .coc-tab-ink, .coc-lvl-fill,
   .coc-kpi, .coc-vista, .coc-sw, .coc-sw-bola, .coc-kpi-lupa { transition: none; }
 }
+
+/* ───────── Catálogo digital de Recetas y Stock (PC + Teléfono) ───────── */
+
+.coc-rec-toolbar {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  flex-wrap: wrap;
+  margin-bottom: .75rem;
+}
+
+.coc-rec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: .75rem;
+  max-height: 58vh;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.coc-rec-grid.movil {
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+}
+
+.coc-rec-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--bg-1);
+  overflow: hidden;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color .16s ease, transform .14s ease;
+}
+
+.coc-rec-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+  transform: translateY(-2px);
+}
+
+.coc-rec-card:active {
+  transform: scale(.985);
+}
+
+.coc-rec-cover {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: var(--surface-2);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.coc-rec-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.coc-rec-placeholder {
+  font-size: 2rem;
+  opacity: .55;
+}
+
+.coc-rec-badge {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  font-size: .65rem;
+  font-weight: 700;
+  padding: .16rem .46rem;
+  border-radius: 999px;
+  background: rgba(20, 23, 28, .82);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(4px);
+}
+
+.coc-rec-body {
+  display: flex;
+  flex-direction: column;
+  gap: .32rem;
+  padding: .68rem .75rem .72rem;
+  flex: 1;
+}
+
+.coc-rec-title {
+  font-size: .88rem;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.coc-rec-meta {
+  font-size: .72rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+  flex: 1;
+}
+
+.coc-rec-acts {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  margin-top: .35rem;
+  flex-wrap: wrap;
+}
+
+.coc-rec-form-top {
+  display: flex;
+  gap: .9rem;
+  flex-wrap: wrap;
+  margin-bottom: .75rem;
+}
+
+.coc-rec-cover-edit {
+  width: 190px;
+  flex: 0 0 190px;
+  display: flex;
+  flex-direction: column;
+  gap: .45rem;
+}
+
+.coc-rec-cover-edit img,
+.coc-rec-cover-edit .coc-rec-placeholder {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+}
+
+.coc-rec-cover-btns {
+  display: flex;
+  gap: .35rem;
+  flex-wrap: wrap;
+}
+
+.coc-rec-chips {
+  display: flex;
+  gap: .35rem;
+  flex-wrap: wrap;
+}
+
+.coc-rec-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .2rem .5rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--primary) 13%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+  color: var(--text);
+}
+
+.coc-rec-chip button {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+  font-size: .72rem;
+}
+
+.coc-rec-chip button:hover { color: var(--danger); }
+
+.coc-rec-picker {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  overflow-x: auto;
+  padding: .15rem 0 .45rem;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+.coc-rec-picker::-webkit-scrollbar { display: none; }
+
+.coc-rec-pill {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 40px;
+  padding: .28rem .66rem .28rem .34rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .12s ease, border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+
+.coc-rec-pill:hover {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface-2));
+}
+
+.coc-rec-pill:active {
+  transform: scale(.96);
+}
+
+.coc-rec-pill.active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 18%, var(--surface-2));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 28%, transparent);
+}
+
+.coc-rec-pill img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.coc-stock-tools {
+  display: grid;
+  gap: .5rem;
+  margin-bottom: .65rem;
+}
+
+.coc-stock-list {
+  max-height: 52vh;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-1);
+}
+
+.coc-stock-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .7rem;
+  min-height: 54px;
+  padding: .62rem .78rem;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .12s ease, transform .12s ease;
+}
+
+.coc-stock-row:last-child { border-bottom: 0; }
+.coc-stock-row:hover,
+.coc-stock-row:active { background: var(--surface-2); }
+.coc-stock-row:active { transform: scale(.99); }
+.coc-stock-name { display: block; font-size: .86rem; font-weight: 700; }
+.coc-stock-sku { display: block; font-size: .7rem; color: var(--text-muted); font-family: var(--font-mono); }
+.coc-stock-qty { font-family: var(--font-mono); font-size: .95rem; font-weight: 800; color: var(--success); white-space: nowrap; }
+.coc-stock-qty.warn { color: var(--warning); }
+.coc-stock-qty.danger { color: var(--danger); }
+.coc-stock-qty small { font-size: .7rem; font-weight: 600; color: var(--text-muted); }
+
+@media (max-width: 600px) {
+  .coc-rec-cover-edit { width: 100%; flex: 1 1 100%; }
+}

@@ -53,6 +53,152 @@
 
 .comidas-movil .surt-mov .litros small { font-size: .7rem; font-weight: 600; color: var(--text-muted); }
 
+/* Accesos compactos (Recetas y Stock) — cambio visual mínimo en la vista teléfono */
+.comida-accesos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .5rem;
+  margin: -.35rem 0 1rem;
+}
+.comida-accesos .btn {
+  min-height: 46px;
+  font-size: .92rem;
+  font-weight: 700;
+}
+
+/* Paginación compacta del historial en teléfono */
+.comida-hist-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+.comida-hist-head h2 { margin-bottom: .5rem; }
+.comida-pag {
+  display: grid;
+  gap: .45rem;
+  margin-top: .65rem;
+}
+.comida-pag-nav {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: .45rem;
+}
+.comida-pag-top {
+  margin-bottom: .55rem;
+}
+.comida-pag-nav .btn,
+.comida-pag > .btn {
+  min-height: 40px;
+  min-width: 44px;
+  font-size: .86rem;
+  font-weight: 700;
+}
+.comida-pag-info {
+  font-family: var(--font-mono);
+  font-size: .74rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+/* Interactividad táctil, gestos y micro-transiciones (vista teléfono) */
+.comidas-movil button,
+.comidas-movil a,
+.comidas-movil input {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.comida-tipos .surt-btn,
+.comida-accesos .btn,
+.comida-chip,
+.comida-viver,
+.comida-quitar,
+.comida-pag .btn,
+.comidas-movil .surt-mov {
+  transition: transform .12s cubic-bezier(.22, 1, .36, 1), border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+
+.comida-tipos .surt-btn:active,
+.comida-accesos .btn:active,
+.comida-chip:active,
+.comida-pag .btn:not(:disabled):active,
+.comidas-movil .surt-mov:active {
+  transform: scale(.975);
+}
+
+.comida-viver:active,
+.comida-quitar:active {
+  transform: scale(.985);
+}
+
+.comidas-movil .surt-form {
+  animation: comidaFadeUp .2s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.comida-page-anim {
+  display: flex;
+  flex-direction: column;
+  gap: .55rem;
+  animation: comidaFadeUp .18s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.comida-linea {
+  animation: comidaFadeUp .16s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.comidas-movil .comida-cant:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 24%, transparent);
+}
+
+.comida-rec-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .3rem;
+  font-size: .78rem;
+}
+
+.comida-rec-clear {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 700;
+  padding: .2rem .35rem;
+  cursor: pointer;
+}
+
+.comida-rec-clear:active {
+  color: var(--danger);
+}
+
+@keyframes comidaFadeUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comidas-movil .surt-form,
+  .comida-page-anim,
+  .comida-linea { animation: none; }
+  .comida-tipos .surt-btn,
+  .comida-accesos .btn,
+  .comida-chip,
+  .comida-viver,
+  .comida-quitar,
+  .comida-pag .btn,
+  .comidas-movil .surt-mov { transition: none; }
+}
+
 @media (max-width: 380px) {
   .comida-tipos { grid-template-columns: 1fr; }
   .comida-tipos .surt-btn { min-height: 84px; }

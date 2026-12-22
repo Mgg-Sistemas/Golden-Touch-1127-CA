@@ -18,7 +18,7 @@
 import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useQuien } from '@/shared/lib/directorioUsuarios';
 import { Quien } from '@/shared/ui/Quien';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '@/modules/auth/authStore';
 import { usePermissions } from '@/modules/auth/PermissionsContext';
@@ -42,6 +42,10 @@ import {
 } from './comidaMovil';
 import { mensajeComida } from './mensajeComida';
 import { disponibleParaConsumo, mensajeExcedeStock, superaStock, viveresConsumibles } from './consumoStock';
+import { firmarPortadasRecetas, listRecetasCocina, type CocinaReceta } from './cocinaRecetas.repository';
+import { RecetasCatalogoModal } from './RecetasCatalogoModal';
+import { StockMovilModal } from './StockMovilModal';
+import { listReportesStockPendientes, type ReporteStockDiferencia } from './reportesStock.repository';
 
 /** Cuántas comidas se ven en el teléfono. El registro completo está en la PC. */
 export const ULTIMAS_EN_TELEFONO = 10;
@@ -71,21 +75,35 @@ export function ComidasMovilView() {
   const [viveres, setViveres] = useState<Producto[]>([]);
   const [mercado, setMercado] = useState<Mercado | null>(null);
   const [conteo, setConteo] = useState<Map<string, number>>(new Map());
+  const [recetas, setRecetas] = useState<CocinaReceta[]>([]);
+  const [portadas, setPortadas] = useState<Record<string, string>>({});
+  const [reportesStock, setReportesStock] = useState<ReporteStockDiferencia[]>([]);
+  const [modalRecetas, setModalRecetas] = useState(false);
+  const [modalStock, setModalStock] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState<{ tipo: TipoComida; editar: CocinaMovimiento | null } | null>(null);
+  const [pagina, setPagina] = useState(0);
+  const [historicoCompleto, setHistoricoCompleto] = useState(false);
+  const [cargandoHistorico, setCargandoHistorico] = useState(false);
+  const listaRef = useRef<HTMLElement | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [form, setForm] = useState<{ tipo: TipoComida; editar: CocinaMovimiento | null; receta?: CocinaReceta | null } | null>(null);
   const [detalleId, setDetalleId] = useState<string | null>(null);
 
-  const cargar = useCallback(async (): Promise<CocinaMovimiento[]> => {
-    const [ms, vs, mk] = await Promise.all([
-      listMovimientosCocina({ desde: diasAtras(hoyCaracas(), DIAS_RECIENTES) }),
+  const cargar = useCallback(async (completo?: boolean): Promise<CocinaMovimiento[]> => {
+    const usarCompleto = completo ?? historicoCompleto;
+    const [ms, vs, mk, recs, reps] = await Promise.all([
+      listMovimientosCocina(usarCompleto ? {} : { desde: diasAtras(hoyCaracas(), DIAS_RECIENTES) }),
       listViveres(),
       getMercadoActivo().catch(() => null),
+      listRecetasCocina().catch(() => [] as CocinaReceta[]),
+      listReportesStockPendientes().catch(() => [] as ReporteStockDiferencia[]),
     ]);
-    setMovs(ms); setViveres(vs); setMercado(mk);
+    setMovs(ms); setViveres(vs); setMercado(mk); setRecetas(recs); setReportesStock(reps);
+    void firmarPortadasRecetas(recs).then(setPortadas).catch(() => {});
     try { setConteo(await adjuntosCocina.contar(MODULO_ADJUNTO_COCINA, ms.slice(0, ULTIMAS_EN_TELEFONO).map((m) => m.id))); }
     catch { /* el contador de fotos es adorno: sin él la lista se muestra igual */ }
     return ms;
-  }, []);
+  }, [historicoCompleto]);
 
   useEffect(() => {
     let cancel = false;
@@ -94,11 +112,94 @@ export function ComidasMovilView() {
     return () => { cancel = true; };
   }, [cargar]);
   // `productos`: al desactivar uno en Inventario sale de la lista sin recargar (no mueve existencias).
-  useRealtime(['cocina_movimientos', 'existencias', 'productos', 'cocina_adjuntos'], () => { void cargar().catch(() => {}); });
+  useRealtime(['cocina_movimientos', 'existencias', 'productos', 'cocina_adjuntos', 'cocina_recetas', 'cocina_reportes_stock'], () => { void cargar().catch(() => {}); });
 
   const hoy = hoyCaracas();
   const unidades = useMemo(() => Object.fromEntries(viveres.map((p) => [p.id, p.unidad ?? null])), [viveres]);
-  const ultimas = movs.slice(0, ULTIMAS_EN_TELEFONO);
+  const totalPaginas = Math.max(1, Math.ceil(movs.length / ULTIMAS_EN_TELEFONO));
+  const paginaActual = Math.min(pagina, totalPaginas - 1);
+  const visibles = useMemo(
+    () => movs.slice(paginaActual * ULTIMAS_EN_TELEFONO, (paginaActual + 1) * ULTIMAS_EN_TELEFONO),
+    [movs, paginaActual],
+  );
+
+  // Al cambiar de página en el historial, trae los contadores de fotos de las comidas visibles.
+  useEffect(() => {
+    const ids = visibles.map((m) => m.id);
+    if (!ids.length || paginaActual === 0) return;
+    let cancel = false;
+    void adjuntosCocina.contar(MODULO_ADJUNTO_COCINA, ids)
+      .then((extra) => {
+        if (cancel) return;
+        setConteo((prev) => {
+          const next = new Map(prev);
+          extra.forEach((v, k) => next.set(k, v));
+          return next;
+        });
+      })
+      .catch(() => {});
+    return () => { cancel = true; };
+  }, [visibles, paginaActual]);
+
+  function irAPagina(p: number) {
+    setPagina(Math.max(0, Math.min(totalPaginas - 1, p)));
+    listaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function avanzarOSiguiente() {
+    if (paginaActual < totalPaginas - 1) {
+      irAPagina(paginaActual + 1);
+      return;
+    }
+    if (!historicoCompleto && !cargandoHistorico) {
+      const antes = movs.length;
+      const ms = await cargarTodoHistorico();
+      if (ms && ms.length > antes) {
+        const nuevasPaginas = Math.max(1, Math.ceil(ms.length / ULTIMAS_EN_TELEFONO));
+        const destino = Math.min(paginaActual + 1, nuevasPaginas - 1);
+        if (destino > paginaActual) {
+          setPagina(destino);
+          listaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      } else if (ms) {
+        toast('No hay comidas anteriores registradas', 'info');
+      }
+    }
+  }
+
+  function onListaTouchStart(e: React.TouchEvent) {
+    const t = e.touches[0];
+    swipeStartRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+  }
+
+  function onListaTouchEnd(e: React.TouchEvent) {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || (totalPaginas <= 1 && historicoCompleto)) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    // Solo dispara con gesto horizontal claro para no interferir con el scroll vertical.
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    if (dx < 0) void avanzarOSiguiente();
+    else if (dx > 0 && paginaActual > 0) irAPagina(paginaActual - 1);
+  }
+
+  async function cargarTodoHistorico(): Promise<CocinaMovimiento[] | null> {
+    setCargandoHistorico(true);
+    try {
+      const ms = await cargar(true);
+      setHistoricoCompleto(true);
+      return ms;
+    } catch (e) {
+      toast(texto(e, 'No se pudo cargar el historial'), 'error');
+      return null;
+    } finally {
+      setCargandoHistorico(false);
+    }
+  }
+
   // Si la comida abierta la borró otro (o se borró aquí), el detalle se cierra solo.
   const detalle = detalleId ? movs.find((m) => m.id === detalleId) ?? null : null;
 
@@ -131,7 +232,25 @@ export function ComidasMovilView() {
               );
             })}
           </div>
+          <div className="comida-accesos">
+            <button type="button" className="btn btn-ghost" onClick={() => setModalRecetas(true)}>
+              📖 Recetas{recetas.length ? ` (${recetas.length})` : ''}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setModalStock(true)}>
+              📦 Stock{reportesStock.length ? ` (${reportesStock.length})` : ''}
+            </button>
+          </div>
         </>
+      )}
+      {!loading && !form && !canWrite && (
+        <div className="comida-accesos" style={{ marginTop: '.2rem' }}>
+          <button type="button" className="btn btn-ghost" onClick={() => setModalRecetas(true)}>
+            📖 Recetas{recetas.length ? ` (${recetas.length})` : ''}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => setModalStock(true)}>
+            📦 Stock{reportesStock.length ? ` (${reportesStock.length})` : ''}
+          </button>
+        </div>
       )}
       {!loading && !canWrite && (
         <div className="aviso warning sm" style={{ margin: '.75rem 0' }}>
@@ -141,7 +260,8 @@ export function ComidasMovilView() {
       )}
 
       {form && (
-        <FormularioComida key={form.editar?.id ?? `nueva-${form.tipo}`} tipoInicial={form.tipo} editar={form.editar}
+        <FormularioComida key={form.editar?.id ?? `nueva-${form.tipo}-${form.receta?.id ?? ''}`} tipoInicial={form.tipo} editar={form.editar}
+          recetaInicial={form.receta ?? null} recetas={recetas} portadas={portadas}
           viveres={viveres} movs={movs} mercado={mercado} actor={actor} actorName={actorName}
           onCancel={() => setForm(null)}
           onSaved={async (id) => {
@@ -153,10 +273,54 @@ export function ComidasMovilView() {
       )}
 
       {!loading && (
-        <section className="surt-lista">
-          <h2>Últimas {ULTIMAS_EN_TELEFONO} comidas</h2>
-          {!ultimas.length && <EmptyState icon="🍽" message="Todavía no hay comidas cargadas." />}
-          {ultimas.map((m) => {
+        <section
+          className="surt-lista"
+          ref={listaRef}
+          onTouchStart={onListaTouchStart}
+          onTouchEnd={onListaTouchEnd}
+        >
+          <div className="comida-hist-head">
+            <h2>
+              {paginaActual === 0 && !historicoCompleto
+                ? `Últimas ${ULTIMAS_EN_TELEFONO} comidas`
+                : 'Historial de comidas'}
+            </h2>
+            {movs.length > 0 && (
+              <span className="muted" style={{ fontSize: '.78rem' }}>
+                {num(movs.length)} {historicoCompleto ? 'en total' : `en ${DIAS_RECIENTES} días`}
+              </span>
+            )}
+          </div>
+          {(totalPaginas > 1 || !historicoCompleto) && (
+            <div className="comida-pag-nav comida-pag-top">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={paginaActual <= 0 || cargandoHistorico}
+                onClick={() => irAPagina(paginaActual - 1)}
+                aria-label="Página anterior"
+              >
+                ←
+              </button>
+              <span className="comida-pag-info">
+                {cargandoHistorico
+                  ? 'Cargando historial…'
+                  : `Pág. ${paginaActual + 1}/${totalPaginas}${!historicoCompleto && paginaActual >= totalPaginas - 1 ? ' · desliza ← para más' : ' · desliza ↔'}`}
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={(paginaActual >= totalPaginas - 1 && historicoCompleto) || cargandoHistorico}
+                onClick={() => void avanzarOSiguiente()}
+                aria-label={paginaActual >= totalPaginas - 1 && !historicoCompleto ? 'Cargar comidas anteriores' : 'Página siguiente'}
+              >
+                {paginaActual >= totalPaginas - 1 && !historicoCompleto ? 'Más →' : '→'}
+              </button>
+            </div>
+          )}
+          {!visibles.length && <EmptyState icon="🍽" message="Todavía no hay comidas cargadas." />}
+          <div key={paginaActual} className="comida-page-anim">
+          {visibles.map((m) => {
             const n = conteo.get(m.id) ?? 0;
             return (
               <button key={m.id} type="button" className="surt-mov" onClick={() => setDetalleId(m.id)}>
@@ -174,9 +338,7 @@ export function ComidasMovilView() {
               </button>
             );
           })}
-          {movs.length > ULTIMAS_EN_TELEFONO && (
-            <p className="muted" style={{ fontSize: '.85rem' }}>Aquí se ven las últimas {ULTIMAS_EN_TELEFONO}. El registro completo lo lleva la analista en la PC.</p>
-          )}
+          </div>
         </section>
       )}
 
@@ -186,13 +348,46 @@ export function ComidasMovilView() {
           onEditar={() => { setDetalleId(null); setForm({ tipo: detalle.tipo_comida, editar: detalle }); window.scrollTo({ top: 0 }); }}
           onBorrado={async () => { setDetalleId(null); await cargar().catch(() => {}); }} />
       )}
+
+      {modalRecetas && (
+        <RecetasCatalogoModal
+          recetas={recetas}
+          portadas={portadas}
+          viveres={viveres}
+          canWrite={canWrite}
+          actor={actor}
+          actorName={actorName}
+          grande
+          onClose={() => setModalRecetas(false)}
+          onChanged={async () => { await cargar().catch(() => {}); }}
+          onUsarReceta={canWrite ? (receta) => {
+            setModalRecetas(false);
+            setForm({ tipo: receta.tipo_sugerido ?? 'almuerzo', editar: null, receta });
+            window.scrollTo({ top: 0 });
+          } : undefined}
+        />
+      )}
+
+      {modalStock && (
+        <StockMovilModal
+          viveres={viveres}
+          reportesPendientes={reportesStock}
+          actor={actor}
+          actorName={actorName}
+          canWrite={canWrite}
+          onChanged={() => void cargar().catch(() => {})}
+          onClose={() => setModalStock(false)}
+        />
+      )}
     </div>
   );
 }
 
 /* ───────────── Formulario: cargar o corregir una comida ───────────── */
-function FormularioComida({ tipoInicial, editar, viveres, movs, mercado, actor, actorName, onCancel, onSaved }: {
-  tipoInicial: TipoComida; editar: CocinaMovimiento | null; viveres: Producto[]; movs: CocinaMovimiento[];
+function FormularioComida({ tipoInicial, editar, recetaInicial, recetas, portadas, viveres, movs, mercado, actor, actorName, onCancel, onSaved }: {
+  tipoInicial: TipoComida; editar: CocinaMovimiento | null;
+  recetaInicial?: CocinaReceta | null; recetas: CocinaReceta[]; portadas: Record<string, string>;
+  viveres: Producto[]; movs: CocinaMovimiento[];
   mercado: Mercado | null; actor: string; actorName: string | null;
   onCancel: () => void; onSaved: (id: string) => Promise<void>;
 }) {
@@ -211,8 +406,32 @@ function FormularioComida({ tipoInicial, editar, viveres, movs, mercado, actor, 
   const [tipo, setTipo] = useState<TipoComida>(tipoInicial);
   const [fecha, setFecha] = useState(editar?.at ? diaCaracas(editar.at) : hoy);
   const [personas, setPersonas] = useState(editar ? String(editar.platos ?? '') : '');
-  const [sel, setSel] = useState<Record<string, string>>(() =>
-    Object.fromEntries((editar?.items ?? []).map((it) => [it.producto_id, String(it.cantidad ?? '')])));
+  const [sel, setSel] = useState<Record<string, string>>(() => {
+    if (editar) {
+      return Object.fromEntries((editar.items ?? []).map((it) => [it.producto_id, String(it.cantidad ?? '')]));
+    }
+    if (recetaInicial?.items?.length) {
+      // Las cantidades arrancan vacías para ingresar el consumo real del día.
+      const out: Record<string, string> = {};
+      for (const it of recetaInicial.items) {
+        const p = porId.get(it.producto_id);
+        if (p && disponibleParaConsumo(p.stock, 0) > 0) out[it.producto_id] = '';
+      }
+      return out;
+    }
+    return {};
+  });
+  const [avisoReceta, setAvisoReceta] = useState<string | null>(() => {
+    if (!recetaInicial?.items?.length) return null;
+    const faltantes = recetaInicial.items.filter((it) => {
+      const p = porId.get(it.producto_id);
+      return !p || disponibleParaConsumo(p.stock, 0) <= 0;
+    });
+    return faltantes.length
+      ? `Sin stock disponible (no agregados): ${faltantes.map((f) => f.nombre).join(', ')}.`
+      : null;
+  });
+  const [recetaActivaId, setRecetaActivaId] = useState<string | null>(recetaInicial?.id ?? null);
   const [recien, setRecien] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [nota, setNota] = useState(editar?.nota ?? '');
@@ -366,6 +585,67 @@ function FormularioComida({ tipoInicial, editar, viveres, movs, mercado, actor, 
 
       <div className="surt-campo">
         <label htmlFor="com-buscar">¿Qué se consumió?</label>
+        {!esEdicion && recetas.length > 0 && (
+          <div style={{ marginBottom: '.5rem' }}>
+            <div className="comida-rec-hint">
+              <span className="muted">Receta opcional (desliza para elegir):</span>
+              {recetaActivaId && (
+                <button
+                  type="button"
+                  className="comida-rec-clear"
+                  onClick={() => {
+                    setRecetaActivaId(null);
+                    setSel({});
+                    setAvisoReceta(null);
+                  }}
+                >
+                  ✕ Quitar receta
+                </button>
+              )}
+            </div>
+            <div className="coc-rec-picker" role="list" aria-label="Recetas rápidas opcionales">
+              {recetas.map((r) => {
+                const url = r.foto_path ? portadas[r.foto_path] : null;
+                const activa = recetaActivaId === r.id;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    aria-pressed={activa}
+                    className={`coc-rec-pill${activa ? ' active' : ''}`}
+                    onClick={() => {
+                      if (activa) {
+                        setRecetaActivaId(null);
+                        setSel({});
+                        setAvisoReceta(null);
+                        return;
+                      }
+                      const next: Record<string, string> = {};
+                      const faltan: string[] = [];
+                      for (const it of r.items ?? []) {
+                        const p = porId.get(it.producto_id);
+                        if (p && disponible(it.producto_id) > 0) {
+                          // Conserva la cantidad si el usuario ya había escrito algo para ese artículo.
+                          next[it.producto_id] = sel[it.producto_id] ?? '';
+                        } else {
+                          faltan.push(it.nombre);
+                        }
+                      }
+                      setRecetaActivaId(r.id);
+                      setSel(next);
+                      setAvisoReceta(faltan.length ? `Sin stock disponible (no agregados): ${faltan.join(', ')}.` : null);
+                      toast(`Receta «${r.nombre}» aplicada · ingresa las cantidades`, 'info');
+                    }}
+                  >
+                    {url ? <img src={url} alt="" /> : <span aria-hidden="true">📖</span>}
+                    <span>{r.nombre}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {avisoReceta && <small className="surt-alerta" style={{ display: 'block' }}>{avisoReceta}</small>}
+          </div>
+        )}
         {lineas.length > 0 && (
           <div className="comida-sel">
             {lineas.map((l) => (
@@ -378,8 +658,16 @@ function FormularioComida({ tipoInicial, editar, viveres, movs, mercado, actor, 
                     {l.excede ? ` · no alcanza: quieres usar ${num(l.cant)} ${l.unidad}`.trimEnd() : ''}
                   </div>
                 </div>
-                <input id={`com-cant-${l.pid}`} className="input comida-cant" type="number" inputMode="decimal" min={0} step="any"
+                <input id={`com-cant-${l.pid}`} className="input comida-cant" type="number" inputMode="decimal" enterKeyHint="next" min={0} step="any"
                   value={sel[l.pid]} onChange={(e) => setSel((s) => ({ ...s, [l.pid]: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    const inputs = Array.from(e.currentTarget.closest('.comida-sel')?.querySelectorAll<HTMLInputElement>('input.comida-cant') ?? []);
+                    const idx = inputs.indexOf(e.currentTarget);
+                    const next = inputs[idx + 1] ?? document.getElementById('com-buscar');
+                    next?.focus();
+                  }}
                   placeholder="0" aria-label={`Cantidad de ${l.nombre}`} autoFocus={recien === l.pid} />
                 <span className="unidad">{l.unidad}</span>
                 <button type="button" className="btn btn-ghost comida-quitar" onClick={() => quitar(l.pid)} aria-label={`Quitar ${l.nombre}`}>✕</button>
