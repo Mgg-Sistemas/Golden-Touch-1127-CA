@@ -733,6 +733,7 @@ export function InventarioPage({ deposito: propDeposito }: { deposito?: Deposito
         </div>
       )}
 
+      {loading ? <CargaModulo tipo="tarjetas" etiqueta="Cargando indicadores de inventario…" /> : (
       <div className="kpi-grid" style={{ marginBottom: '1rem' }}>
         <div className="kpi">
           <div className="icon">⬢</div>
@@ -770,6 +771,7 @@ export function InventarioPage({ deposito: propDeposito }: { deposito?: Deposito
           </div>
         </a>}
       </div>
+      )}
 
       <AlertasStock productos={decorated} onVerProducto={openVer} />
 

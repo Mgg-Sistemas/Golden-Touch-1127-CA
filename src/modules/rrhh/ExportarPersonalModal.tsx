@@ -14,7 +14,7 @@
      · Preparado con selector de ámbitos para Histórico Salarial e Histórico de Cargos.
    ============================================================ */
 
-import { CargaEnLinea } from '@/shared/ui/CargaModulo';
+import { CargaEnLinea, CargaModulo } from '@/shared/ui/CargaModulo';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -136,7 +136,11 @@ export function ExportarPersonalModal({
   // Estados de datos históricos operativos
   const [cambiosSueldo, setCambiosSueldo] = useState<PersonalSueldo[] | null>(null);
   const [cambiosCargo, setCambiosCargo] = useState<PersonalCargo[] | null>(null);
-  const [cargandoHistorico, setCargandoHistorico] = useState<boolean>(false);
+  const [errorHistorico, setErrorHistorico] = useState<'historico_salarial' | 'historico_cargos' | null>(null);
+  const faltaHistorico = (ambito === 'historico_salarial' && cambiosSueldo === null)
+    || (ambito === 'historico_cargos' && cambiosCargo === null);
+  const falloHistorico = faltaHistorico && errorHistorico === ambito;
+  const cargandoHistorico = faltaHistorico && !falloHistorico;
 
   // Preferencias persistidas
   const [agrupacion, setAgrupacion] = useState<ModoAgrupacionPersonal>(() => {
@@ -256,27 +260,18 @@ export function ExportarPersonalModal({
     return () => { vivo = false; };
   }, []);
 
-  // Carga reactiva de históricos al activar un ámbito operativo
   useEffect(() => {
+    let vigente = true;
     if (ambito === 'historico_salarial' && cambiosSueldo === null) {
-      setCargandoHistorico(true);
-      listTodosCambiosSueldo()
-        .then(setCambiosSueldo)
-        .catch((err) => {
-          console.error(err);
-          toast('No se pudo cargar el histórico salarial', 'error');
-        })
-        .finally(() => setCargandoHistorico(false));
+      setErrorHistorico(null);
+      listTodosCambiosSueldo().then((filas) => { if (vigente) setCambiosSueldo(filas); })
+        .catch(() => { if (vigente) setErrorHistorico('historico_salarial'); });
     } else if (ambito === 'historico_cargos' && cambiosCargo === null) {
-      setCargandoHistorico(true);
-      listTodosCambiosCargo()
-        .then(setCambiosCargo)
-        .catch((err) => {
-          console.error(err);
-          toast('No se pudo cargar el histórico de cargos', 'error');
-        })
-        .finally(() => setCargandoHistorico(false));
+      setErrorHistorico(null);
+      listTodosCambiosCargo().then((filas) => { if (vigente) setCambiosCargo(filas); })
+        .catch(() => { if (vigente) setErrorHistorico('historico_cargos'); });
     }
+    return () => { vigente = false; };
   }, [ambito, cambiosSueldo, cambiosCargo]);
 
   // Si el usuario quiere ver todas las empresas o desmarca la empresa inicial, traemos la nómina completa
@@ -722,8 +717,8 @@ export function ExportarPersonalModal({
         ) : (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: '.6rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontSize: '.84rem', color: 'var(--text-muted, #94a3b8)' }}>
-              <span>{esDatosBinance ? 'Registros Binance:' : 'Registros:'} <strong>{filasFiltradas.length}</strong> de {personalCompleto.length}</span>
-              {!esDatosBinance && (
+              <span>{esDatosBinance ? 'Registros Binance:' : 'Registros:'} {cargandoHistorico ? <CargaEnLinea etiqueta="Cargando cantidad de registros…" /> : !falloHistorico && <><strong>{filasFiltradas.length}</strong> de {personalCompleto.length}</>}</span>
+              {!esDatosBinance && !faltaHistorico && (
                 <>
                   <span>·</span>
                   <span>Masa salarial: <strong style={{ color: '#22c55e' }}>${resultado.resumen.masaSalarialTotalUsd.toLocaleString('es-VE')}</strong></span>
@@ -827,7 +822,7 @@ export function ExportarPersonalModal({
                 ? `${filasFiltradas.length} persona(s) con datos Binance`
                 : pestanaActiva === 'directorio'
                   ? `${total} personas en catálogo`
-                  : `${filasFiltradas.length} registros en historial`}
+                  : cargandoHistorico ? <CargaEnLinea etiqueta="Cargando registros del historial…" /> : !falloHistorico && `${filasFiltradas.length} registros en historial`}
           </span>
         </div>
 
@@ -1371,7 +1366,7 @@ export function ExportarPersonalModal({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '.5rem', flexWrap: 'wrap', gap: '.4rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
               <span style={{ fontSize: '.84rem', fontWeight: 600 }}>👁️ Vista Previa en Vivo</span>
-              <span className="badge badge-sm">{filasParaPreview.length} registros</span>
+              <span className="badge badge-sm">{cargandoHistorico ? <CargaEnLinea etiqueta="Cargando cantidad de filas…" /> : !falloHistorico && `${filasParaPreview.length} registros`}</span>
             </div>
             <input
               type="search"
@@ -1384,7 +1379,7 @@ export function ExportarPersonalModal({
           </div>
 
           <div style={{ maxHeight: '280px', overflowY: 'auto', paddingRight: '.2rem' }}>
-            {filasParaPreview.length === 0 ? (
+            {cargandoHistorico ? <CargaModulo tipo="tabla" etiqueta="Cargando histórico de personal…" /> : falloHistorico ? <p role="alert">No se pudo cargar el histórico.</p> : filasParaPreview.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '2rem 1rem', color: '#94a3b8', fontSize: '.84rem' }}>
                 No hay personas que coincidan con los filtros seleccionados.
               </div>

@@ -509,7 +509,7 @@ function ImprimirRecibosModal({ periodo, empresa, onClose }: {
         <>
           <button type="button" className="btn btn-ghost" onClick={onClose} disabled={generando}>Cancelar</button>
           <button type="button" className="btn btn-primary" onClick={imprimir} disabled={generando || cargando || !aImprimir.length}>
-            {generando ? 'Armando el PDF…' : `🖨 Imprimir ${aImprimir.length * tiposDe(cuales).length} recibo(s) · ${aImprimir.length} persona(s)`}
+            {cargando ? 'Imprimir recibos' : generando ? 'Armando el PDF…' : `🖨 Imprimir ${aImprimir.length * tiposDe(cuales).length} recibo(s) · ${aImprimir.length} persona(s)`}
           </button>
         </>
       }

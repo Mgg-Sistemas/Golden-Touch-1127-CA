@@ -1,4 +1,4 @@
-import { CargaModulo } from '@/shared/ui/CargaModulo';
+import { CargaEnLinea, CargaModulo } from '@/shared/ui/CargaModulo';
 import { SelectorVistaFlota, type VistaFlotaPrincipal } from './SelectorVistaFlota';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -431,7 +431,7 @@ export function MaquinariaPage() {
       <div className="page-head">
         <div>
           <h1 className="flo-h1">🚜 Control de Maquinaria y Vehículos</h1>
-          <p className="flo-sub">{disponibles} equipo(s) en la flota disponible · toca un equipo para abrir su expediente</p>
+          <p className="flo-sub">{loading ? <CargaEnLinea etiqueta="Cargando total de la flota…" /> : `${disponibles} equipo(s) en la flota disponible · toca un equipo para abrir su expediente`}</p>
         </div>
         <div className="actions" style={{ display: 'flex', gap: '.4rem', flexWrap: 'wrap' }}>
           {canWrite && <button className="btn btn-primary" onClick={() => setNuevo(true)}>{etiquetaBotonNuevo}</button>}
@@ -479,7 +479,7 @@ export function MaquinariaPage() {
           return (
             <button key={b.id} type="button" className={`tone-${b.tono}`} aria-pressed={bucket === b.id}
               onClick={() => setBucket(bucket === b.id ? null : b.id)}>
-              <strong>{n}</strong><span>{b.icon} {b.label}</span>
+              <strong>{loading ? <CargaEnLinea etiqueta="Cargando cantidad de equipos…" /> : n}</strong><span>{b.icon} {b.label}</span>
             </button>
           );
         })}
@@ -531,7 +531,7 @@ export function MaquinariaPage() {
 
           <div className="flo-filtros-meta">
             <span className="flo-filtros-conteo">
-              <strong>{lista.length}</strong> de {disponibles} equipo(s)
+              {loading ? <CargaEnLinea etiqueta="Cargando resultados de la flota…" /> : <><strong>{lista.length}</strong> de {disponibles} equipo(s)</>}
             </span>
             <div className="flo-filtros-vista-toggle" role="group" aria-label="Modo de cintas">
               <button
@@ -621,7 +621,7 @@ export function MaquinariaPage() {
               aria-pressed={clase === 'todos'}
               onClick={() => setClase('todos')}
             >
-              Todos <span className="flo-chip-badge">{conteosClases.total}</span>
+              Todos <span className="flo-chip-badge">{loading ? <CargaEnLinea etiqueta="Cargando total de clases…" /> : conteosClases.total}</span>
             </button>
             {apartados.map((c) => (
               <button
