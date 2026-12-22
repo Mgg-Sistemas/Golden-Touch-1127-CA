@@ -51,12 +51,6 @@ import { disponibleParaConsumo, mensajeExcedeStock, superaStock, viveresConsumib
 import { buscarComidas } from './buscarComidas';
 import { firmarPortadasRecetas, listRecetasCocina, type CocinaReceta } from './cocinaRecetas.repository';
 import { RecetasCatalogoModal } from './RecetasCatalogoModal';
-import {
-  listReportesStockPendientes,
-  marcarReporteStockAtendido,
-  type ReporteStockDiferencia,
-} from './reportesStock.repository';
-import { registrarMovimiento } from '@/modules/inventario/movimientos.repository';
 
 /** Opciones del selector de tipo de movimiento: «Todos» + cada comida. */
 const OPCIONES_TIPO = [
@@ -94,7 +88,6 @@ export function CocinaPage() {
   const actor = appUser?.email ?? 'sistema';
   const actorName = appUser?.nombre ?? null;
   const canWrite = isAdmin || can('cocina', 'escritura');
-  const canAjustarInv = isAdmin || can('inventario', 'escritura');
 
   const [movs, setMovs] = useState<CocinaMovimiento[]>([]);
   const [viveres, setViveres] = useState<Producto[]>([]);
@@ -103,9 +96,6 @@ export function CocinaPage() {
   const [recetas, setRecetas] = useState<CocinaReceta[]>([]);
   const [portadasRecetas, setPortadasRecetas] = useState<Record<string, string>>({});
   const [recetaParaModal, setRecetaParaModal] = useState<CocinaReceta | null>(null);
-  const [reportesStock, setReportesStock] = useState<ReporteStockDiferencia[]>([]);
-  const [ajusteReporte, setAjusteReporte] = useState<ReporteStockDiferencia | null>(null);
-  const [procesandoReporteId, setProcesandoReporteId] = useState<string | null>(null);
   const [editando, setEditando] = useState<CocinaMovimiento | null>(null);
   const [comidaDetalle, setComidaDetalle] = useState<CocinaMovimiento | null>(null);
   const [aEliminar, setAEliminar] = useState<CocinaMovimiento | null>(null);
@@ -207,9 +197,6 @@ export function CocinaPage() {
           return firmarPortadasRecetas(recs).then(setPortadasRecetas);
         })
         .catch(() => {});
-      void listReportesStockPendientes()
-        .then(setReportesStock)
-        .catch(() => setReportesStock([]));
       // La tabla ya tiene lo suyo: se suelta Aquí y no al final. Antes el mismo
       // `loading` tapaba también la lectura del mercado y su resumen, que es lo
       // lento, así que quedaba un rato largo con las tarjetas llenas de números
@@ -269,7 +256,7 @@ export function CocinaPage() {
   useEffect(() => { void cargar(); }, [cargar]);
   useEffect(() => { setRecarga((v) => v + 1); }, [cargar]);
   // `productos`: al desactivar uno en Inventario sale de las listas sin recargar (no mueve existencias).
-  useRealtime(['cocina_movimientos', 'movimientos', 'existencias', 'productos', 'cocina_mercados', 'cocina_adjuntos', 'cocina_categorias', 'alertas_mercado', 'cocina_recetas', 'cocina_reportes_stock'], () => { void cargar(); setRecarga((v) => v + 1); });
+  useRealtime(['cocina_movimientos', 'movimientos', 'existencias', 'productos', 'cocina_mercados', 'cocina_adjuntos', 'cocina_categorias', 'alertas_mercado', 'cocina_recetas'], () => { void cargar(); setRecarga((v) => v + 1); });
 
   // Búsqueda general (cliente): código, tipo, nota, fecha/hora, productos.
   // Sin filtro de fechas se parte del mercado en curso (01/10/2026): las comidas de los
@@ -335,57 +322,6 @@ export function CocinaPage() {
   function alternarSoloDif(activar: boolean) {
     setSoloDif(activar);
     if (activar) elegirTab('existencias');
-  }
-
-  async function atenderReporteStock(r: ReporteStockDiferencia) {
-    setProcesandoReporteId(r.id);
-    try {
-      await marcarReporteStockAtendido(r.id, actor, 'atendido');
-      setReportesStock((prev) => prev.filter((x) => x.id !== r.id));
-      toast(`Reporte de ${r.nombre} marcado como atendido`, 'success');
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'No se pudo marcar como atendido', 'error');
-    } finally {
-      setProcesandoReporteId(null);
-    }
-  }
-
-  async function confirmarAjusteYCerrar(r: ReporteStockDiferencia) {
-    if (r.cantidad_real == null) return;
-    const prod = viveres.find((p) => p.id === r.producto_id);
-    const stockActual = Number(prod?.stock ?? r.stock_sistema) || 0;
-    const real = Number(r.cantidad_real);
-    const delta = Math.round((real - stockActual) * 10000) / 10000;
-    if (delta === 0) {
-      await atenderReporteStock(r);
-      setAjusteReporte(null);
-      return;
-    }
-    setProcesandoReporteId(r.id);
-    try {
-      const und = r.unidad ? ` ${r.unidad}` : '';
-      const notaExtra = r.nota ? ` · ${r.nota}` : '';
-      await registrarMovimiento({
-        producto_id: r.producto_id,
-        tipo: 'ajuste',
-        delta,
-        almacen: prod?.almacen ?? null,
-        actor,
-        actor_name: actorName,
-        ref_tipo: 'cocina_reporte_stock',
-        ref_id: r.id,
-        detalle: `Ajuste desde reporte de Cocina (${num(stockActual)} → ${num(real)}${und})${notaExtra}`,
-      });
-      await marcarReporteStockAtendido(r.id, actor, 'ajustado');
-      setReportesStock((prev) => prev.filter((x) => x.id !== r.id));
-      setAjusteReporte(null);
-      toast(`Stock de ${r.nombre} ajustado a ${num(real)}${und} y reporte cerrado`, 'success');
-      await cargar();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'No se pudo registrar el ajuste', 'error');
-    } finally {
-      setProcesandoReporteId(null);
-    }
   }
 
   // Sin mercado abierto, mostrar directamente Comidas para no bloquear el registro diario.
@@ -535,98 +471,6 @@ export function CocinaPage() {
           )}
         </div>
       </header>
-
-      {/* Avisos de diferencia de stock enviados desde el teléfono */}
-      {reportesStock.length > 0 && (
-        <section className="coc-m-callout warn coc-anim-2" aria-label="Diferencias de stock reportadas desde teléfono">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '.5rem', flexWrap: 'wrap', marginBottom: '.45rem' }}>
-            <strong style={{ fontSize: '.84rem' }}>
-              ⚠ Diferencias de stock reportadas desde teléfono ({reportesStock.length})
-            </strong>
-            <span className="muted" style={{ fontSize: '.74rem' }}>
-              Revise el Kardex antes de ajustar manualmente o marque como atendido.
-            </span>
-          </div>
-          <div style={{ display: 'grid', gap: '.45rem' }}>
-            {reportesStock.map((r) => {
-              const prod = viveres.find((p) => p.id === r.producto_id);
-              const stockActual = Number(prod?.stock ?? r.stock_sistema) || 0;
-              const und = r.unidad ? ` ${r.unidad}` : '';
-              const tieneReal = r.cantidad_real != null && Number.isFinite(Number(r.cantidad_real));
-              const diffActual = tieneReal ? Math.round((Number(r.cantidad_real) - stockActual) * 10000) / 10000 : 0;
-              const puedeAjustar = canWrite && canAjustarInv && tieneReal && diffActual !== 0;
-              const ocupado = procesandoReporteId === r.id;
-              return (
-                <div
-                  key={r.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '.75rem',
-                    flexWrap: 'wrap',
-                    padding: '.5rem .68rem',
-                    borderRadius: 10,
-                    background: 'var(--surface)',
-                    border: '1px solid var(--border)',
-                  }}
-                >
-                  <div style={{ minWidth: 0, flex: '1 1 260px' }}>
-                    <div style={{ fontWeight: 700, fontSize: '.82rem' }}>
-                      {r.nombre}{' '}
-                      <span className="muted mono" style={{ fontWeight: 600, fontSize: '.72rem' }}>({r.sku})</span>
-                    </div>
-                    <div className="muted" style={{ fontSize: '.75rem', marginTop: 2 }}>
-                      Sistema ahora: <strong style={{ color: 'var(--text)' }}>{num(stockActual)}{und}</strong>
-                      {tieneReal ? (
-                        <> · Real reportado: <strong style={{ color: 'var(--warning)' }}>{num(Number(r.cantidad_real))}{und}</strong></>
-                      ) : (
-                        <> · <span>Sin cantidad real indicada</span></>
-                      )}
-                      {r.nota ? <> · {r.nota}</> : null}
-                      {' · '}
-                      <Quien nombre={r.reportado_por_nombre ?? undefined} correo={r.reportado_por ?? undefined} />
-                      {' · '}
-                      {dateTime(r.reportado_en)}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: '.4rem', flexWrap: 'wrap', flex: '0 0 auto' }}>
-                    {mercado && (
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-ghost"
-                        onClick={() => elegirTab('kardex', r.nombre, { scroll: true })}
-                      >
-                        Ver en Kardex
-                      </button>
-                    )}
-                    {puedeAjustar && (
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-primary"
-                        disabled={ocupado}
-                        onClick={() => setAjusteReporte(r)}
-                      >
-                        Ajustar a {num(Number(r.cantidad_real))} y cerrar
-                      </button>
-                    )}
-                    {canWrite && (
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-ghost"
-                        disabled={ocupado}
-                        onClick={() => void atenderReporteStock(r)}
-                      >
-                        {ocupado ? 'Guardando…' : '✓ Marcar atendido'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
 
       {/* Sin mercado abierto */}
       {mercadoLeido && !mercado && !errorMercado && (
@@ -1223,56 +1067,6 @@ export function CocinaPage() {
           message={`¿Eliminar ${aEliminar.codigo ?? 'el movimiento'} (${labelTipoComida(aEliminar.tipo_comida)})? Los artículos se reintegran al inventario y se eliminan sus adjuntos.`}
           confirmText="Eliminar" onCancel={() => setAEliminar(null)} onConfirm={() => confirmarEliminar(aEliminar)} />
       )}
-
-      {ajusteReporte && (() => {
-        const prod = viveres.find((p) => p.id === ajusteReporte.producto_id);
-        const stockActual = Number(prod?.stock ?? ajusteReporte.stock_sistema) || 0;
-        const real = Number(ajusteReporte.cantidad_real ?? stockActual);
-        const delta = Math.round((real - stockActual) * 10000) / 10000;
-        const und = ajusteReporte.unidad ? ` ${ajusteReporte.unidad}` : '';
-        const ocupado = procesandoReporteId === ajusteReporte.id;
-        return (
-          <Modal
-            className="coc-modal"
-            title={`⚙ Ajustar stock · ${ajusteReporte.nombre}`}
-            size="md"
-            onClose={() => !ocupado && setAjusteReporte(null)}
-            footer={
-              <>
-                <button type="button" className="btn btn-sm btn-ghost" disabled={ocupado} onClick={() => setAjusteReporte(null)}>
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-primary"
-                  disabled={ocupado}
-                  onClick={() => void confirmarAjusteYCerrar(ajusteReporte)}
-                >
-                  {ocupado ? 'Aplicando ajuste…' : 'Confirmar ajuste y cerrar'}
-                </button>
-              </>
-            }
-          >
-            <div className="coc-m-compare">
-              <div className="coc-m-compare-col">
-                <div className="coc-m-compare-lbl">Sistema ahora</div>
-                <div className="coc-m-compare-val">{num(stockActual)}{und}</div>
-              </div>
-              <span className="coc-m-compare-sep">{delta >= 0 ? `+${num(delta)}` : num(delta)}{und}</span>
-              <div className="coc-m-compare-col">
-                <div className="coc-m-compare-lbl">Real reportado</div>
-                <div className="coc-m-compare-val" style={{ color: 'var(--primary)' }}>{num(real)}{und}</div>
-              </div>
-            </div>
-            <div className="coc-m-callout info" style={{ marginBottom: 0 }}>
-              Se registrará un <strong>ajuste manual</strong> en el Kardex de Inventario General y este reporte se marcará como <strong>atendido (ajustado)</strong>.
-              {ajusteReporte.nota && (
-                <div style={{ marginTop: '.35rem' }}><strong>Observación del reporte:</strong> {ajusteReporte.nota}</div>
-              )}
-            </div>
-          </Modal>
-        );
-      })()}
 
       {/* Modal estructurado de detalle de una comida (fiel al HTML aprobado) */}
       {comidaDetalle && (

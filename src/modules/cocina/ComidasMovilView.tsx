@@ -45,7 +45,6 @@ import { disponibleParaConsumo, mensajeExcedeStock, superaStock, viveresConsumib
 import { firmarPortadasRecetas, listRecetasCocina, type CocinaReceta } from './cocinaRecetas.repository';
 import { RecetasCatalogoModal } from './RecetasCatalogoModal';
 import { StockMovilModal } from './StockMovilModal';
-import { listReportesStockPendientes, type ReporteStockDiferencia } from './reportesStock.repository';
 
 /** Cuántas comidas se ven en el teléfono. El registro completo está en la PC. */
 export const ULTIMAS_EN_TELEFONO = 10;
@@ -77,7 +76,6 @@ export function ComidasMovilView() {
   const [conteo, setConteo] = useState<Map<string, number>>(new Map());
   const [recetas, setRecetas] = useState<CocinaReceta[]>([]);
   const [portadas, setPortadas] = useState<Record<string, string>>({});
-  const [reportesStock, setReportesStock] = useState<ReporteStockDiferencia[]>([]);
   const [modalRecetas, setModalRecetas] = useState(false);
   const [modalStock, setModalStock] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -91,14 +89,13 @@ export function ComidasMovilView() {
 
   const cargar = useCallback(async (completo?: boolean): Promise<CocinaMovimiento[]> => {
     const usarCompleto = completo ?? historicoCompleto;
-    const [ms, vs, mk, recs, reps] = await Promise.all([
+    const [ms, vs, mk, recs] = await Promise.all([
       listMovimientosCocina(usarCompleto ? {} : { desde: diasAtras(hoyCaracas(), DIAS_RECIENTES) }),
       listViveres(),
       getMercadoActivo().catch(() => null),
       listRecetasCocina().catch(() => [] as CocinaReceta[]),
-      listReportesStockPendientes().catch(() => [] as ReporteStockDiferencia[]),
     ]);
-    setMovs(ms); setViveres(vs); setMercado(mk); setRecetas(recs); setReportesStock(reps);
+    setMovs(ms); setViveres(vs); setMercado(mk); setRecetas(recs);
     void firmarPortadasRecetas(recs).then(setPortadas).catch(() => {});
     try { setConteo(await adjuntosCocina.contar(MODULO_ADJUNTO_COCINA, ms.slice(0, ULTIMAS_EN_TELEFONO).map((m) => m.id))); }
     catch { /* el contador de fotos es adorno: sin él la lista se muestra igual */ }
@@ -112,7 +109,7 @@ export function ComidasMovilView() {
     return () => { cancel = true; };
   }, [cargar]);
   // `productos`: al desactivar uno en Inventario sale de la lista sin recargar (no mueve existencias).
-  useRealtime(['cocina_movimientos', 'existencias', 'productos', 'cocina_adjuntos', 'cocina_recetas', 'cocina_reportes_stock'], () => { void cargar().catch(() => {}); });
+  useRealtime(['cocina_movimientos', 'existencias', 'productos', 'cocina_adjuntos', 'cocina_recetas'], () => { void cargar().catch(() => {}); });
 
   const hoy = hoyCaracas();
   const unidades = useMemo(() => Object.fromEntries(viveres.map((p) => [p.id, p.unidad ?? null])), [viveres]);
@@ -237,7 +234,7 @@ export function ComidasMovilView() {
               📖 Recetas{recetas.length ? ` (${recetas.length})` : ''}
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => setModalStock(true)}>
-              📦 Stock{reportesStock.length ? ` (${reportesStock.length})` : ''}
+              📦 Stock
             </button>
           </div>
         </>
@@ -371,11 +368,8 @@ export function ComidasMovilView() {
       {modalStock && (
         <StockMovilModal
           viveres={viveres}
-          reportesPendientes={reportesStock}
           actor={actor}
           actorName={actorName}
-          canWrite={canWrite}
-          onChanged={() => void cargar().catch(() => {})}
           onClose={() => setModalStock(false)}
         />
       )}

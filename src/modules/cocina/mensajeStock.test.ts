@@ -25,41 +25,67 @@ describe('mensajeStock', () => {
     expect(esStockBajo(prod({ stock: 0, stock_min: 0 }))).toBe(false);
   });
 
-  it('formatea mensaje individual con stock y estado', () => {
-    const msg = mensajeStockItem(prod({ stock: 3, stock_min: 20 }), ahora);
-    expect(msg).toContain('ARROZ BLANCO');
-    expect(msg).toContain('VIV-001');
-    expect(msg).toContain('3 KG');
-    expect(msg).toContain('Bajo mínimo');
+  it('formatea mensaje individual con formato del módulo y pie de empresa', () => {
+    const msg = mensajeStockItem(prod({ stock: 3, stock_min: 20 }), { reportadoPor: 'ANTHONY', ahora });
+    expect(msg.split('\n')).toEqual([
+      '📦 *EXISTENCIA DE COCINA*',
+      '',
+      '🧾 *Artículo:* ARROZ BLANCO',
+      '🔢 *Código:* VIV-001',
+      '📊 *Stock actual:* 3 KG',
+      '📉 *Mínimo:* 20 KG',
+      '🚨 *Estado:* Bajo mínimo',
+      '📅 *Fecha:* 22/12/2026',
+      '',
+      '🏢 GOLDEN TOUCH 1127 C.A. · Reportado por ANTHONY',
+    ]);
   });
 
-  it('formatea reporte total con resumen y marca críticos', () => {
+  it('formatea reporte total con formato del módulo y pie de empresa', () => {
     const msg = mensajeStockTotal([
       prod({ id: '1', nombre: 'ARROZ', stock: 12, stock_min: 10 }),
       prod({ id: '2', nombre: 'POLLO', stock: 2, stock_min: 20 }),
       prod({ id: '3', nombre: 'ACEITE', stock: 0, stock_min: 10 }),
-    ], { ahora });
-    expect(msg).toContain('Stock actual · Cocina');
-    expect(msg).toContain('Artículos: *3*');
-    expect(msg).toContain('2 en nivel crítico');
-    expect(msg).toContain('• ARROZ: *12 KG*');
-    expect(msg).toContain('• POLLO: *2 KG* ⚠️');
-    expect(msg).toContain('• ACEITE: *0 KG* ⚠️ (0)');
+    ], { ahora, reportadoPor: 'ANTHONY' });
+    expect(msg).toContain('📦 *STOCK ACTUAL DE COCINA*');
+    expect(msg).toContain('📅 *Fecha:* 22/12/2026');
+    expect(msg).toContain('📊 *Artículos:* 3 · 2 en nivel crítico');
+    expect(msg).toContain('🥘 *Existencias:*');
+    expect(msg).toContain('🔸 12 KG · ARROZ');
+    expect(msg).toContain('🔸 2 KG · POLLO · Bajo mínimo');
+    expect(msg).toContain('🔸 0 KG · ACEITE · Sin existencia');
+    expect(msg.endsWith('🏢 GOLDEN TOUCH 1127 C.A. · Reportado por ANTHONY')).toBe(true);
   });
 
-  it('formatea aviso de diferencia entre sistema y existencia real', () => {
+  it('formatea reporte de diferencia con formato del módulo y pie de empresa', () => {
     const msg = mensajeStockDiferencia(prod({ stock: 10, unidad: 'KG' }), {
       cantidadReal: 6,
       nota: 'Se verificó en alacena',
       reportadoPor: 'Carlos Pérez',
       ahora,
     });
-    expect(msg).toContain('Diferencia de stock');
-    expect(msg).toContain('ARROZ BLANCO');
-    expect(msg).toContain('VIV-001');
-    expect(msg).toContain('10 KG');
-    expect(msg).toContain('6 KG');
-    expect(msg).toContain('Se verificó en alacena');
-    expect(msg).toContain('Carlos Pérez');
+    expect(msg.split('\n')).toEqual([
+      '🚨 *DIFERENCIA DE STOCK EN COCINA*',
+      '',
+      '🧾 *Artículo:* ARROZ BLANCO',
+      '🔢 *Código:* VIV-001',
+      '📊 *Stock en sistema:* 10 KG',
+      '🔎 *Existencia real:* 6 KG',
+      '📅 *Fecha:* 22/12/2026',
+      '',
+      '📝 *Observación:* Se verificó en alacena',
+      '',
+      '🏢 GOLDEN TOUCH 1127 C.A. · Reportado por Carlos Pérez',
+    ]);
+  });
+
+  it('ningún mensaje usa el selector invisible U+FE0F', () => {
+    const m1 = mensajeStockItem(prod({ stock: 0, stock_min: 5 }), { ahora });
+    const m2 = mensajeStockTotal([prod({ stock: 0, stock_min: 5 })], { ahora });
+    const m3 = mensajeStockDiferencia(prod(), { cantidadReal: 4, nota: 'Prueba', ahora });
+    for (const m of [m1, m2, m3]) {
+      expect(m).not.toMatch(/\uFE0F/);
+      expect(m).toContain('GOLDEN TOUCH 1127 C.A.');
+    }
   });
 });

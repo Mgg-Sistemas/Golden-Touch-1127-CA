@@ -2,40 +2,28 @@
    Golden Touch · Cocina · Consulta de stock + reporte por WhatsApp (Teléfono)
 
    Permite al cocinero buscar y consultar la existencia actual de los
-   artículos de Cocina, emitir un reporte por WhatsApp (del stock completo
-   o de un solo artículo) y marcar diferencias para avisar al analista
-   (pudiendo retirar la marca mientras siga pendiente).
+   artículos de Cocina y emitir reportes por WhatsApp con el formato del
+   módulo: del stock completo, de un artículo puntual o de una diferencia
+   entre lo que muestra el sistema y lo real.
    ============================================================ */
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
 import { EmptyState } from '@/shared/ui/EmptyState';
-import { toast } from '@/shared/ui/Toast';
-import { dateTime, num } from '@/shared/lib/format';
+import { num } from '@/shared/lib/format';
 import { norm } from '@/shared/lib/texto';
 import type { Producto } from '@/shared/lib/types';
 import { esStockBajo, mensajeStockDiferencia, mensajeStockItem, mensajeStockTotal } from './mensajeStock';
-import {
-  reportarDiferenciaStock,
-  retirarReporteStock,
-  type ReporteStockDiferencia,
-} from './reportesStock.repository';
 
 export function StockMovilModal({
   viveres,
-  reportesPendientes = [],
   actor,
   actorName,
-  canWrite = false,
-  onChanged,
   onClose,
 }: {
   viveres: Producto[];
-  reportesPendientes?: ReporteStockDiferencia[];
   actor: string;
   actorName?: string | null;
-  canWrite?: boolean;
-  onChanged?: () => void;
   onClose: () => void;
 }) {
   const [buscar, setBuscar] = useState('');
@@ -44,21 +32,8 @@ export function StockMovilModal({
   const [mostrarFormDif, setMostrarFormDif] = useState(false);
   const [cantidadReal, setCantidadReal] = useState('');
   const [notaDif, setNotaDif] = useState('');
-  const [enviando, setEnviando] = useState(false);
-  const [retirando, setRetirando] = useState(false);
-  const [reporteRecien, setReporteRecien] = useState<{
-    productoId: string;
-    cantidadReal: number | null;
-    nota: string;
-  } | null>(null);
 
-  const pendientePorProd = useMemo(() => {
-    const m = new Map<string, ReporteStockDiferencia>();
-    for (const r of reportesPendientes) {
-      if (!m.has(r.producto_id)) m.set(r.producto_id, r);
-    }
-    return m;
-  }, [reportesPendientes]);
+  const reportadoPor = actorName?.trim() || actor;
 
   const criticosCount = useMemo(
     () => viveres.filter((p) => (Number(p.stock) || 0) <= 0 || esStockBajo(p)).length,
@@ -79,70 +54,24 @@ export function StockMovilModal({
     setMostrarFormDif(false);
     setCantidadReal('');
     setNotaDif('');
-    setReporteRecien(null);
-  }
-
-  async function enviarDiferencia(e: FormEvent, p: Producto) {
-    e.preventDefault();
-    const raw = cantidadReal.trim().replace(',', '.');
-    let parsedReal: number | null = null;
-    if (raw) {
-      const n = Number(raw);
-      if (!Number.isFinite(n) || n < 0) {
-        toast('Ingrese una cantidad real válida (0 o mayor).', 'error');
-        return;
-      }
-      parsedReal = n;
-    }
-    setEnviando(true);
-    try {
-      await reportarDiferenciaStock({
-        producto: p,
-        cantidadReal: parsedReal,
-        nota: notaDif,
-        actor,
-        actorName,
-      });
-      setReporteRecien({ productoId: p.id, cantidadReal: parsedReal, nota: notaDif.trim() });
-      setMostrarFormDif(false);
-      toast('Aviso enviado al analista', 'success');
-      onChanged?.();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'No se pudo enviar el aviso', 'error');
-    } finally {
-      setEnviando(false);
-    }
-  }
-
-  async function retirarMarca(rep: ReporteStockDiferencia) {
-    setRetirando(true);
-    try {
-      await retirarReporteStock(rep.id, actor);
-      setReporteRecien(null);
-      toast('Marca retirada · el reporte salió de pendientes', 'success');
-      onChanged?.();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'No se pudo retirar la marca', 'error');
-    } finally {
-      setRetirando(false);
-    }
   }
 
   if (elegido) {
     const stock = Number(elegido.stock) || 0;
     const min = Number(elegido.stock_min) || 0;
     const critico = stock <= 0 || esStockBajo(elegido);
-    const repPendiente = pendientePorProd.get(elegido.id) ?? null;
-    const puedeRetirar = !!repPendiente && (
-      canWrite || (repPendiente.reportado_por ?? '').toLowerCase() === actor.toLowerCase()
-    );
-    const enviadoAhora = reporteRecien?.productoId === elegido.id ? reporteRecien : null;
+    const rawReal = cantidadReal.trim().replace(',', '.');
+    const parsedReal = rawReal && Number.isFinite(Number(rawReal)) && Number(rawReal) >= 0
+      ? Number(rawReal)
+      : null;
 
     return (
       <Modal
+        key={`stock-item-${elegido.id}`}
         className="coc-modal"
         title={`📦 ${elegido.nombre}`}
         size="md"
+        minimizable={false}
         onClose={() => setElegido(null)}
         footer={
           <>
@@ -170,82 +99,26 @@ export function StockMovilModal({
           </div>
         </div>
 
-        <CompartirWhatsapp texto={mensajeStockItem(elegido)} />
+        <CompartirWhatsapp texto={mensajeStockItem(elegido, { reportadoPor })} />
 
         <div style={{ marginTop: '.85rem' }}>
-          {enviadoAhora && (
-            <div className="coc-m-callout ok">
-              <strong>✓ Aviso enviado al analista.</strong> El artículo quedó marcado como pendiente de revisión.
-              <div style={{ marginTop: '.55rem' }}>
-                <CompartirWhatsapp
-                  texto={mensajeStockDiferencia(elegido, {
-                    cantidadReal: enviadoAhora.cantidadReal,
-                    nota: enviadoAhora.nota,
-                    reportadoPor: actorName ?? actor,
-                  })}
-                />
-              </div>
-            </div>
-          )}
-
-          {repPendiente && (
-            <div className="coc-m-callout warn">
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.6rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
-                <div style={{ minWidth: 0 }}>
-                  <strong>⚠ Diferencia marcada (pendiente)</strong>
-                  <div className="muted" style={{ fontSize: '.76rem', marginTop: 2 }}>
-                    {repPendiente.cantidad_real != null
-                      ? `Real reportado: ${num(Number(repPendiente.cantidad_real))} ${elegido.unidad ?? ''} · `
-                      : ''}
-                    {repPendiente.reportado_por_nombre || repPendiente.reportado_por || 'Usuario'} · {dateTime(repPendiente.reportado_en)}
-                  </div>
-                  {repPendiente.nota && (
-                    <div style={{ fontSize: '.78rem', marginTop: 3 }}>{repPendiente.nota}</div>
-                  )}
-                </div>
-                {puedeRetirar && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-ghost"
-                    disabled={retirando}
-                    onClick={() => void retirarMarca(repPendiente)}
-                  >
-                    {retirando ? 'Retirando…' : '↩ Desmarcar'}
-                  </button>
-                )}
-              </div>
-              {!enviadoAhora && (
-                <div style={{ marginTop: '.5rem' }}>
-                  <CompartirWhatsapp
-                    texto={mensajeStockDiferencia(elegido, {
-                      cantidadReal: repPendiente.cantidad_real,
-                      nota: repPendiente.nota,
-                      reportadoPor: repPendiente.reportado_por_nombre ?? repPendiente.reportado_por,
-                    })}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          {!repPendiente && !mostrarFormDif && !enviadoAhora && (
+          {!mostrarFormDif ? (
             <button
               type="button"
               className="btn btn-ghost btn-grande"
               style={{ width: '100%', borderColor: 'color-mix(in srgb, var(--warning) 45%, var(--border))', color: 'var(--warning)' }}
               onClick={() => setMostrarFormDif(true)}
             >
-              ⚠ No coincide con lo real
+              🚨 Reportar diferencia por WhatsApp
             </button>
-          )}
-
-          {!repPendiente && mostrarFormDif && (
-            <form
-              className="coc-m-callout warn"
-              onSubmit={(e) => void enviarDiferencia(e, elegido)}
-              style={{ display: 'grid', gap: '.55rem' }}
-            >
-              <strong style={{ fontSize: '.85rem' }}>Reportar diferencia al analista</strong>
+          ) : (
+            <div className="coc-m-callout warn" style={{ display: 'grid', gap: '.55rem', marginBottom: 0 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem' }}>
+                <strong style={{ fontSize: '.85rem' }}>Reportar diferencia por WhatsApp</strong>
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setMostrarFormDif(false)}>
+                  Cerrar
+                </button>
+              </div>
               <label style={{ display: 'grid', gap: '.25rem', fontSize: '.78rem' }}>
                 <span>Existencia real observada ({elegido.unidad || 'und'}) · opcional</span>
                 <input
@@ -270,15 +143,14 @@ export function StockMovilModal({
                   placeholder="Ej.: Solo quedan 2 bolsas abiertas en alacena"
                 />
               </label>
-              <div style={{ display: 'flex', gap: '.45rem', flexWrap: 'wrap' }}>
-                <button type="submit" className="btn btn-primary btn-grande" disabled={enviando}>
-                  {enviando ? 'Enviando…' : 'Enviar aviso al analista'}
-                </button>
-                <button type="button" className="btn btn-ghost btn-grande" onClick={() => setMostrarFormDif(false)}>
-                  Cancelar
-                </button>
-              </div>
-            </form>
+              <CompartirWhatsapp
+                texto={mensajeStockDiferencia(elegido, {
+                  cantidadReal: parsedReal,
+                  nota: notaDif,
+                  reportadoPor,
+                })}
+              />
+            </div>
           )}
         </div>
       </Modal>
@@ -287,9 +159,11 @@ export function StockMovilModal({
 
   return (
     <Modal
+      key="stock-list"
       className="coc-modal"
       title="📦 Stock de Cocina"
       size="md"
+      minimizable={false}
       onClose={onClose}
       footer={
         <button type="button" className="btn btn-primary btn-grande" onClick={onClose}>
@@ -300,7 +174,8 @@ export function StockMovilModal({
       <div style={{ marginBottom: '.65rem' }}>
         <CompartirWhatsapp
           texto={mensajeStockTotal(lista, {
-            titulo: soloCriticos ? 'Stock crítico · Cocina' : 'Stock actual · Cocina',
+            titulo: soloCriticos ? 'STOCK CRÍTICO DE COCINA' : 'STOCK ACTUAL DE COCINA',
+            reportadoPor,
           })}
         />
       </div>
@@ -339,7 +214,6 @@ export function StockMovilModal({
             const stock = Number(p.stock) || 0;
             const sinStock = stock <= 0;
             const bajo = !sinStock && esStockBajo(p);
-            const marcado = pendientePorProd.has(p.id);
             return (
               <button
                 key={p.id}
@@ -348,14 +222,7 @@ export function StockMovilModal({
                 onClick={() => abrirItem(p)}
               >
                 <span style={{ minWidth: 0, textAlign: 'left' }}>
-                  <span className="coc-stock-name">
-                    {p.nombre}{' '}
-                    {marcado && (
-                      <span className="coc-st coc-st-warn" style={{ fontSize: '.62rem', marginLeft: 4 }}>
-                        ⚠ Reportado
-                      </span>
-                    )}
-                  </span>
+                  <span className="coc-stock-name">{p.nombre}</span>
                   <span className="coc-stock-sku">{p.sku}</span>
                 </span>
                 <span className={`coc-stock-qty${sinStock ? ' danger' : bajo ? ' warn' : ''}`}>

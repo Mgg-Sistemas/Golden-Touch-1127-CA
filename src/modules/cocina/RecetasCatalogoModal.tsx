@@ -75,6 +75,7 @@ export function RecetasCatalogoModal({
   if (creando || editando) {
     return (
       <RecetaFormModal
+        key={editando?.id ?? 'nueva-receta'}
         editar={editando}
         portadaActual={editando?.foto_path ? portadas[editando.foto_path] ?? null : null}
         viveres={viveres}
@@ -92,9 +93,11 @@ export function RecetasCatalogoModal({
 
   return (
     <Modal
+      key="recetas-catalogo"
       className="coc-modal"
       title="📖 Recetas de cocina"
       size="lg"
+      minimizable={!grande}
       onClose={onClose}
       footer={
         <>

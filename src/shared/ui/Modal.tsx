@@ -94,10 +94,21 @@ export function Modal({ title, size = 'md', compact = false, fullscreen = false,
   // Si la página la cierra o cambia de ventana, su pestaña no puede quedar huérfana en la barra.
   useEffect(() => () => { quitarMinimizada(id); }, [id]);
 
-  // Si la página reutiliza esta ventana para OTRA cosa mientras estaba oculta (otro título), la nueva se ve.
+  // Si la página reutiliza esta ventana para OTRA cosa (otro título), se restaura limpia
+  // (ni oculta por minimizar ni atrapada en animación de cierre `is-closing`).
   useEffect(() => {
-    if (oculto && titulo !== tituloAlOcultar.current) { quitarMinimizada(id); setOculto(false); }
-  }, [oculto, titulo, id]);
+    if (titulo !== tituloAlOcultar.current) {
+      if (oculto) { quitarMinimizada(id); setOculto(false); }
+      if (cerrando) {
+        if (cierreTimerRef.current != null) {
+          window.clearTimeout(cierreTimerRef.current);
+          cierreTimerRef.current = null;
+        }
+        setCerrando(false);
+      }
+      tituloAlOcultar.current = titulo;
+    }
+  }, [oculto, cerrando, titulo, id]);
 
   const alMinimizar = onMinimizar ?? (propia ? () => minimizarme(true) : undefined);
 
