@@ -41,20 +41,41 @@ describe('mensajeStock', () => {
     ]);
   });
 
-  it('formatea reporte total con formato del módulo y pie de empresa', () => {
+  it('por defecto excluye artículos en 0 y ordena por inicial y cantidad descendente', () => {
     const msg = mensajeStockTotal([
       prod({ id: '1', nombre: 'ARROZ', stock: 12, stock_min: 10 }),
-      prod({ id: '2', nombre: 'POLLO', stock: 2, stock_min: 20 }),
-      prod({ id: '3', nombre: 'ACEITE', stock: 0, stock_min: 10 }),
+      prod({ id: '2', nombre: 'ATÚN', stock: 74, stock_min: 10 }),
+      prod({ id: '3', nombre: 'AZÚCAR', stock: 40, stock_min: 10 }),
+      prod({ id: '4', nombre: 'POLLO', stock: 2, stock_min: 20 }),
+      prod({ id: '5', nombre: 'ACEITE', stock: 0, stock_min: 10 }),
     ], { ahora, reportadoPor: 'ANTHONY' });
     expect(msg).toContain('📦 *STOCK ACTUAL DE COCINA*');
     expect(msg).toContain('📅 *Fecha:* 22/12/2026');
-    expect(msg).toContain('📊 *Artículos:* 3 · 2 en nivel crítico');
-    expect(msg).toContain('🥘 *Existencias:*');
-    expect(msg).toContain('🔸 12 KG · ARROZ');
+    expect(msg).toContain('📊 *Artículos:* 4 con existencia · 1 bajo mínimo');
+    expect(msg).not.toContain('ACEITE');
+    expect(msg).not.toContain('Sin existencia');
+    const idxAtun = msg.indexOf('ATÚN');
+    const idxAzucar = msg.indexOf('AZÚCAR');
+    const idxArroz = msg.indexOf('ARROZ');
+    const idxPollo = msg.indexOf('POLLO');
+    expect(idxAtun).toBeLessThan(idxAzucar);
+    expect(idxAzucar).toBeLessThan(idxArroz);
+    expect(idxArroz).toBeLessThan(idxPollo);
     expect(msg).toContain('🔸 2 KG · POLLO · Bajo mínimo');
-    expect(msg).toContain('🔸 0 KG · ACEITE · Sin existencia');
     expect(msg.endsWith('🏢 GOLDEN TOUCH 1127 C.A. · Reportado por ANTHONY')).toBe(true);
+  });
+
+  it('cuando se marca incluirSinExistencia, los agrupa aparte al final ordenados alfabéticamente', () => {
+    const msg = mensajeStockTotal([
+      prod({ id: '1', nombre: 'ARROZ', stock: 12, stock_min: 10 }),
+      prod({ id: '2', nombre: 'ACEITE', stock: 0, stock_min: 10 }),
+      prod({ id: '3', nombre: 'ZANAHORIA', stock: 0, stock_min: 5 }),
+    ], { ahora, incluirSinExistencia: true });
+    expect(msg).toContain('📊 *Artículos:* 1 con existencia · 2 sin existencia');
+    expect(msg).toContain('🚨 *Sin existencia (0):*');
+    expect(msg.indexOf('ARROZ')).toBeLessThan(msg.indexOf('Sin existencia (0)'));
+    expect(msg.indexOf('ACEITE')).toBeLessThan(msg.indexOf('ZANAHORIA'));
+    expect(msg).toContain('🔸 0 KG · ACEITE');
   });
 
   it('formatea reporte de diferencia con formato del módulo y pie de empresa', () => {

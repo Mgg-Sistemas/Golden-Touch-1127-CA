@@ -7,6 +7,7 @@
    - Pie con el nombre de la empresa (`GOLDEN TOUCH 1127 C.A.`).
    ============================================================ */
 import { num } from '@/shared/lib/format';
+import { norm } from '@/shared/lib/texto';
 import type { Producto } from '@/shared/lib/types';
 
 const EMPRESA = 'GOLDEN TOUCH 1127 C.A.';
@@ -24,6 +25,22 @@ function fechaCaracas(ahora: Date = new Date()): string {
 function pie(reportadoPor?: string | null): string {
   const quien = reportadoPor?.trim();
   return `🏢 ${EMPRESA}${quien ? ` · Reportado por ${quien}` : ''}`;
+}
+
+function inicialNormalizada(nombre: string): string {
+  return norm(nombre).trim().charAt(0).toUpperCase();
+}
+
+/** Ordena por inicial alfabética (sin acentos) y, si coincide la inicial, de mayor a menor cantidad. */
+export function ordenarStockReporte<T extends Pick<Producto, 'nombre' | 'stock'>>(productos: T[]): T[] {
+  return [...productos].sort((a, b) => {
+    const ia = inicialNormalizada(a.nombre);
+    const ib = inicialNormalizada(b.nombre);
+    if (ia !== ib) return ia.localeCompare(ib, 'es-VE');
+    const diff = (Number(b.stock) || 0) - (Number(a.stock) || 0);
+    if (diff !== 0) return diff;
+    return a.nombre.localeCompare(b.nombre, 'es-VE');
+  });
 }
 
 export function esStockBajo(p: Pick<Producto, 'stock' | 'stock_min'>): boolean {
@@ -55,39 +72,65 @@ export function mensajeStockItem(
   return lineas.join('\n');
 }
 
-/** Reporte de WhatsApp para todo el stock listado de Cocina. */
+/** Reporte de WhatsApp para el stock listado de Cocina.
+ *  - Por defecto omite los artículos con existencia 0 para acortar el mensaje.
+ *  - Si `incluirSinExistencia` es `true`, los lista aparte al final.
+ *  - Ordena por inicial alfabética y, dentro de cada inicial, de mayor a menor cantidad. */
 export function mensajeStockTotal(
   productos: Producto[],
-  opciones: { titulo?: string; reportadoPor?: string | null; ahora?: Date } = {},
+  opciones: {
+    titulo?: string;
+    reportadoPor?: string | null;
+    incluirSinExistencia?: boolean;
+    ahora?: Date;
+  } = {},
 ): string {
   const titulo = (opciones.titulo?.trim() || 'STOCK ACTUAL DE COCINA').toUpperCase();
   const fecha = fechaCaracas(opciones.ahora);
-  if (!productos.length) {
+  const incluirCeros = !!opciones.incluirSinExistencia;
+
+  const conStock = ordenarStockReporte(productos.filter((p) => (Number(p.stock) || 0) > 0));
+  const sinStock = ordenarStockReporte(productos.filter((p) => (Number(p.stock) || 0) <= 0));
+
+  if (!conStock.length && (!incluirCeros || !sinStock.length)) {
     return [
       `📦 *${titulo}*`,
       '',
       `📅 *Fecha:* ${fecha}`,
-      'Sin artículos para mostrar.',
+      'Sin artículos con existencia para mostrar.',
       '',
       pie(opciones.reportadoPor),
     ].join('\n');
   }
 
-  const bajos = productos.filter((p) => (Number(p.stock) || 0) <= 0 || esStockBajo(p)).length;
+  const bajos = conStock.filter((p) => esStockBajo(p)).length;
+  const resumenPartes = [`${num(conStock.length)} con existencia`];
+  if (bajos > 0) resumenPartes.push(`${num(bajos)} bajo mínimo`);
+  if (incluirCeros && sinStock.length > 0) resumenPartes.push(`${num(sinStock.length)} sin existencia`);
+
   const lineas: string[] = [
     `📦 *${titulo}*`,
     '',
     `📅 *Fecha:* ${fecha}`,
-    `📊 *Artículos:* ${num(productos.length)}${bajos > 0 ? ` · ${num(bajos)} en nivel crítico` : ''}`,
-    '',
-    '🥘 *Existencias:*',
+    `📊 *Artículos:* ${resumenPartes.join(' · ')}`,
   ];
 
-  for (const p of productos) {
-    const stock = Number(p.stock) || 0;
-    const und = p.unidad ? ` ${p.unidad.trim()}` : '';
-    const estado = stock <= 0 ? ' · Sin existencia' : esStockBajo(p) ? ' · Bajo mínimo' : '';
-    lineas.push(`🔸 ${num(stock)}${und} · ${p.nombre}${estado}`);
+  if (conStock.length > 0) {
+    lineas.push('', '🥘 *Existencias:*');
+    for (const p of conStock) {
+      const stock = Number(p.stock) || 0;
+      const und = p.unidad ? ` ${p.unidad.trim()}` : '';
+      const estado = esStockBajo(p) ? ' · Bajo mínimo' : '';
+      lineas.push(`🔸 ${num(stock)}${und} · ${p.nombre}${estado}`);
+    }
+  }
+
+  if (incluirCeros && sinStock.length > 0) {
+    lineas.push('', '🚨 *Sin existencia (0):*');
+    for (const p of sinStock) {
+      const und = p.unidad ? ` ${p.unidad.trim()}` : '';
+      lineas.push(`🔸 0${und} · ${p.nombre}`);
+    }
   }
 
   lineas.push('', pie(opciones.reportadoPor));

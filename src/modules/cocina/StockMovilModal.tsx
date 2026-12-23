@@ -28,6 +28,7 @@ export function StockMovilModal({
 }) {
   const [buscar, setBuscar] = useState('');
   const [soloCriticos, setSoloCriticos] = useState(false);
+  const [incluirCeros, setIncluirCeros] = useState(false);
   const [elegido, setElegido] = useState<Producto | null>(null);
   const [mostrarFormDif, setMostrarFormDif] = useState(false);
   const [cantidadReal, setCantidadReal] = useState('');
@@ -171,11 +172,27 @@ export function StockMovilModal({
         </button>
       }
     >
-      <div style={{ marginBottom: '.65rem' }}>
+      <div style={{ marginBottom: '.65rem', display: 'grid', gap: '.45rem' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontSize: '.82rem', cursor: 'pointer', margin: 0 }}>
+          <input
+            type="checkbox"
+            checked={incluirCeros}
+            onChange={(e) => setIncluirCeros(e.target.checked)}
+            style={{ width: 17, height: 17 }}
+          />
+          <span>
+            Incluir artículos sin existencia (0)
+            {(() => {
+              const n = lista.filter((p) => (Number(p.stock) || 0) <= 0).length;
+              return n > 0 ? ` (${n})` : '';
+            })()}
+          </span>
+        </label>
         <CompartirWhatsapp
           texto={mensajeStockTotal(lista, {
             titulo: soloCriticos ? 'STOCK CRÍTICO DE COCINA' : 'STOCK ACTUAL DE COCINA',
             reportadoPor,
+            incluirSinExistencia: incluirCeros,
           })}
         />
       </div>
