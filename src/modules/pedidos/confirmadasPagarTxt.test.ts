@@ -515,3 +515,19 @@ it('conserva el método de la cuenta a crédito aunque tenga un anticipo pendien
   expect(mensaje).toContain('Pago móvil');
   expect(mensaje).toContain('Anticipo pendiente de Tesorería');
 });
+
+it.each(['binance_usdt', 'divisas_efectivo'])('omite el equivalente en bolívares cuando se paga con %s', (metodo) => {
+  for (const tipo of ['compra', 'servicio'] as const) {
+    for (const estado of ['confirmada_pagar', 'cuenta_abierta'] as const) {
+      for (const version of ['corta', 'larga'] as const) {
+        const orden = {
+          tipo, estado, total: 100, abonado_total: estado === 'cuenta_abierta' ? 25 : 0,
+          metodo_pago: [{ metodo, moneda: 'USD', monto: 0, datos: {} }],
+        } as Partial<Orden>;
+        const mensaje = textoOrdenPagar({ ...ordenBase, ...orden }, proveedor, undefined, 40, undefined, { version });
+        expect(mensaje).toContain('*Total:* $100,00');
+        expect(mensaje).not.toMatch(/Bs 4\.000,00|Bs 3\.000,00|Bs 1\.000,00/);
+      }
+    }
+  }
+});

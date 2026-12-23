@@ -113,6 +113,7 @@ export function lineasCotizacionesAprobacion(
     personas?: Map<string, string>;
     tasaUsd?: number | null;
     tasaEtiqueta?: string;
+    soloDivisa?: boolean;
   },
 ): string[] {
   const lista = ofertas ?? [];
@@ -124,10 +125,14 @@ export function lineasCotizacionesAprobacion(
   for (const c of cots) {
     const marca = c.elegida ? '✅' : '🔸';
     const divisa = c.enDivisa ? ' (pago en divisa)' : '';
-    L.push(`${marca} *COTIZACIÓN ${c.numero}:* ${c.proveedor} · ${montoDosMonedas(c.total, moneda, opts.tasaUsd)}${divisa}`);
+    const tasa = Number(opts.tasaUsd) || 0;
+    const importe = opts.soloDivisa && moneda === 'Bs' && tasa > 0
+      ? montoDosMonedas(c.total / tasa, 'USD')
+      : montoDosMonedas(c.total, moneda, opts.soloDivisa ? null : opts.tasaUsd);
+    L.push(`${marca} *COTIZACIÓN ${c.numero}:* ${c.proveedor} · ${importe}${divisa}`);
   }
   const t = Number(opts.tasaUsd) || 0;
-  if (t > 0) L.push(`💱 *${opts.tasaEtiqueta || 'Tasa BCV'}:* ${numTasa(t)}`);
+  if (!opts.soloDivisa && t > 0) L.push(`💱 *${opts.tasaEtiqueta || 'Tasa BCV'}:* ${numTasa(t)}`);
 
   const elegida = cots.find((c) => c.elegida);
   if (elegida) {

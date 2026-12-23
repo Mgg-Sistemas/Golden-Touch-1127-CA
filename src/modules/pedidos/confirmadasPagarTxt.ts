@@ -1,4 +1,4 @@
-import { lineasBinanceWhatsapp } from '@/shared/lib/binanceWhatsapp';
+import { lineasBinanceWhatsapp, pagoSoloDivisaOBinance } from '@/shared/lib/binanceWhatsapp';
 import { lineasAnticipoWhatsapp } from './formatoAnticipo';
 import { resumenTasaGuardada } from './tasaCotizacion';
 /* ============================================================
@@ -293,6 +293,7 @@ export function textoOrdenPagar(
   const version: VersionWhatsappPagar = opts?.version ?? 'larga';
   const esCorta = version === 'corta';
   const moneda = o.pago_en_divisa ? 'USD' : (o.total_moneda || 'USD');
+  const soloDivisa = pagoSoloDivisaOBinance(o.metodo_pago);
   const esCredito = esCuentaCredito(o);
   const ordenCodigo = (o.oc_codigo || o.codigo || '—').trim();
   const solCodigo = (opts?.solicitudCodigo ?? o.codigo ?? '').trim();
@@ -345,13 +346,14 @@ export function textoOrdenPagar(
         personas,
         tasaUsd: tasaResuelta.tasa ?? tasaUsd,
         tasaEtiqueta: etiquetaCot,
+        soloDivisa,
       })
     : [];
   if (lineasCotPagar.length) L.push('', ...lineasCotPagar, '');
   else if (esCorta) L.push('');
   const tNum = Number(tasaResuelta.tasa) || 0;
   const conBs = (valUsd: number) => {
-    if (tNum > 0 && (moneda === 'USD' || moneda === 'USDT')) {
+    if (!soloDivisa && tNum > 0 && (moneda === 'USD' || moneda === 'USDT')) {
       const bs = Math.round((Number(valUsd) || 0) * tNum * 100) / 100;
       return ` · Bs ${num(bs)}`;
     }
@@ -382,7 +384,7 @@ export function textoOrdenPagar(
     : totalOrden;
   const lineaBs = lineaMontoBs(aPagar, moneda, tasaResuelta.tasa, tasaResuelta.etiqueta);
   const metodos = (o.metodo_pago ?? []) as PagoMetodo[];
-  if (lineaBs && (esCredito || metodos.length <= 1)) L.push(lineaBs);
+  if (!soloDivisa && lineaBs && (esCredito || metodos.length <= 1)) L.push(lineaBs);
 
   // A CRÉDITO: el total no es lo que hay que pagar hoy. Una cuenta abierta se salda
   // por abonos, así que mandar solo el total es mandar el número equivocado: quien
@@ -467,7 +469,7 @@ export function textoOrdenAprobacion(
   const vigencia = lineaVigenciaCredito(o);
   if (vigencia) L.push(vigencia);
   const lineasCot = cotizaciones
-    ? lineasCotizacionesAprobacion(o, cotizaciones.ofertas, { ...cotizaciones, personas })
+    ? lineasCotizacionesAprobacion(o, cotizaciones.ofertas, { ...cotizaciones, personas, soloDivisa: pagoSoloDivisaOBinance(o.metodo_pago) })
     : [];
   if (lineasCot.length) L.push('', ...lineasCot, '');
   const totalOrden = Number(o.pago_en_divisa && o.total_divisa != null ? o.total_divisa : o.total) || 0;
