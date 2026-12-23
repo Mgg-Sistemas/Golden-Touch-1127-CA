@@ -1,3 +1,4 @@
+import { camposBinance, lineasBinanceWhatsapp } from '@/shared/lib/binanceWhatsapp';
 import { useMemo, useState } from 'react';
 import { BANCOS_VE, labelBanco } from '@/shared/lib/bancos';
 import { documentoIdentidad } from '@/shared/lib/rif';
@@ -113,11 +114,31 @@ export function DatosPagoFields({ metodo, value, onChange }: {
   }
 
   if (metodo === 'binance_usdt') {
+    const campos = camposBinance(value);
+    const vista = lineasBinanceWhatsapp(value);
     return (
-      <div key={metodo} style={{ display: 'grid', gap: '.5rem' }}>
-        <Campo label="Correo o ID de Binance *">
-          <input className="input" name="dp-bz-email-o-id" defaultValue={value.email_o_id ?? ''} onChange={(e) => set('email_o_id', e.target.value)} placeholder="correo@dominio.com o 123456789" />
-        </Campo>
+      <div style={{ display: 'grid', gap: '.5rem' }}>
+        {campos.map(({ clave, etiqueta, valor, incluido }) => (
+          <div key={clave}>
+            <Campo label={etiqueta}>
+              <input className="input" value={valor} onChange={(e) => {
+                onChange({ ...value, email_o_id: '', email: '', ...Object.fromEntries(campos.map((campo) => [campo.clave, campo.valor])), [clave]: e.target.value });
+              }} />
+            </Campo>
+            <label>
+              <input type="checkbox" checked={incluido} onChange={(e) => {
+                const incluidos = campos.filter((campo) => campo.clave === clave ? e.target.checked : campo.incluido);
+                set('binance_whatsapp', incluidos.map((campo) => campo.clave).join(','));
+              }} /> Mostrar {etiqueta} en WhatsApp
+            </label>
+          </div>
+        ))}
+        <div className="card">
+          <strong>Vista previa de WhatsApp</strong>
+          <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+            {['Binance (USDT)', ...vista].join('\n')}
+          </div>
+        </div>
       </div>
     );
   }
@@ -154,7 +175,7 @@ export function validarDatosPago(metodo: string, d: DatosPago): string | null {
     if (!d.nombre?.trim()) return 'Indica el nombre';
     if (!d.email?.trim()) return 'Indica el correo';
   } else if (metodo === 'binance_usdt') {
-    if (!d.email_o_id?.trim()) return 'Indica el correo o ID de Binance';
+    if (!d.email_o_id?.trim() && !camposBinance(d).some(({ clave, valor }) => clave !== 'nombre' && valor.trim())) return 'Completa un destino de Binance.';
   }
   return null;
 }
@@ -167,6 +188,6 @@ export function resumenDatosPago(metodo: string, d: DatosPago): string {
   if (metodo === 'pago_movil') return `${doc(d.ci_rif)} · ${labelBanco(d.banco)} · ${d.telefono ?? ''}`;
   if (metodo === 'transferencia') return `${d.nombre ?? ''} · ${doc(d.ci)} · ${labelBanco(d.banco)} · Cta ${d.cuenta ?? ''}`;
   if (metodo === 'zelle') return `${d.nombre ?? ''} · ${d.email ?? ''}`;
-  if (metodo === 'binance_usdt') return `${d.email_o_id ?? ''}`;
+  if (metodo === 'binance_usdt') return lineasBinanceWhatsapp(d, false).join(' · ');
   return '';
 }

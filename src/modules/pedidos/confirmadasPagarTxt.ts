@@ -1,3 +1,4 @@
+import { lineasBinanceWhatsapp } from '@/shared/lib/binanceWhatsapp';
 import { lineasAnticipoWhatsapp } from './formatoAnticipo';
 import { resumenTasaGuardada } from './tasaCotizacion';
 /* ============================================================
@@ -163,7 +164,7 @@ function lineasDatosPago(metodo: string, d: Record<string, string> | undefined, 
     return [...par('Titular', dd.nombre), ...par('Correo', dd.email)];
   }
   if (metodo === 'binance_usdt') {
-    return [...par('Correo/ID', dd.email_o_id)];
+    return lineasBinanceWhatsapp(dd);
   }
   // Efectivo y «otro» no llevan datos: no hay a dónde transferir.
   return [];
@@ -388,7 +389,7 @@ export function textoOrdenPagar(
   // recibe el mensaje paga de más o vuelve a preguntar. Se dice cuánto se abonó y
   // cuánto queda. Sin abonos todavía no hay resta que mostrar, pero igual se avisa
   // que es a crédito para que nadie lo lea como un pago único.
-  // Tampoco lleva método de pago: se paga por abonos en Tesorería.
+  // El método de la cuenta y el del anticipo se muestran por separado.
   if (esCredito) {
     const abonado = Number(o.abonado_total) || 0;
     if (abonado > 0) {
@@ -398,12 +399,12 @@ export function textoOrdenPagar(
     } else {
       L.push('🧾 *A crédito:* cuenta abierta, sin abonos todavía');
     }
-    if (metodos.length && !o.anticipo_por_pagar) {
+    if (metodos.length) {
       const partido = metodos.length > 1;
       L.push('');
       for (const m of metodos) {
         const importe = partido ? montoPata(m, tNum) : '';
-        L.push(`💳 *${labelMetodoPago(m.metodo)}:*${importe ? ` ${importe}` : ''}`);
+        L.push(`💳 *${m.metodo === 'binance_usdt' ? 'Binance (USDT)' : labelMetodoPago(m.metodo)}:*${importe ? ` ${importe}` : ''}`);
         L.push(...lineasDatosPago(m.metodo, m.datos, proveedor?.rif));
       }
     }
@@ -418,7 +419,7 @@ export function textoOrdenPagar(
       const partido = metodos.length > 1;
       for (const m of metodos) {
         const importe = partido ? montoPata(m, tNum) : '';
-        L.push(`💳 *${labelMetodoPago(m.metodo)}:*${importe ? ` ${importe}` : ''}`);
+        L.push(`💳 *${m.metodo === 'binance_usdt' ? 'Binance (USDT)' : labelMetodoPago(m.metodo)}:*${importe ? ` ${importe}` : ''}`);
         L.push(...lineasDatosPago(m.metodo, m.datos, proveedor?.rif));
       }
     }
@@ -493,7 +494,7 @@ export function textoOrdenAprobacion(
     L.push('');
     for (const m of metodos) {
       const importe = partido ? montoPata(m, totalOrden) : '';
-      L.push(`💳 *${labelMetodoPago(m.metodo)}:*${importe ? ` ${importe}` : ''}`);
+      L.push(`💳 *${m.metodo === 'binance_usdt' ? 'Binance (USDT)' : labelMetodoPago(m.metodo)}:*${importe ? ` ${importe}` : ''}`);
       L.push(...lineasDatosPago(m.metodo, m.datos, proveedor?.rif));
     }
   }

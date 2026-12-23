@@ -99,7 +99,7 @@ describe('textoOrdenPagar', () => {
       { metodo: 'transferencia', moneda: 'Bs', monto: 1055.49 },
     ] };
     const txt = textoOrdenPagar(partida, proveedor, undefined, 928.55);
-    expect(txt).toContain('💳 *Binance / USDT:* USDT 6.596,82');
+    expect(txt).toContain('💳 *Binance (USDT):* USDT 6.596,82');
     expect(txt).toContain('💳 *Transferencia:* Bs 980.075,24 ($1.055,49 a tasa BCV 928,55)');
     expect(txt).not.toContain('Monto en Bs');
   });
@@ -493,4 +493,25 @@ describe('textoOrdenPagar · SP con OC y versiones larga / corta (07/12/2026)', 
     expect(txt).not.toContain('Tasa BCV');
     expect(txt).not.toContain('tasa BCV');
   });
+});
+
+for (const estado of ['confirmada_pagar', 'cuenta_abierta'] as const) {
+  it('muestra solo el campo Binance elegido para un servicio ' + estado, () => {
+    const patch = { tipo: 'servicio', estado, metodo_pago: [{ metodo: 'binance_usdt', moneda: 'USDT', monto: 0, datos: { nombre: 'PERSONA DE PRUEBA', correo: 'prueba@example.test', alias: 'ALIAS_PRUEBA', id: '123456', trc20: 'DIRECCION_DE_PRUEBA', binance_whatsapp: 'trc20' } }] } as Partial<Orden>;
+    const mensaje = textoOrdenPagar({ ...ordenBase, ...patch }, proveedor);
+    expect(mensaje).toContain('Binance (USDT)');
+    expect(mensaje).toContain('TRC20: DIRECCION_DE_PRUEBA');
+    for (const oculto of ['PERSONA DE PRUEBA', 'prueba@example.test', 'ALIAS_PRUEBA', 'ID: 123456']) {
+      expect(mensaje).not.toContain(oculto);
+    }
+  });
+}
+
+it('conserva el método de la cuenta a crédito aunque tenga un anticipo pendiente', () => {
+  const mensaje = textoOrdenPagar({
+    ...ordenBase, tipo: 'servicio', estado: 'cuenta_abierta',
+    anticipo_por_pagar: { metodo: 'efectivo_usd', monto: 20, moneda: 'USD', monto_aplicado: 20, moneda_orden: 'USD', abonado_base: 0 },
+  }, proveedor);
+  expect(mensaje).toContain('Pago móvil');
+  expect(mensaje).toContain('Anticipo pendiente de Tesorería');
 });
