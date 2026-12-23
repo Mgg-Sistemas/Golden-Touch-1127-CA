@@ -445,6 +445,7 @@ export function textoOrdenAprobacion(
     ofertas: OfertaProveedor[];
     nombreProveedor: (proveedorId: string) => string | null | undefined;
     tasaUsd?: number | null;
+    version?: VersionWhatsappPagar;
   },
 ): string {
   const L: string[] = [];
@@ -468,7 +469,7 @@ export function textoOrdenAprobacion(
   if (nota) L.push(`📌 *Nota:* ${nota}`);
   const vigencia = lineaVigenciaCredito(o);
   if (vigencia) L.push(vigencia);
-  const lineasCot = cotizaciones
+  const lineasCot = cotizaciones && cotizaciones.version !== 'corta'
     ? lineasCotizacionesAprobacion(o, cotizaciones.ofertas, { ...cotizaciones, personas, soloDivisa: pagoSoloDivisaOBinance(o.metodo_pago) })
     : [];
   if (lineasCot.length) L.push('', ...lineasCot, '');

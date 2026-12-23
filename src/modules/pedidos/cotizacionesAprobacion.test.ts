@@ -166,3 +166,17 @@ describe('el aviso para pagar también trae las cotizaciones (04/11/2026)', () =
     expect(textoOrdenPagar(orden, null, undefined, 36.5, { ofertas: [], nombreProveedor })).toBe(textoOrdenPagar(orden, null, undefined, 36.5));
   });
 });
+
+it('permite resumir el aviso de aprobación de compras y servicios a crédito', () => {
+  for (const tipo of [orden.tipo, 'servicio'] as const) {
+    const credito: Orden = { ...orden, tipo, condiciones_pago: 'credito', notas: 'NOTA DE PRUEBA' };
+    const datos = { ofertas: [ofA, ofB], nombreProveedor, tasaUsd: 36.5 };
+    const larga = textoOrdenAprobacion(credito, null, undefined, datos);
+    const corta = textoOrdenAprobacion(credito, null, undefined, { ...datos, version: 'corta' });
+    expect(larga).toContain('COTIZACIONES RECIBIDAS');
+    expect(corta).not.toContain('COTIZACIONES RECIBIDAS');
+    expect(corta).toContain('NOTA DE PRUEBA');
+    expect(corta).toContain('OC-2026-0180');
+    expect(corta).toContain('$1.113,60');
+  }
+});

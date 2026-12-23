@@ -26,7 +26,7 @@ import {
   textoWhatsappRevision,
   textoWhatsappSolicitud,
 } from '@/modules/solicitudesAlmacen/revisionAlmacen';
-import { textoOrdenAprobacion, textoOrdenPagar, resolverTasaOrdenPagar, type VersionWhatsappPagar } from './confirmadasPagarTxt';
+import { esCuentaCredito, textoOrdenAprobacion, textoOrdenPagar, resolverTasaOrdenPagar, type VersionWhatsappPagar } from './confirmadasPagarTxt';
 import { getTasaHoy } from '@/modules/tesoreria/tasas.repository';
 import { listOfertasCotizaciones } from './ofertas.repository';
 import { idOrdenCotizaciones } from './ofertasPadreHija';
@@ -109,6 +109,7 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
     }
   }, [orden.id, modo, orden.estado, orden.oc_codigo]);
 
+  const mostrarVersiones = modo === 'pagar' || (modo === 'aprobacion' && esCuentaCredito(orden));
   const texto = useMemo(() => {
     if (modo === 'solicitud') {
       if (revision && subTipo === 'revision') {
@@ -138,6 +139,7 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
         ofertas,
         nombreProveedor: (id) => proveedorMap?.get(id)?.razon_social ?? (id === proveedor?.id ? proveedor?.razon_social : null),
         tasaUsd: tasaEfectiva,
+        version: mostrarVersiones ? versionPagar : 'larga',
       });
     }
 
@@ -145,7 +147,7 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
       ofertas,
       nombreProveedor: (id) => proveedorMap?.get(id)?.razon_social ?? (id === proveedor?.id ? proveedor?.razon_social : null),
     }, { version: versionPagar, solicitudCodigo: solicitudPadreCodigo || orden.codigo });
-  }, [modo, revision, subTipo, versionPagar, solicitudPadreCodigo, orden, proveedor, personas, tasaUsd, ofertas, proveedorMap]);
+  }, [modo, mostrarVersiones, revision, subTipo, versionPagar, solicitudPadreCodigo, orden, proveedor, personas, tasaUsd, ofertas, proveedorMap]);
 
   return (
     <Modal
@@ -163,11 +165,12 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
           : 'Quién solicitó, quién autorizó, el analista a cargo, quién cobra, cuánto y por dónde se le paga, además de todas las cotizaciones recibidas (con la de esta OC marcada). Envíalo por WhatsApp o cópialo para pegarlo donde haga falta.'}
       </p>
 
-      {modo === 'pagar' && (
+      {mostrarVersiones && (
         <div style={{ display: 'flex', gap: '.4rem', marginBottom: '.85rem', flexWrap: 'wrap' }}>
           <button
             type="button"
             className={`btn btn-sm ${versionPagar === 'larga' ? 'btn-primary' : 'btn-ghost'}`}
+            aria-pressed={versionPagar === 'larga'}
             onClick={() => setVersionPagar('larga')}
           >
             📄 Versión larga (completa)
@@ -175,6 +178,7 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
           <button
             type="button"
             className={`btn btn-sm ${versionPagar === 'corta' ? 'btn-primary' : 'btn-ghost'}`}
+            aria-pressed={versionPagar === 'corta'}
             onClick={() => setVersionPagar('corta')}
           >
             ⚡ Versión corta
