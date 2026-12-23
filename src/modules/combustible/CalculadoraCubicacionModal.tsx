@@ -11,6 +11,7 @@ import { useMemo, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
 import type { TanqueCombustible } from '@/shared/lib/types';
+import './calculadoraCubicacion.css';
 import {
   calcularAlturaPorLitros,
   calcularCubicacionTanque,

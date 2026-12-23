@@ -8,7 +8,7 @@
    · Atribución de OpenStreetMap siempre visible.
    ============================================================ */
 import { setWorkerUrl, type Map as MapLibreMap, type StyleSpecification } from 'maplibre-gl';
-import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker-dev.mjs?worker&url';
 import { escaparHtml } from './deliveryPanel';
 import type { PuntoMapa } from './deliveryRutas';
 
