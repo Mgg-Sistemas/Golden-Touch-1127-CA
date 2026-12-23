@@ -20,9 +20,12 @@ const tanque1 = (over: Partial<TanqueCombustible> = {}): TanqueCombustible => ({
 } as TanqueCombustible);
 
 describe('contrasteVarilla', () => {
-  it('usa 8 cm por defecto en Tanque #1 y permite override configurable', () => {
+  it('usa 8 cm por defecto en Tanque #1, 4,5 cm (90 L) en Tanque #3 y permite override configurable', () => {
+    const t3 = tanque1({ nombre: 'TANQUE #3 (Camión de Lubricación)', tipo: 'rectangular', es_movil: true, capacidad_litros: 1980 });
     expect(obtenerToleranciaVarillaCm(tanque1())).toBe(8);
     expect(litrosPorCmTanque(tanque1(), 8)).toBeCloseTo(375.94, 1);
+    expect(obtenerToleranciaVarillaCm(t3)).toBe(4.5);
+    expect(litrosPorCmTanque(t3, 4.5)).toBe(90);
     expect(obtenerToleranciaVarillaCm(tanque1({ tolerancia_varilla_cm: 10 }))).toBe(10);
   });
 

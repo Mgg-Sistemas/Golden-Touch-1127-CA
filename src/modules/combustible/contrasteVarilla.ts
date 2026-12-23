@@ -16,8 +16,10 @@ import { norm } from '@/shared/lib/texto';
 import { calcularCubicacionTanque, detectarClaveTanque } from './calculadoraCubicacion';
 import { esBidon } from './bidonCombustible';
 
-/** Tolerancia por defecto para TANQUE #1 cuando aún no está configurada en BD. */
+/** Tolerancia por defecto para TANQUE #1 (8 cm ≈ 375,94 L) cuando aún no está configurada en BD. */
 export const TOLERANCIA_VARILLA_DEFECTO_T1_CM = 8;
+/** Tolerancia por defecto para TANQUE #3 (4,5 cm = 90 L exactos, tasa 20 L/cm). */
+export const TOLERANCIA_VARILLA_DEFECTO_T3_CM = 4.5;
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -76,14 +78,16 @@ export interface ContrasteVarilla {
   superaTolerancia: boolean;
 }
 
-/** Tolerancia de varilla en cm configurada para el tanque (o 8 cm por defecto en Tanque #1). */
+/** Tolerancia de varilla en cm configurada para el tanque (o 8 cm en Tanque #1 / 4,5 cm en Tanque #3 por defecto). */
 export function obtenerToleranciaVarillaCm(
   tanque: Pick<TanqueCombustible, 'nombre' | 'tolerancia_varilla_cm'> | null | undefined,
 ): number | null {
   if (!tanque) return null;
   const raw = tanque.tolerancia_varilla_cm;
   if (raw != null && Number.isFinite(Number(raw)) && Number(raw) >= 0) return Number(raw);
-  if (detectarClaveTanque(tanque.nombre) === 'TANQUE #1') return TOLERANCIA_VARILLA_DEFECTO_T1_CM;
+  const clave = detectarClaveTanque(tanque.nombre);
+  if (clave === 'TANQUE #1') return TOLERANCIA_VARILLA_DEFECTO_T1_CM;
+  if (clave === 'TANQUE #3') return TOLERANCIA_VARILLA_DEFECTO_T3_CM;
   return null;
 }
 
