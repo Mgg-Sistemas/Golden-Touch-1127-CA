@@ -245,7 +245,7 @@ export function ComidasMovilView() {
             📖 Recetas{recetas.length ? ` (${recetas.length})` : ''}
           </button>
           <button type="button" className="btn btn-ghost" onClick={() => setModalStock(true)}>
-            📦 Stock{reportesStock.length ? ` (${reportesStock.length})` : ''}
+            📦 Stock
           </button>
         </div>
       )}
