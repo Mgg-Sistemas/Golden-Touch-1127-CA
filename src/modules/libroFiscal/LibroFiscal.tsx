@@ -949,7 +949,7 @@ export function LibroFiscalView({ reportesEnPestana = false, canWrite = true, ac
         return <div className="aviso info" style={{ marginBottom: '.75rem' }}>
           <strong>Factura {pendiente.codigo} · {pendiente.proveedorNombre}</strong>
           <p>Recibida por Buzón Móvil. Pendiente de retener: {pendiente.impuestosPendientes.map((k) => labelImpuesto(k)).join(', ')}.</p>
-          {canWrite && onRegistrarBuzon && <button className="btn btn-primary" onClick={() => void onRegistrarBuzon(pendiente.rawBuzon!)}>Cargar en Retenciones</button>}
+          {canWrite && onRegistrarBuzon && <button className="btn btn-primary" onClick={() => void onRegistrarBuzon(pendiente.rawBuzon!)}>Realizar Retención</button>}
         </div>;
       })()}
       {loading && <CargaModulo tipo="tarjetas" etiqueta={"Cargando el libro…"} />}

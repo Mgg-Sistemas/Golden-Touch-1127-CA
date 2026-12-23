@@ -477,7 +477,7 @@ export function ColaPorHacerView({
                         onClick={() => onRegistrarBuzon(it.rawBuzon!)}
                         title="Cargar y retener esta factura del buzón"
                       >
-                        Cargar en Retenciones
+                        Realizar Retención
                       </button>
                     )}
 
@@ -488,7 +488,7 @@ export function ColaPorHacerView({
                         onClick={() => onRegistrarArchivo(it.rawFacturaOrigen!)}
                         title="Cargar y registrar factura de Compras"
                       >
-                        Cargar en Retenciones
+                        Realizar Retención
                       </button>
                     )}
 
