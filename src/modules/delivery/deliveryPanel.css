@@ -45,7 +45,134 @@
 .dlv-repartidor .dato { font-size: .82rem; color: var(--text-muted); }
 .dlv-repartidor .dato strong { color: var(--text); }
 
+/* ── Marcadores circulares propios con foto del local + rebote (MapLibre GL JS) ── */
+.dlv-local-pin {
+  --pin-borde: #ff8a00;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  transform-origin: center bottom;
+}
+.dlv-local-pin.is-bounce {
+  animation: dlvPinBounce .58s cubic-bezier(.22, 1, .36, 1) both;
+}
+.dlv-local-pin-circle {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #1c222d;
+  border: 3px solid var(--pin-borde);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, .52), 0 0 0 2px rgba(255, 255, 255, .9);
+  display: grid;
+  place-items: center;
+  overflow: visible;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.dlv-local-pin:hover .dlv-local-pin-circle,
+.dlv-local-pin:focus-visible .dlv-local-pin-circle {
+  transform: scale(1.12);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .62), 0 0 0 3px var(--pin-borde);
+}
+.dlv-local-pin:active .dlv-local-pin-circle {
+  transform: scale(.96);
+}
+.dlv-local-pin-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+.dlv-local-pin-ic {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+.dlv-local-pin-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  border: 2px solid #16191f;
+  font: 800 10px/14px system-ui, sans-serif;
+  text-align: center;
+}
+.dlv-local-pin-label {
+  max-width: 138px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(15, 20, 28, .88);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, .16);
+  font: 700 10px/1.35 system-ui, sans-serif;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .4);
+}
+.dlv-local-popup {
+  min-width: 205px;
+  max-width: 265px;
+  color: #1e293b;
+  font: 12.5px/1.4 system-ui, sans-serif;
+}
+.dlv-local-popup-img-wrap {
+  margin: -10px -10px 8px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 8px 8px 0 0;
+  background: #0f172a;
+}
+.dlv-local-popup-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.dlv-local-popup-body {
+  display: grid;
+  gap: 3px;
+}
+.dlv-local-popup-title {
+  font-weight: 800;
+  font-size: 13.5px;
+  color: #0f172a;
+}
+.dlv-local-popup-row {
+  font-size: 12px;
+  color: #475569;
+}
+.maplibregl-popup-content {
+  border-radius: 10px !important;
+  padding: 10px !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .38) !important;
+}
+.maplibregl-ctrl-attrib {
+  font-size: 10px !important;
+}
+@keyframes dlvPinBounce {
+  0% { opacity: 0; transform: translateY(-28px) scale(.86); }
+  55% { opacity: 1; transform: translateY(4px) scale(1.04); }
+  78% { transform: translateY(-3px) scale(.99); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dlv-local-pin.is-bounce { animation: none; }
+  .dlv-local-pin-circle { transition: none; }
+}
+
 /* Trazabilidad y horarios */
+
 .dlv-traza { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .6rem; }
 .dlv-traza > li { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); padding: .75rem .9rem; }
 .dlv-traza .cab { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .45rem; }

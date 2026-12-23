@@ -263,6 +263,45 @@ export async function listUbicaciones(canal: CanalDelivery = 'delivery'): Promis
 
 /* ───────────── Mapa, rutas y lugares ───────────── */
 
+export interface InfoLocalProveedor {
+  direccion?: string | null;
+  telefono?: string | null;
+  foto_local_url?: string | null;
+  horario?: string | null;
+}
+
+/** Lee dirección, teléfono, foto y horario de proveedores (respaldo seguro si aún faltan columnas opcionales). */
+export async function listInfoLocalesProveedores(ids: (string | null | undefined)[]): Promise<Map<string, InfoLocalProveedor>> {
+  const unicos = [...new Set(ids.filter((x): x is string => !!x))];
+  const out = new Map<string, InfoLocalProveedor>();
+  if (!unicos.length) return out;
+  const full = await supabase
+    .from('proveedores')
+    .select('id, direccion, telefono, foto_local_url, horario')
+    .in('id', unicos);
+  if (!full.error && full.data) {
+    for (const r of full.data as Array<{ id: string; direccion?: string | null; telefono?: string | null; foto_local_url?: string | null; horario?: string | null }>) {
+      out.set(r.id, {
+        direccion: r.direccion ?? null,
+        telefono: r.telefono ?? null,
+        foto_local_url: r.foto_local_url ?? null,
+        horario: r.horario ?? null,
+      });
+    }
+    return out;
+  }
+  const basico = await supabase
+    .from('proveedores')
+    .select('id, direccion, telefono')
+    .in('id', unicos);
+  if (!basico.error && basico.data) {
+    for (const r of basico.data as Array<{ id: string; direccion?: string | null; telefono?: string | null }>) {
+      out.set(r.id, { direccion: r.direccion ?? null, telefono: r.telefono ?? null });
+    }
+  }
+  return out;
+}
+
 export async function listUbicacionesProveedores(ids: (string | null | undefined)[]): Promise<UbicacionesProveedores> {
   const unicos = [...new Set(ids.filter((x): x is string => !!x))];
   const out: UbicacionesProveedores = new Map();
@@ -282,8 +321,11 @@ export async function ubicarProveedorDesdeDelivery(proveedorId: string, punto: P
 }
 
 export async function listLugaresDelivery(): Promise<LugarDelivery[]> {
-  const { data, error } = await supabase.from('delivery_lugares').select('clave, nombre, lat, lng, actualizado_en, actualizado_por');
-  if (error) return [];
+  const full = await supabase.from('delivery_lugares').select('clave, nombre, lat, lng, actualizado_en, actualizado_por, foto_local_url, direccion, horario');
+  const data = full.error
+    ? (await supabase.from('delivery_lugares').select('clave, nombre, lat, lng, actualizado_en, actualizado_por')).data
+    : full.data;
+  if (!data) return [];
   return ((data ?? []) as LugarDelivery[]).map((l) => ({
     ...l, lat: l.lat == null ? null : Number(l.lat), lng: l.lng == null ? null : Number(l.lng),
   }));

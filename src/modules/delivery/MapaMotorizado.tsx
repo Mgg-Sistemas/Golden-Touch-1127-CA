@@ -1,18 +1,27 @@
 /* ============================================================
-   MGG · Delivery · Mapa del Conductor / Repartidor
-   Lienzo completo interactivo con OpenStreetMap y Esri Satelital.
-   Modo Navegación activa (estilo Uber / Ridery / Yummy) con
-   vehículo que avanza en la calzada, orientación de rumbo,
-   flujo dinámico de la ruta y auto-seguimiento suave.
+   Golden Touch · Delivery · Mapa del Conductor / Repartidor (MapLibre GL JS)
+   OpenFreeMap con estilo de marca Golden Touch + respaldo Esri Satelital.
+   Marcadores circulares con foto del local (o ícono), rebote y tarjeta con
+   dirección/horario, conservando intacta la estructura del módulo Delivery.
    ============================================================ */
 import { useEffect, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import * as maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import { PUERTO_ORDAZ } from './delivery';
 import { escaparHtml } from './deliveryPanel';
 import { distanciaTxt, puntoLugar, LUGAR_LOS_PINOS, type LugarDelivery, type ParadaRuta, type PuntoMapa, type RutaCalculada } from './deliveryRutas';
 import type { AtencionDelivery } from './atenciones';
 import type { PosicionGps } from './usePosicionGps';
+import {
+  aplicarColoresMarcaGT,
+  calcularBounds,
+  crearCirculoGeoJson,
+  crearElementoPinLocal,
+  htmlPopupLocal,
+  lineaALngLat,
+  obtenerEstiloBase,
+  type TemaMapaDelivery,
+} from './maplibreEstilo';
 
 export interface DestinoMapa {
   clave: string;
@@ -20,29 +29,35 @@ export interface DestinoMapa {
   punto: PuntoMapa;
   metros: number | null;
   cercano: boolean;
+  fotoUrl?: string | null;
+  direccion?: string | null;
+  horario?: string | null;
 }
 
-function iconoConductor(icono = '🛵', rumbo?: number | null): L.DivIcon {
+const SRC_PREC = 'dlv-moto-prec-src';
+const LAYER_PREC = 'dlv-moto-prec-layer';
+const SRC_RUTA = 'dlv-moto-ruta-src';
+const LAYER_RUTA_GLOW = 'dlv-moto-ruta-glow';
+const LAYER_RUTA = 'dlv-moto-ruta-line';
+
+function crearElementoConductor(icono = '🛵', rumbo?: number | null): HTMLDivElement {
   const tieneRumbo = rumbo != null && Number.isFinite(rumbo);
   const rotacion = tieneRumbo ? `transform: rotate(${Math.round(rumbo)}deg);` : '';
-  const html = `
+  const el = document.createElement('div');
+  el.className = 'dlv-yo-divicon';
+  el.innerHTML = `
     <div class="dlv-yo-wrap">
       <div class="dlv-yo-radar"></div>
       <div class="dlv-yo-pin" style="${rotacion}">
         ${tieneRumbo ? '<div class="dlv-yo-rumbo"></div>' : ''}
-        ${icono}
+        ${escaparHtml(icono)}
       </div>
     </div>
   `;
-  return L.divIcon({ html, className: 'dlv-yo-divicon', iconSize: [44, 44], iconAnchor: [22, 22] });
+  return el;
 }
 
-function chipDestino(html: string, fondo: string, borde: string): L.DivIcon {
-  const h = `<div class="dlv-map-chip" style="background:${fondo};border-color:${borde};">${html}</div>`;
-  return L.divIcon({ html: h, className: 'dlv-chip-wrap', iconSize: [0, 0], iconAnchor: [0, 0], popupAnchor: [0, -16] });
-}
-
-const corto = (s: string, n = 24) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const corto = (s: string, n = 22) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 export function MapaMotorizado({
   yo,
@@ -68,234 +83,317 @@ export function MapaMotorizado({
   onElegir?: (clave: string) => void;
 }) {
   const contenedor = useRef<HTMLDivElement | null>(null);
-  const mapa = useRef<L.Map | null>(null);
-  const capaDestinos = useRef<L.LayerGroup | null>(null);
-  const capaLugares = useRef<L.LayerGroup | null>(null);
-  const capaYo = useRef<L.LayerGroup | null>(null);
-  const capaAtenciones = useRef<L.LayerGroup | null>(null);
-  const capaRuta = useRef<L.LayerGroup | null>(null);
-  const capaBaliza = useRef<L.LayerGroup | null>(null);
-  const yoMarker = useRef<L.Marker | null>(null);
-  const yoCirculo = useRef<L.Circle | null>(null);
+  const mapa = useRef<maplibregl.Map | null>(null);
+  const yoMarker = useRef<maplibregl.Marker | null>(null);
+  const destMarkers = useRef<maplibregl.Marker[]>([]);
+  const lugarMarkers = useRef<maplibregl.Marker[]>([]);
+  const pasoMarkers = useRef<maplibregl.Marker[]>([]);
+  const atencionMarkers = useRef<maplibregl.Marker[]>([]);
   const centrado = useRef(false);
   const [autoSeguir, setAutoSeguir] = useState(true);
-  useEffect(() => {
-    if (!ubicacionSolicitada || !mapa.current) return;
-    setAutoSeguir(true);
-    mapa.current.setView([ubicacionSolicitada.lat, ubicacionSolicitada.lng], Math.max(16, mapa.current.getZoom()), { animate: true });
-  }, [ubicacionSolicitada]);
+  const [tema, setTema] = useState<TemaMapaDelivery>('oscuro');
+  const [estiloListo, setEstiloListo] = useState(0);
   const elegir = useRef(onElegir);
   useEffect(() => { elegir.current = onElegir; }, [onElegir]);
 
-  // Inicializar mapa Leaflet con capas oficiales (Calles OSM y Esri Satelital)
+  // Inicializar mapa MapLibre GL JS con OpenFreeMap y estilo Golden Touch
   useEffect(() => {
     if (!contenedor.current || mapa.current) return;
-    const m = L.map(contenedor.current, {
-      center: PUERTO_ORDAZ,
+    const m = new maplibregl.Map({
+      container: contenedor.current,
+      style: obtenerEstiloBase('oscuro'),
+      center: [PUERTO_ORDAZ[1], PUERTO_ORDAZ[0]],
       zoom: 13,
-      zoomControl: false,
-      attributionControl: true,
+      attributionControl: { compact: true },
     });
 
-    const calles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap',
+    m.on('style.load', () => {
+      aplicarColoresMarcaGT(m, tema);
+      setEstiloListo((v) => v + 1);
     });
-    const satelital = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-      maxZoom: 19,
-      attribution: 'Imágenes &copy; Esri',
-    });
-    calles.addTo(m);
-
-
-    capaRuta.current = L.layerGroup().addTo(m);
-    capaBaliza.current = L.layerGroup().addTo(m);
-    capaDestinos.current = L.layerGroup().addTo(m);
-    capaLugares.current = L.layerGroup().addTo(m);
-    capaYo.current = L.layerGroup().addTo(m);
-    capaAtenciones.current = L.layerGroup().addTo(m);
-    L.control.layers({ Calles: calles, Satelital: satelital }, {
-      Atención: capaAtenciones.current,
-      Proveedores: capaDestinos.current,
-      'Puntos de interés': capaLugares.current,
-      'Mi vehículo': capaYo.current,
-      Ruta: capaRuta.current,
-    }, { position: 'topright' }).addTo(m);
-    const resize = new ResizeObserver(() => m.invalidateSize());
-    resize.observe(contenedor.current);
-    mapa.current = m;
-
-    // Pausar auto-seguimiento si el conductor arrastra el mapa manualmente
     m.on('dragstart', () => setAutoSeguir(false));
 
-    const t = setTimeout(() => m.invalidateSize(), 200);
+    const resize = new ResizeObserver(() => m.resize());
+    resize.observe(contenedor.current);
+    mapa.current = m;
+    const t = setTimeout(() => m.resize(), 180);
+
     return () => {
       resize.disconnect();
       clearTimeout(t);
+      yoMarker.current?.remove();
+      yoMarker.current = null;
+      destMarkers.current.forEach((mk) => mk.remove());
+      lugarMarkers.current.forEach((mk) => mk.remove());
+      pasoMarkers.current.forEach((mk) => mk.remove());
+      atencionMarkers.current.forEach((mk) => mk.remove());
       m.remove();
       mapa.current = null;
-      capaDestinos.current = null;
-      capaRuta.current = null;
-      capaBaliza.current = null;
-      yoMarker.current = null;
-      yoCirculo.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Posición del conductor en vivo y modo navegación activa
+  // Cambio de estilo (Marca GT / Satelital)
+  const temaInicialRef = useRef(true);
+  useEffect(() => {
+    if (temaInicialRef.current) { temaInicialRef.current = false; return; }
+    const m = mapa.current;
+    if (!m) return;
+    m.once('style.load', () => {
+      aplicarColoresMarcaGT(m, tema);
+      setEstiloListo((v) => v + 1);
+    });
+    m.setStyle(obtenerEstiloBase(tema));
+  }, [tema]);
+
+  useEffect(() => {
+    if (!ubicacionSolicitada || !mapa.current) return;
+    setAutoSeguir(true);
+    mapa.current.easeTo({
+      center: [ubicacionSolicitada.lng, ubicacionSolicitada.lat],
+      zoom: Math.max(16, mapa.current.getZoom()),
+      duration: 500,
+    });
+  }, [ubicacionSolicitada]);
+
+  // Posición del conductor en vivo + radio de precisión GPS
   useEffect(() => {
     const m = mapa.current;
     if (!m || !yo) return;
-    const ll = L.latLng(yo.lat, yo.lng);
-    const radio = Math.min(Math.max(yo.precision ?? 0, 8), 600);
+    const lngLat: [number, number] = [yo.lng, yo.lat];
 
     if (!yoMarker.current) {
-      yoCirculo.current = L.circle(ll, {
-        radius: radio,
-        color: '#0284c7',
-        weight: 1,
-        fillColor: '#38bdf8',
-        fillOpacity: 0.14,
-        interactive: false,
-      }).addTo(capaYo.current!);
-
-      yoMarker.current = L.marker(ll, {
-        icon: iconoConductor(iconoVehiculo, yo.rumbo),
-        zIndexOffset: 1200,
-      }).addTo(capaYo.current!);
+      yoMarker.current = new maplibregl.Marker({
+        element: crearElementoConductor(iconoVehiculo, yo.rumbo),
+        anchor: 'center',
+      }).setLngLat(lngLat).addTo(m);
     } else {
-      yoMarker.current.setLatLng(ll);
-      yoMarker.current.setIcon(iconoConductor(iconoVehiculo, yo.rumbo));
-      yoCirculo.current?.setLatLng(ll).setRadius(radio);
+      yoMarker.current.setLngLat(lngLat);
+      const el = yoMarker.current.getElement();
+      el.innerHTML = crearElementoConductor(iconoVehiculo, yo.rumbo).innerHTML;
     }
 
-    // Auto-seguimiento: en navegación centra suavemente en el vehículo
-    if (autoSeguir) {
-      const zoomActual = m.getZoom();
-      const zoomObjetivo = Math.max(zoomActual, 16);
-      if (!centrado.current) {
-        centrado.current = true;
-        m.setView(ll, zoomObjetivo, { animate: true });
-      } else {
-        m.panTo(ll, { animate: true, duration: 0.8 });
+    if (m.isStyleLoaded()) {
+      const radio = Math.min(Math.max(yo.precision ?? 0, 8), 600);
+      const data = crearCirculoGeoJson({ lat: yo.lat, lng: yo.lng }, radio);
+      const src = m.getSource(SRC_PREC) as maplibregl.GeoJSONSource | undefined;
+      if (src) src.setData(data);
+      else {
+        m.addSource(SRC_PREC, { type: 'geojson', data });
+        m.addLayer({
+          id: LAYER_PREC,
+          type: 'fill',
+          source: SRC_PREC,
+          paint: { 'fill-color': '#38bdf8', 'fill-opacity': 0.14 },
+        });
       }
     }
-  }, [yo, autoSeguir, iconoVehiculo]);
 
-  // Proveedores por tomar y almacén Los Pinos
+    if (autoSeguir) {
+      const zoomObj = Math.max(m.getZoom(), 16);
+      if (!centrado.current) {
+        centrado.current = true;
+        m.jumpTo({ center: lngLat, zoom: zoomObj });
+      } else {
+        m.easeTo({ center: lngLat, duration: 750 });
+      }
+    }
+  }, [yo, autoSeguir, iconoVehiculo, estiloListo]);
+
+  // Proveedores por tomar y Almacén Los Pinos (marcadores circulares con foto/ícono + rebote)
   const claveDestinos = destinos.map((d) => `${d.clave}:${d.punto.lat},${d.punto.lng}:${d.cercano ? 1 : 0}:${Math.round((d.metros ?? -1) / 50)}`).join('|')
     + `|pinos:${losPinos ? `${losPinos.lat},${losPinos.lng}` : '-'}`;
   const destinosRef = useRef(destinos);
   useEffect(() => { destinosRef.current = destinos; });
 
   useEffect(() => {
-    const g = capaDestinos.current;
-    if (!g) return;
-    g.clearLayers();
+    const m = mapa.current;
+    if (!m) return;
+    destMarkers.current.forEach((mk) => mk.remove());
+    destMarkers.current = [];
+    lugarMarkers.current.forEach((mk) => mk.remove());
+    lugarMarkers.current = [];
 
     for (const d of destinosRef.current) {
       const dist = d.metros != null ? ` · ${distanciaTxt(d.metros)}` : '';
-      const txt = `<span class="dlv-chip-icon">🏭</span><strong>${escaparHtml(corto(d.nombre))}</strong><span class="dlv-chip-dist">${escaparHtml(dist)}</span>`;
-      const fondo = d.cercano ? 'rgba(5, 150, 105, 0.95)' : 'rgba(30, 41, 59, 0.92)';
-      const borde = d.cercano ? '#10b981' : '#f59e0b';
-
-      L.marker([d.punto.lat, d.punto.lng], {
-        icon: chipDestino(txt, fondo, borde),
-        zIndexOffset: d.cercano ? 950 : 800,
-      })
-        .on('click', () => elegir.current?.(d.clave))
-        .addTo(g);
+      const el = crearElementoPinLocal({
+        nombre: d.nombre,
+        icono: '🏭',
+        fotoUrl: d.fotoUrl,
+        colorBorde: d.cercano ? '#10b981' : '#ff8a00',
+        etiqueta: `${corto(d.nombre, 16)}${dist}`,
+        rebote: true,
+      });
+      el.addEventListener('click', () => elegir.current?.(d.clave));
+      const popup = new maplibregl.Popup({ offset: 22 }).setHTML(htmlPopupLocal({
+        nombre: d.nombre,
+        icono: '🏭',
+        fotoUrl: d.fotoUrl,
+        direccion: d.direccion,
+        horario: d.horario,
+        extraHtml: d.metros != null ? `<div class="dlv-local-popup-row">🧭 A ${escaparHtml(distanciaTxt(d.metros))}</div>` : '',
+      }));
+      const mk = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([d.punto.lng, d.punto.lat])
+        .setPopup(popup)
+        .addTo(m);
+      destMarkers.current.push(mk);
     }
 
-    capaLugares.current?.clearLayers();
     if (losPinos) {
-      const txtPinos = `<span class="dlv-chip-icon">🏬</span><strong>Almacén Los Pinos</strong>`;
-      L.marker([losPinos.lat, losPinos.lng], {
-        icon: chipDestino(txtPinos, 'rgba(109, 40, 217, 0.92)', '#8b5cf6'),
-        zIndexOffset: 700,
-      }).addTo(capaLugares.current!);
+      const infoPinos = lugares.find((l) => l.clave === LUGAR_LOS_PINOS);
+      const el = crearElementoPinLocal({
+        nombre: infoPinos?.nombre || 'Almacén Los Pinos',
+        icono: '🏬',
+        fotoUrl: infoPinos?.foto_local_url,
+        colorBorde: '#8b5cf6',
+        etiqueta: 'Los Pinos',
+        rebote: true,
+      });
+      const popup = new maplibregl.Popup({ offset: 22 }).setHTML(htmlPopupLocal({
+        nombre: infoPinos?.nombre || 'Almacén Los Pinos',
+        icono: '🏬',
+        fotoUrl: infoPinos?.foto_local_url,
+        direccion: infoPinos?.direccion,
+        horario: infoPinos?.horario,
+      }));
+      lugarMarkers.current.push(
+        new maplibregl.Marker({ element: el, anchor: 'bottom' })
+          .setLngLat([losPinos.lng, losPinos.lat])
+          .setPopup(popup)
+          .addTo(m),
+      );
     }
+
     for (const lugar of lugares) {
       if (lugar.clave === LUGAR_LOS_PINOS) continue;
       const punto = puntoLugar(lugares, lugar.clave);
-      if (punto) L.marker([punto.lat, punto.lng], {
-        icon: chipDestino(`📍 ${escaparHtml(lugar.nombre)}`, '#334155', '#94a3b8'),
-      }).addTo(capaLugares.current!);
+      if (!punto) continue;
+      const el = crearElementoPinLocal({
+        nombre: lugar.nombre,
+        icono: '📍',
+        fotoUrl: lugar.foto_local_url,
+        colorBorde: '#64748b',
+        etiqueta: corto(lugar.nombre, 16),
+      });
+      const popup = new maplibregl.Popup({ offset: 22 }).setHTML(htmlPopupLocal({
+        nombre: lugar.nombre,
+        icono: '📍',
+        fotoUrl: lugar.foto_local_url,
+        direccion: lugar.direccion,
+        horario: lugar.horario,
+      }));
+      lugarMarkers.current.push(
+        new maplibregl.Marker({ element: el, anchor: 'bottom' })
+          .setLngLat([punto.lng, punto.lat])
+          .setPopup(popup)
+          .addTo(m),
+      );
     }
   }, [claveDestinos, losPinos, lugares]);
 
-  // Trazado de ruta óptima con animación de avance hacia el destino (Uber / Ridery)
+  // Trazado de ruta óptima (GeoJSON vectorial)
   useEffect(() => {
-    const g = capaRuta.current;
-    const gb = capaBaliza.current;
     const m = mapa.current;
-    if (!g || !m) return;
-    g.clearLayers();
-    gb?.clearLayers();
-    if (!ruta?.ruta || ruta.ruta.linea.length < 2) return;
+    if (!m) return;
+    pasoMarkers.current.forEach((mk) => mk.remove());
+    pasoMarkers.current = [];
 
-    const recta = ruta.ruta.fuente === 'recta';
+    const coords = ruta?.ruta && ruta.ruta.linea.length >= 2 ? lineaALngLat(ruta.ruta.linea) : [];
+    const recta = ruta?.ruta?.fuente === 'recta';
 
-    // Línea de soporte / resplandor vial
-    L.polyline(ruta.ruta.linea, {
-      color: recta ? '#64748b' : '#0284c7',
-      weight: 8,
-      opacity: 0.35,
-      lineCap: 'round',
-      lineJoin: 'round',
-      interactive: false,
-    }).addTo(g);
-
-    // Línea activa con animación continua de flujo hacia el destino
-    const linea = L.polyline(ruta.ruta.linea, {
-      color: recta ? '#94a3b8' : '#38bdf8',
-      weight: 5,
-      opacity: 0.95,
-      className: recta ? undefined : 'dlv-ruta-navegacion-animada',
-      dashArray: recta ? '8 8' : undefined,
-      lineCap: 'round',
-      lineJoin: 'round',
-      interactive: false,
-    }).addTo(g);
-
-    ruta.paradas.forEach((p, i) => {
-      if (p.tipo === 'yo') return;
-      const esEntrega = p.tipo === 'entrega';
-      const icono = esEntrega ? '🏬' : '📦';
-      const colorBorde = esEntrega ? '#10b981' : '#38bdf8';
-      const colorFondo = esEntrega ? 'rgba(6, 78, 59, 0.95)' : 'rgba(15, 23, 42, 0.95)';
-      const rotulo = `<span class="dlv-chip-step">${i}</span><span>${icono} ${escaparHtml(corto(p.nombre))}</span>`;
-
-      L.marker([p.punto.lat, p.punto.lng], {
-        icon: chipDestino(rotulo, colorFondo, colorBorde),
-        zIndexOffset: 1000,
-      }).addTo(g);
-    });
-
-    if (!autoSeguir) {
-      m.fitBounds(linea.getBounds(), { padding: [60, 60], maxZoom: 16 });
+    if (m.isStyleLoaded()) {
+      const data: GeoJSON.Feature<GeoJSON.LineString> = {
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'LineString', coordinates: coords },
+      };
+      const existing = m.getSource(SRC_RUTA) as maplibregl.GeoJSONSource | undefined;
+      if (existing) {
+        existing.setData(data);
+        if (m.getLayer(LAYER_RUTA)) m.setPaintProperty(LAYER_RUTA, 'line-color', recta ? '#94a3b8' : '#ff8a00');
+        if (m.getLayer(LAYER_RUTA_GLOW)) m.setPaintProperty(LAYER_RUTA_GLOW, 'line-color', recta ? '#64748b' : '#c26a00');
+      } else if (coords.length >= 2) {
+        m.addSource(SRC_RUTA, { type: 'geojson', data });
+        m.addLayer({
+          id: LAYER_RUTA_GLOW,
+          type: 'line',
+          source: SRC_RUTA,
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': recta ? '#64748b' : '#c26a00', 'line-width': 9, 'line-opacity': 0.35 },
+        });
+        m.addLayer({
+          id: LAYER_RUTA,
+          type: 'line',
+          source: SRC_RUTA,
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: {
+            'line-color': recta ? '#94a3b8' : '#ff8a00',
+            'line-width': 5,
+            'line-opacity': 0.96,
+            ...(recta ? { 'line-dasharray': [2, 2] } : {}),
+          },
+        });
+      }
     }
-  }, [ruta, autoSeguir]);
+
+    if (ruta) {
+      ruta.paradas.forEach((p, i) => {
+        if (p.tipo === 'yo') return;
+        const esEntrega = p.tipo === 'entrega';
+        const el = document.createElement('div');
+        el.className = 'dlv-map-chip';
+        el.style.background = esEntrega ? 'rgba(6, 78, 59, 0.95)' : 'rgba(15, 23, 42, 0.95)';
+        el.style.borderColor = esEntrega ? '#10b981' : '#ff8a00';
+        el.innerHTML = `<span class="dlv-chip-step">${i}</span><span>${esEntrega ? '🏬' : '📦'} ${escaparHtml(corto(p.nombre))}</span>`;
+        pasoMarkers.current.push(
+          new maplibregl.Marker({ element: el, anchor: 'center' })
+            .setLngLat([p.punto.lng, p.punto.lat])
+            .addTo(m),
+        );
+      });
+    }
+
+    if (!autoSeguir && coords.length >= 2) {
+      const bounds = calcularBounds(coords);
+      if (bounds) m.fitBounds(bounds, { padding: 60, maxZoom: 16 });
+    }
+  }, [ruta, autoSeguir, estiloListo]);
+
+  // Avisos de Atención en el mapa
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m) return;
+    atencionMarkers.current.forEach((mk) => mk.remove());
+    atencionMarkers.current = [];
+    for (const a of atenciones) {
+      const el = document.createElement('div');
+      el.className = 'dlv-map-chip';
+      el.style.background = '#92400e';
+      el.style.borderColor = '#fbbf24';
+      el.innerHTML = '<span class="dlv-atencion-pulso">⚠ ATENCIÓN</span>';
+      const popup = new maplibregl.Popup({ offset: 18 }).setHTML(
+        `<div style="color:#1f2937"><b>⚠ ${escaparHtml(a.autor)}</b><p>${escaparHtml(a.nota)}</p></div>`,
+      );
+      atencionMarkers.current.push(
+        new maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([a.punto.lng, a.punto.lat])
+          .setPopup(popup)
+          .addTo(m),
+      );
+    }
+  }, [atenciones]);
 
   useEffect(() => {
-    const g = capaAtenciones.current;
-    if (!g) return;
-    g.clearLayers();
-    for (const a of atenciones) L.marker([a.punto.lat, a.punto.lng], {
-      icon: chipDestino('<span class="dlv-atencion-pulso">⚠ ATENCIÓN</span>', '#92400e', '#fbbf24'), zIndexOffset: 2200,
-    }).bindPopup(`<div style="color:#1f2937"><b>⚠ ${escaparHtml(a.autor)}</b><p>${escaparHtml(a.nota)}</p></div>`).addTo(g);
-  }, [atenciones]);
-  useEffect(() => {
-    if (!atencionEnfocar || !mapa.current || !capaAtenciones.current) return;
+    if (!atencionEnfocar || !mapa.current) return;
     setAutoSeguir(false);
-    capaAtenciones.current.addTo(mapa.current);
-    mapa.current.setView([atencionEnfocar.punto.lat, atencionEnfocar.punto.lng], 17);
+    mapa.current.easeTo({ center: [atencionEnfocar.punto.lng, atencionEnfocar.punto.lat], zoom: 17 });
   }, [atencionEnfocar]);
 
   const centrarEnMi = () => {
     setAutoSeguir(true);
     if (mapa.current && yo) {
-      mapa.current.setView([yo.lat, yo.lng], Math.max(mapa.current.getZoom(), 16), { animate: true });
+      mapa.current.easeTo({ center: [yo.lng, yo.lat], zoom: Math.max(mapa.current.getZoom(), 16) });
     }
   };
 
@@ -303,13 +401,12 @@ export function MapaMotorizado({
     setAutoSeguir(false);
     const m = mapa.current;
     if (!m) return;
-    const pts: L.LatLngExpression[] = destinos.map((d) => [d.punto.lat, d.punto.lng]);
-    if (yo) pts.push([yo.lat, yo.lng]);
-    if (losPinos) pts.push([losPinos.lat, losPinos.lng]);
-    if (ruta?.ruta) pts.push(...ruta.ruta.linea);
-    if (pts.length) {
-      m.fitBounds(L.latLngBounds(pts), { padding: [50, 50], maxZoom: 16 });
-    }
+    const pts: Array<[number, number]> = destinos.map((d) => [d.punto.lng, d.punto.lat]);
+    if (yo) pts.push([yo.lng, yo.lat]);
+    if (losPinos) pts.push([losPinos.lng, losPinos.lat]);
+    if (ruta?.ruta) pts.push(...lineaALngLat(ruta.ruta.linea));
+    const bounds = calcularBounds(pts);
+    if (bounds) m.fitBounds(bounds, { padding: 50, maxZoom: 16 });
   };
 
   return (
@@ -329,10 +426,18 @@ export function MapaMotorizado({
         <button
           type="button"
           className="dlv-btn-mapa-flotante"
+          onClick={() => setTema((t) => (t === 'satelital' ? 'oscuro' : 'satelital'))}
+          title={tema === 'satelital' ? 'Volver a mapa vectorial GT' : 'Ver vista satelital'}
+        >
+          {tema === 'satelital' ? '🗺' : '🛰'}
+        </button>
+        <button
+          type="button"
+          className="dlv-btn-mapa-flotante"
           onClick={verTodo}
           title="Ver ruta completa"
         >
-          🗺
+          🎯
         </button>
       </div>
     </div>

@@ -29,6 +29,9 @@ export interface LugarDelivery {
   lng: number | null;
   actualizado_en: string | null;
   actualizado_por: string | null;
+  foto_local_url?: string | null;
+  direccion?: string | null;
+  horario?: string | null;
 }
 
 /** Ubicación de cada proveedor (id → punto); los que no tienen no están. */
