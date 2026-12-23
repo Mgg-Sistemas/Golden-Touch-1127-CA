@@ -26,7 +26,7 @@ import {
   textoWhatsappRevision,
   textoWhatsappSolicitud,
 } from '@/modules/solicitudesAlmacen/revisionAlmacen';
-import { esCuentaCredito, textoOrdenAprobacion, textoOrdenPagar, resolverTasaOrdenPagar, type VersionWhatsappPagar } from './confirmadasPagarTxt';
+import { textoOrdenAprobacion, textoOrdenPagar, resolverTasaOrdenPagar, type VersionWhatsappPagar } from './confirmadasPagarTxt';
 import { getTasaHoy } from '@/modules/tesoreria/tasas.repository';
 import { listOfertasCotizaciones } from './ofertas.repository';
 import { idOrdenCotizaciones } from './ofertasPadreHija';
@@ -109,7 +109,7 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
     }
   }, [orden.id, modo, orden.estado, orden.oc_codigo]);
 
-  const mostrarVersiones = modo === 'pagar' || (modo === 'aprobacion' && esCuentaCredito(orden));
+  const mostrarVersiones = modo !== 'solicitud';
   const texto = useMemo(() => {
     if (modo === 'solicitud') {
       if (revision && subTipo === 'revision') {
@@ -139,7 +139,7 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
         ofertas,
         nombreProveedor: (id) => proveedorMap?.get(id)?.razon_social ?? (id === proveedor?.id ? proveedor?.razon_social : null),
         tasaUsd: tasaEfectiva,
-        version: mostrarVersiones ? versionPagar : 'larga',
+        version: versionPagar,
       });
     }
 
@@ -147,7 +147,7 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
       ofertas,
       nombreProveedor: (id) => proveedorMap?.get(id)?.razon_social ?? (id === proveedor?.id ? proveedor?.razon_social : null),
     }, { version: versionPagar, solicitudCodigo: solicitudPadreCodigo || orden.codigo });
-  }, [modo, mostrarVersiones, revision, subTipo, versionPagar, solicitudPadreCodigo, orden, proveedor, personas, tasaUsd, ofertas, proveedorMap]);
+  }, [modo, revision, subTipo, versionPagar, solicitudPadreCodigo, orden, proveedor, personas, tasaUsd, ofertas, proveedorMap]);
 
   return (
     <Modal
