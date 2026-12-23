@@ -92,6 +92,8 @@ export function MapaMotorizado({
   const centrado = useRef(false);
   const [autoSeguir, setAutoSeguir] = useState(true);
   const [tema, setTema] = useState<TemaMapaDelivery>('oscuro');
+  const temaRef = useRef<TemaMapaDelivery>('oscuro');
+  temaRef.current = tema;
   const [estiloListo, setEstiloListo] = useState(0);
   const elegir = useRef(onElegir);
   useEffect(() => { elegir.current = onElegir; }, [onElegir]);
@@ -108,7 +110,7 @@ export function MapaMotorizado({
     });
 
     m.on('style.load', () => {
-      aplicarColoresMarcaGT(m, tema);
+      aplicarColoresMarcaGT(m, temaRef.current);
       setEstiloListo((v) => v + 1);
     });
     m.on('dragstart', () => setAutoSeguir(false));
@@ -130,7 +132,6 @@ export function MapaMotorizado({
       m.remove();
       mapa.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Cambio de estilo (Marca GT / Satelital)
@@ -139,10 +140,6 @@ export function MapaMotorizado({
     if (temaInicialRef.current) { temaInicialRef.current = false; return; }
     const m = mapa.current;
     if (!m) return;
-    m.once('style.load', () => {
-      aplicarColoresMarcaGT(m, tema);
-      setEstiloListo((v) => v + 1);
-    });
     m.setStyle(obtenerEstiloBase(tema));
   }, [tema]);
 

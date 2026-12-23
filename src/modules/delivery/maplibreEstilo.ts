@@ -7,9 +7,28 @@
      animación de caída con rebote y tarjeta emergente con dirección y horario.
    · Atribución de OpenStreetMap siempre visible.
    ============================================================ */
-import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
+import { setWorkerUrl, type Map as MapLibreMap, type StyleSpecification } from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { escaparHtml } from './deliveryPanel';
 import type { PuntoMapa } from './deliveryRutas';
+
+let workerConfigurado = false;
+/**
+ * En MapLibre GL JS v6 + Vite, el worker (`maplibre-gl-worker.mjs`) debe
+ * declararse explícitamente con `setWorkerUrl()` antes de crear cualquier mapa;
+ * de lo contrario el lienzo queda en blanco mientras los marcadores DOM sí cargan.
+ */
+export function asegurarWorkerMapLibre(): void {
+  if (workerConfigurado || typeof window === 'undefined') return;
+  try {
+    setWorkerUrl(maplibreWorkerUrl);
+    workerConfigurado = true;
+  } catch {
+    /* Entornos sin worker (p. ej. pruebas unitarias) */
+  }
+}
+
+asegurarWorkerMapLibre();
 
 export type TemaMapaDelivery = 'oscuro' | 'claro' | 'satelital';
 
@@ -39,6 +58,7 @@ export const ESTILO_ESRI_SATELITAL: StyleSpecification = {
 };
 
 export function obtenerEstiloBase(tema: TemaMapaDelivery): string | StyleSpecification {
+  asegurarWorkerMapLibre();
   if (tema === 'satelital') return ESTILO_ESRI_SATELITAL;
   if (tema === 'claro') return ESTILO_OPENFREEMAP_LIBERTY;
   return ESTILO_OPENFREEMAP_DARK;
@@ -120,7 +140,7 @@ export function aplicarColoresMarcaGT(map: MapLibreMap, tema: TemaMapaDelivery):
       if (id.includes('label') || id.includes('place') || id.includes('road')) {
         set(layer.id, 'text-color', paleta.texto);
         set(layer.id, 'text-halo-color', paleta.halo);
-        setLayout(layer.id, 'text-font', ['Noto Sans Bold', 'Noto Sans Regular']);
+        setLayout(layer.id, 'text-font', ['Noto Sans Bold']);
       }
     }
   }

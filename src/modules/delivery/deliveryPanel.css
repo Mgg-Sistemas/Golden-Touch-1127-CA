@@ -160,6 +160,25 @@
 .maplibregl-ctrl-attrib {
   font-size: 10px !important;
 }
+/* En MapLibre, anchor:'center' ya centra el contenedor; evita el doble desplazamiento heredado de Leaflet */
+.maplibregl-marker.dlv-marcador-wrap .dlv-pin-controlador {
+  transform: none;
+}
+.maplibregl-marker.dlv-marcador-wrap .dlv-pin-controlador:hover {
+  transform: scale(1.08);
+}
+.maplibregl-marker .dlv-map-chip {
+  transform: none;
+}
+/* Asegura que el canvas WebGL de MapLibre ocupe siempre el 100% del contenedor */
+.maplibregl-map {
+  width: 100%;
+  height: 100%;
+}
+.maplibregl-canvas-container,
+.maplibregl-canvas {
+  display: block;
+}
 @keyframes dlvPinBounce {
   0% { opacity: 0; transform: translateY(-28px) scale(.86); }
   55% { opacity: 1; transform: translateY(4px) scale(1.04); }

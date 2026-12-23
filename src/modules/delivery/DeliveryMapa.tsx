@@ -144,6 +144,8 @@ export function DeliveryMapa({
   const markersAtenciones = useRef<maplibregl.Marker[]>([]);
   const markerPinosPend = useRef<maplibregl.Marker | null>(null);
   const [tema, setTema] = useState<TemaMapaDelivery>('oscuro');
+  const temaRef = useRef<TemaMapaDelivery>('oscuro');
+  temaRef.current = tema;
   const [estiloListo, setEstiloListo] = useState(0);
   const [ubicaciones, setUbicaciones] = useState<UbicacionDelivery[]>([]);
   const [rastro, setRastro] = useState<Map<string, PuntoRastro[]>>(() => new Map());
@@ -237,8 +239,17 @@ export function DeliveryMapa({
     m.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
     m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
     m.on('style.load', () => {
-      aplicarColoresMarcaGT(m, 'oscuro');
+      aplicarColoresMarcaGT(m, temaRef.current);
       setEstiloListo((v) => v + 1);
+    });
+    m.on('error', (ev: maplibregl.ErrorEvent) => {
+      const msg = ev?.error?.message ?? '';
+      if (!msg || /abort|cancel/i.test(msg)) return;
+      const sourceId = (ev as { sourceId?: string }).sourceId;
+      console.warn('[DeliveryMapa] Error MapLibre:', msg, sourceId ?? '');
+      if (/worker|webgl|style|failed to fetch/i.test(msg) && !sourceId) {
+        setError('No se pudo cargar el mapa base. Revisa tu conexión o prueba cambiar a la capa Satelital.');
+      }
     });
     m.on('click', (e: maplibregl.MapMouseEvent) => {
       alClic.current?.({ lat: e.lngLat.lat, lng: e.lngLat.lng });
@@ -268,10 +279,7 @@ export function DeliveryMapa({
     if (temaInicialRef.current) { temaInicialRef.current = false; return; }
     const m = mapa.current;
     if (!m) return;
-    m.once('style.load', () => {
-      aplicarColoresMarcaGT(m, tema);
-      setEstiloListo((v) => v + 1);
-    });
+    setError(null);
     m.setStyle(obtenerEstiloBase(tema));
   }, [tema]);
 
