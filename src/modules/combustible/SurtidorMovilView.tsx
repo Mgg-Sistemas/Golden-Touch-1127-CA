@@ -46,7 +46,7 @@ import { errorHorometro, faltaHorometroFinal, horasTrabajadas } from './horometr
 import { errorSaldoInsuficiente, litrosExtraQueSalen, tanqueSinLitros } from './saldoSuficiente';
 import { esBidon, etiquetaTanqueDestino } from './bidonCombustible';
 import { calcularMermaImplicitaTanque, DEFAULT_MERMA_IMPLICITA_PCT, generarObservacionMermaImplicita } from './mermaImplicita';
-import { MARGEN_MERMA_DEFECTO, mermaDeRecepcion } from './mermaRecepcion';
+import { calcularContrasteVarilla, detectarTanqueMovilPorEquipo } from './contrasteVarilla';
 import { mensajeError } from '@/shared/lib/errores';
 import { useFichasEquipos } from './fichasEquipos';
 import { opcionesEquipos } from './opcionesEquipos';
@@ -89,6 +89,9 @@ export function SurtidorMovilView() {
   const [selId, setSelId] = useState('');
   const [movs, setMovs] = useState<MovimientoTanque[]>([]);
   const [todosMovs, setTodosMovs] = useState<MovimientoTanque[]>([]);
+  const [pagina, setPagina] = useState(0);
+  const listaRef = useRef<HTMLElement | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const [conteo, setConteo] = useState<Map<string, number>>(new Map());
   const [loading, setLoading] = useState(true);
   const turnoMovs = useRef(0);
@@ -107,7 +110,8 @@ export function SurtidorMovilView() {
     const activos = ts.filter((t) => (t as { estado?: string }).estado !== 'inactivo');
     setTanques(activos);
     setCatalogos(cat);
-    setSelId((prev) => (prev && activos.some((t) => t.id === prev) ? prev : activos[0]?.id ?? ''));
+    // No preseleccionar tanque por omisión: evita cargar movimientos en el tanque equivocado.
+    setSelId((prev) => (prev && activos.some((t) => t.id === prev) ? prev : ''));
   }, []);
 
   // Solo los últimos 10 del tanque, del más nuevo al más viejo: en el teléfono no se
@@ -153,10 +157,64 @@ export function SurtidorMovilView() {
     void reloadMovs(selId).catch(() => {});
   }, { pollMs: 30000 });
 
+  const movsOrdenados = useMemo(() => [...todosMovs].reverse(), [todosMovs]);
+  const totalPaginas = Math.max(1, Math.ceil(movsOrdenados.length / ULTIMOS_EN_TELEFONO));
+  const paginaActual = Math.min(pagina, totalPaginas - 1);
+  const visibles = useMemo(
+    () => movsOrdenados.slice(paginaActual * ULTIMOS_EN_TELEFONO, (paginaActual + 1) * ULTIMOS_EN_TELEFONO),
+    [movsOrdenados, paginaActual],
+  );
+
+  // Al cambiar de tanque, volver siempre a la página 1.
+  useEffect(() => { setPagina(0); }, [selId]);
+
+  // Al avanzar de página, cargar los contadores de fotos de los movimientos visibles.
+  useEffect(() => {
+    const ids = visibles.map((m) => m.id);
+    if (!ids.length || paginaActual === 0) return;
+    let cancel = false;
+    void adjuntosCombustible.contar(MODULO_ADJUNTO_TANQUE, ids)
+      .then((extra) => {
+        if (cancel) return;
+        setConteo((prev) => {
+          const next = new Map(prev);
+          extra.forEach((v, k) => next.set(k, v));
+          return next;
+        });
+      })
+      .catch(() => {});
+    return () => { cancel = true; };
+  }, [visibles, paginaActual]);
+
+  function irAPagina(p: number) {
+    setPagina(Math.max(0, Math.min(totalPaginas - 1, p)));
+    listaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function onListaTouchStart(e: React.TouchEvent) {
+    const t = e.touches[0];
+    swipeStartRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+  }
+
+  function onListaTouchEnd(e: React.TouchEvent) {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || totalPaginas <= 1) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    if (dx < 0 && paginaActual < totalPaginas - 1) irAPagina(paginaActual + 1);
+    else if (dx > 0 && paginaActual > 0) irAPagina(paginaActual - 1);
+  }
+
   const sel = useMemo(() => tanques.find((t) => t.id === selId) ?? null, [tanques, selId]);
   // Si el movimiento abierto lo borró otro (o se borró aquí), el detalle se cierra solo.
-  const detalleVivo = detalle ? movs.find((m) => m.id === detalle.id) ?? null : null;
-  useEffect(() => { if (detalle && !loading && movs.length && !movs.some((m) => m.id === detalle.id)) setDetalle(null); }, [detalle, movs, loading]);
+  const detalleVivo = detalle ? todosMovs.find((m) => m.id === detalle.id) ?? movs.find((m) => m.id === detalle.id) ?? null : null;
+  useEffect(() => {
+    if (detalle && !loading && todosMovs.length && !todosMovs.some((m) => m.id === detalle.id)) setDetalle(null);
+  }, [detalle, todosMovs, loading]);
 
   function abrirForm(t: TipoSurtidor) { setTipo(t); setPaso('form'); }
 
@@ -185,26 +243,100 @@ export function SurtidorMovilView() {
       )}
       {!loading && !tanques.length && <EmptyState icon="⛽" message="No hay tanques activos. Se crean desde el módulo en la PC." />}
 
-      {!!tanques.length && (
+      {!loading && !!tanques.length && !sel && (
         <>
-          <div className="surt-rotulo">Tanque</div>
-          <div className="surt-tanques" role="tablist" aria-label="Tanque">
-            {tanques.map((t) => (
-              <button key={t.id} type="button" role="tab" aria-selected={t.id === selId}
-                className={`surt-tanque${t.id === selId ? ' sel' : ''}`}
-                onClick={() => { setSelId(t.id); setPaso('inicio'); }}>
-                <div className="nombre">{esBidon(t.nombre) ? '🪣 ' + t.nombre : t.nombre}</div>
-                <div className="saldo">{num(t.saldo_litros)} <small>L</small></div>
-                {esBidon(t.nombre) ? (
-                  <div className="muted" style={{ fontSize: '.72rem', color: 'var(--primary)' }}>Salida directa</div>
-                ) : tanqueSinLitros(t.saldo_litros) ? (
-                  <div className="muted" style={{ fontSize: '.75rem', color: 'var(--danger)' }}>Sin litros</div>
-                ) : null}
-              </button>
-            ))}
+          <div className="surt-rotulo">1. Selecciona el tanque</div>
+          <div className="surt-tanques" role="tablist" aria-label="Tanques">
+            {tanques.map((t) => {
+              const bidon = esBidon(t.nombre);
+              const saldo = Number(t.saldo_litros) || 0;
+              const cap = Number(t.capacidad_litros) || Number(t.capacidad_calculada_litros) || 0;
+              const pct = !bidon && cap > 0 ? Math.min(100, Math.max(0, Math.round((saldo / cap) * 100))) : null;
+              const sinLitros = !bidon && tanqueSinLitros(t.saldo_litros);
+              const nivelClase = sinLitros || (pct != null && pct <= 12)
+                ? 'danger'
+                : pct != null && pct <= 25
+                  ? 'warn'
+                  : 'ok';
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={false}
+                  className={`surt-tanque${bidon ? ' is-bidon' : ''}${sinLitros ? ' is-empty' : ''}`}
+                  onClick={() => { setSelId(t.id); setPaso('inicio'); }}
+                >
+                  <div className="surt-tanque-top">
+                    <span className="nombre">{bidon ? `🪣 ${t.nombre}` : t.nombre}</span>
+                  </div>
+                  <div className="saldo">
+                    {num(saldo)} <small>L</small>
+                    {pct != null && <span className={`surt-tanque-pct ${nivelClase}`}>{pct}%</span>}
+                  </div>
+                  {bidon ? (
+                    <div className="surt-tanque-foot" style={{ color: 'var(--primary)' }}>Salida directa</div>
+                  ) : (
+                    <>
+                      {pct != null && (
+                        <div className="surt-gauge" aria-hidden="true">
+                          <div className={`surt-gauge-fill ${nivelClase}`} style={{ width: `${pct}%` }} />
+                        </div>
+                      )}
+                      <div className="surt-tanque-foot">
+                        {sinLitros
+                          ? <span style={{ color: 'var(--danger)', fontWeight: 700 }}>Sin litros</span>
+                          : cap > 0
+                            ? <>de {num(cap)} L</>
+                            : 'Disponible'}
+                      </div>
+                    </>
+                  )}
+                </button>
+              );
+            })}
           </div>
+          <p className="muted" style={{ fontSize: '.82rem', textAlign: 'center', marginTop: '.75rem' }}>
+            Toca un tanque para ver sus acciones e historial.
+          </p>
         </>
       )}
+
+      {sel && paso === 'inicio' && (() => {
+        const bidon = esBidon(sel.nombre);
+        const saldo = Number(sel.saldo_litros) || 0;
+        const cap = Number(sel.capacidad_litros) || Number(sel.capacidad_calculada_litros) || 0;
+        const pct = !bidon && cap > 0 ? Math.min(100, Math.max(0, Math.round((saldo / cap) * 100))) : null;
+        const sinLitros = !bidon && tanqueSinLitros(sel.saldo_litros);
+        const nivelClase = sinLitros || (pct != null && pct <= 12) ? 'danger' : pct != null && pct <= 25 ? 'warn' : 'ok';
+        return (
+          <div className="surt-tanque-activo">
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div className="surt-tanque-activo-top">
+                <strong>{bidon ? `🪣 ${sel.nombre}` : sel.nombre}</strong>
+                {pct != null && <span className={`surt-tanque-pct ${nivelClase}`}>{pct}%</span>}
+              </div>
+              <div className="surt-tanque-activo-saldo">
+                {num(saldo)} <small>L</small>
+                {!bidon && cap > 0 && <span className="muted"> · de {num(cap)} L</span>}
+                {bidon && <span style={{ color: 'var(--primary)' }}> · Salida directa</span>}
+              </div>
+              {pct != null && (
+                <div className="surt-gauge" aria-hidden="true" style={{ marginTop: '.28rem' }}>
+                  <div className={`surt-gauge-fill ${nivelClase}`} style={{ width: `${pct}%` }} />
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm surt-cambiar-btn"
+              onClick={() => { setSelId(''); setPaso('inicio'); }}
+            >
+              ⇄ Cambiar
+            </button>
+          </div>
+        );
+      })()}
 
       {sel && esBidon(sel.nombre) && (
         <div className="aviso info sm" style={{ margin: '.75rem 0' }}>
@@ -219,7 +351,7 @@ export function SurtidorMovilView() {
           <div><strong>{sel.nombre} está sin litros.</strong> No se puede surtir ni pasar a otro tanque hasta que entre combustible.</div>
         </div>
       )}
-      {!loading && paso === 'inicio' && canWrite && !!tanques.length && (!sel || cargaMovs?.id !== sel.id) && (
+      {!loading && paso === 'inicio' && canWrite && !!sel && cargaMovs?.id !== sel.id && (
         <CargaTelefono acciones={4} primeraAncha />
       )}
       {sel && cargaMovs?.id === sel.id && paso === 'inicio' && canWrite && (
@@ -264,36 +396,84 @@ export function SurtidorMovilView() {
       )}
 
       {sel && (
-        <section className="surt-lista">
-          <h2>Últimos {ULTIMOS_EN_TELEFONO} movimientos · {sel.nombre}</h2>
+        <section
+          className="surt-lista"
+          ref={listaRef}
+          onTouchStart={onListaTouchStart}
+          onTouchEnd={onListaTouchEnd}
+        >
+          <div className="surt-hist-head">
+            <h2>
+              {paginaActual === 0 ? `Últimos ${ULTIMOS_EN_TELEFONO}` : 'Historial'} · {sel.nombre}
+            </h2>
+            {movsOrdenados.length > 0 && (
+              <span className="muted" style={{ fontSize: '.76rem' }}>
+                {num(movsOrdenados.length)} {movsOrdenados.length === 1 ? 'mov.' : 'movs.'}
+              </span>
+            )}
+          </div>
           {cargaMovs?.id !== sel.id ? (
             <CargaTelefono etiqueta="Cargando movimientos del tanque" />
           ) : cargaMovs.error ? (
             <p className="muted" role="status">No se pudieron cargar los movimientos del tanque.</p>
           ) : (
             <>
-              {!movs.length && <p className="muted">Este tanque no tiene movimientos todavía.</p>}
-              {movs.map((m) => {
-                const entra = m.tipo === 'entrada' || m.tipo === 'retorno';
-                const n = conteo.get(m.id) ?? 0;
-                return (
-                  <button key={m.id} type="button" className="surt-mov" onClick={() => setDetalle(m)}>
-                    <span className="icono" aria-hidden>{ICONO[m.tipo]}</span>
-                    <span style={{ minWidth: 0 }}>
-                      <div className="titulo">{m.equipo || m.observacion || NOMBRE_TIPO[m.tipo]}</div>
-                      <div className="sub">
-                        {NOMBRE_TIPO[m.tipo]} · {date(m.fecha)}{m.hora ? ` ${m.hora}` : ''}
-                        {m.autorizado_por ? ` · Aut.: ${m.autorizado_por}` : ''}
-                        {n > 0 ? ` · 📎 ${n}` : ''}
-                      </div>
-                    </span>
-                    <span className={`litros${entra ? ' entra' : ''}`}>{entra ? '+' : '−'}{num(m.litros)} L</span>
+              {totalPaginas > 1 && (
+                <div className="surt-pag">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={paginaActual <= 0}
+                    onClick={() => irAPagina(paginaActual - 1)}
+                    aria-label="Página anterior"
+                  >
+                    ←
                   </button>
-                );
-              })}
-              {movs.length >= ULTIMOS_EN_TELEFONO && (
-                <p className="muted" style={{ fontSize: '.85rem' }}>Aquí se ven los últimos {ULTIMOS_EN_TELEFONO}. El libro completo está en el módulo de Combustible en la PC.</p>
+                  <span className="surt-pag-info">
+                    Pág. {paginaActual + 1} / {totalPaginas} · desliza ↔
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={paginaActual >= totalPaginas - 1}
+                    onClick={() => irAPagina(paginaActual + 1)}
+                    aria-label="Página siguiente"
+                  >
+                    →
+                  </button>
+                </div>
               )}
+              {!visibles.length && <p className="muted">Este tanque no tiene movimientos todavía.</p>}
+              <div key={`${sel.id}-${paginaActual}`} className="surt-page-anim">
+                {visibles.map((m) => {
+                  const entra = m.tipo === 'entrada' || m.tipo === 'retorno';
+                  const merma = m.tipo === 'merma';
+                  const n = conteo.get(m.id) ?? 0;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`surt-mov${entra ? ' is-entra' : merma ? ' is-merma' : ''}`}
+                      onClick={() => setDetalle(m)}
+                    >
+                      <span className="icono" aria-hidden>{ICONO[m.tipo]}</span>
+                      <span style={{ minWidth: 0 }}>
+                        <div className="titulo">{m.equipo || m.observacion || NOMBRE_TIPO[m.tipo]}</div>
+                        <div className="sub">
+                          <span>{NOMBRE_TIPO[m.tipo]}</span>
+                          {' · '}
+                          <span className="surt-mov-fecha">
+                            {date(m.fecha)}{m.hora ? ` ${m.hora}` : ''}
+                          </span>
+                          {m.autorizado_por ? ` · Aut.: ${m.autorizado_por}` : ''}
+                          {n > 0 ? ` · 📎 ${n}` : ''}
+                        </div>
+                      </span>
+                      <span className={`litros${entra ? ' entra' : ''}`}>{entra ? '+' : '−'}{num(m.litros)} L</span>
+                    </button>
+                  );
+                })}
+              </div>
             </>
           )}
         </section>
@@ -328,11 +508,12 @@ export function SurtidorMovilView() {
 }
 
 /* ───────────── Formulario: surtido, traslado, entrada o merma ───────────── */
-function FormularioSurtido({ tipo, tanque, tanques, catalogos, fichas, movimientosTanque, isAdmin, actor, actorName, onCancel, onSaved }: {
+function FormularioSurtido({ tipo: tipoInicial, tanque, tanques, catalogos, fichas, movimientosTanque, isAdmin: _isAdmin, actor, actorName, onCancel, onSaved }: {
   tipo: TipoSurtidor; tanque: TanqueCombustible; tanques: TanqueCombustible[]; catalogos: CatalogoCombustible[];
   fichas: MaquinariaEquipo[]; movimientosTanque: MovimientoTanque[]; isAdmin: boolean;
   actor: string; actorName: string | null; onCancel: () => void; onSaved: (movId?: string) => Promise<void>;
 }) {
+  const [tipo, setTipo] = useState<TipoSurtidor>(tipoInicial);
   const opts = (t: TipoCatalogoCombustible) => catalogos.filter((c) => c.tipo === t && c.activo);
   const sale = tipo !== 'entrada';
   const [litros, setLitros] = useState('');
@@ -342,8 +523,14 @@ function FormularioSurtido({ tipo, tanque, tanques, catalogos, fichas, movimient
   const [destinoId, setDestinoId] = useState('');
   const [ubicacion, setUbicacion] = useState('');
   const [observacion, setObservacion] = useState('');
-  const [recibidos, setRecibidos] = useState('');
-  const [motivoMerma, setMotivoMerma] = useState('');
+  const [varillaCm, setVarillaCm] = useState('');
+  const [aplicarAjusteVarilla, setAplicarAjusteVarilla] = useState(false);
+  const [litrosAjusteVarilla, setLitrosAjusteVarilla] = useState('');
+  const [obsAjusteVarilla, setObsAjusteVarilla] = useState('');
+  const [varillaOrigenCm, setVarillaOrigenCm] = useState('');
+  const [aplicarAjusteOrigen, setAplicarAjusteOrigen] = useState(false);
+  const [litrosAjusteOrigen, setLitrosAjusteOrigen] = useState('');
+  const [obsAjusteOrigen, setObsAjusteOrigen] = useState('');
   const [pctMermaInput, setPctMermaInput] = useState<string>(() =>
     String(tanque.merma_implicita_pct ?? DEFAULT_MERMA_IMPLICITA_PCT),
   );
@@ -419,10 +606,49 @@ function FormularioSurtido({ tipo, tanque, tanques, catalogos, fichas, movimient
   const tanqueRecibe = tipo === 'entrada'
     ? tanque
     : (tipo === 'traslado' && destinoId && !esBidonDestino ? destinoSel : undefined);
-  const margenRecibe = tanqueRecibe?.margen_merma_pct ?? MARGEN_MERMA_DEFECTO;
-  const recepcion = tanqueRecibe
-    ? mermaDeRecepcion(litrosNum, recibidos.trim() === '' ? null : Number(recibidos.replace(',', '.')), margenRecibe)
-    : { ok: null, error: null };
+  const contrasteVarilla = useMemo(() => {
+    if (!tanqueRecibe) return { ok: null, error: null };
+    return calcularContrasteVarilla({
+      tanque: tanqueRecibe,
+      saldoPrevio: Number(tanqueRecibe.saldo_litros) || 0,
+      litrosMovimiento: litrosNum,
+      varillaCm,
+    });
+  }, [tanqueRecibe, litrosNum, varillaCm]);
+
+  const tanqueSugeridoTraslado = useMemo(
+    () => (tipo === 'uso' ? detectarTanqueMovilPorEquipo(equipo, tanques, tanque.id) : null),
+    [tipo, equipo, tanques, tanque.id],
+  );
+  const esTrasladoEntreTanques = tipo === 'traslado' && !!tanqueRecibe && tanqueRecibe.id !== tanque.id;
+  const contrasteOrigen = useMemo(() => {
+    if (!esTrasladoEntreTanques) return { ok: null, error: null };
+    return calcularContrasteVarilla({
+      tanque,
+      saldoPrevio: Number(tanque.saldo_litros) || 0,
+      litrosMovimiento: litrosNum,
+      varillaCm: varillaOrigenCm,
+      operacion: 'resta',
+    });
+  }, [esTrasladoEntreTanques, tanque, litrosNum, varillaOrigenCm]);
+  const estadoOrigen = contrasteOrigen.ok?.estado ?? null;
+  useEffect(() => {
+    if (!estadoOrigen || estadoOrigen === 'exacto') {
+      setAplicarAjusteOrigen(false);
+      setLitrosAjusteOrigen('');
+      setObsAjusteOrigen('');
+    }
+  }, [estadoOrigen]);
+
+  // Reinicia el ajuste opcional si el contraste cambia de estado o se limpia la varilla.
+  const estadoVarilla = contrasteVarilla.ok?.estado ?? null;
+  useEffect(() => {
+    if (!estadoVarilla || estadoVarilla === 'exacto') {
+      setAplicarAjusteVarilla(false);
+      setLitrosAjusteVarilla('');
+      setObsAjusteVarilla('');
+    }
+  }, [estadoVarilla]);
 
   // Merma implícita sugerida al registrar una merma directa en el tanque
   const resumenMerma = useMemo(() => {
@@ -444,9 +670,28 @@ function FormularioSurtido({ tipo, tanque, tanques, catalogos, fichas, movimient
     if (tipo === 'traslado' && !destinoId) { setError('Indica a qué tanque pasa el combustible.'); return; }
     if (tipo === 'entrada' && !(costoNum >= 0)) { setError('Indica el costo por litro.'); return; }
     if (errSaldo) { setError(errSaldo); return; }
-    if (recepcion.error) { setError(recepcion.error); return; }
-    if (recepcion.ok?.excede && !motivoMerma.trim()) { setError(`La merma de recepción pasa el margen de ${margenRecibe}%: indica el motivo.`); return; }
-    if (recepcion.ok?.excede && !isAdmin) { setError(`La merma de recepción pasa el margen de ${margenRecibe}%: solo un administrador puede guardarla.`); return; }
+    if (contrasteVarilla.error) { setError(contrasteVarilla.error); return; }
+    if (contrasteOrigen.error) { setError(contrasteOrigen.error); return; }
+    const cv = contrasteVarilla.ok;
+    const cvOrig = contrasteOrigen.ok;
+    const litrosExtraNum = aplicarAjusteVarilla && cv && cv.estado !== 'exacto'
+      ? Number(String(litrosAjusteVarilla).trim().replace(',', '.')) || 0
+      : 0;
+    const litrosOrigExtraNum = aplicarAjusteOrigen && cvOrig && cvOrig.estado !== 'exacto'
+      ? Number(String(litrosAjusteOrigen).trim().replace(',', '.')) || 0
+      : 0;
+    if (aplicarAjusteVarilla && cv && cv.estado !== 'exacto' && !(litrosExtraNum > 0)) {
+      setError(cv.estado === 'contra'
+        ? 'Indica los litros de merma o desmarca la opción.'
+        : 'Indica los litros de ajuste por saldo a favor o desmarca la opción.');
+      return;
+    }
+    if (aplicarAjusteOrigen && cvOrig && cvOrig.estado !== 'exacto' && !(litrosOrigExtraNum > 0)) {
+      setError(cvOrig.estado === 'contra'
+        ? 'Indica los litros de merma en origen o desmarca la opción.'
+        : 'Indica los litros de ajuste en origen o desmarca la opción.');
+      return;
+    }
     // HF < HI dejaría horas negativas y el próximo surtido del equipo arrancaría mal.
     let hiNum = hi === '' ? null : Number(hi); const hfNum = hf === '' ? null : Number(hf);
     // Con mala señal el inicial puede no haber llegado todavía: se pide ahora, antes de guardar,
@@ -462,15 +707,19 @@ function FormularioSurtido({ tipo, tanque, tanques, catalogos, fichas, movimient
     if (errHor) { setError(errHor); return; }
     setGuardando(true); setEtapa('movimiento');
     try {
-      const rec = tanqueRecibe && recibidos.trim() !== ''
-        ? { recibidos: Number(recibidos.replace(',', '.')), motivo: motivoMerma }
-        : null;
       const cLitrosNum = registradoEnCuaderno
         ? (cuadernoLitros.trim() !== '' ? Number(cuadernoLitros.replace(',', '.')) : litrosNum)
         : null;
+      // Si se contrasta por varilla, se anota en la observación para trazabilidad; no se envía `recepcion`
+      // para no disparar el trigger SQL de merma automática (la merma/ajuste solo ocurre si el usuario la marca).
+      const notaVarilla = [
+        cv ? `Varilla destino: ${num(cv.cm)} cm (${num(cv.litrosReales)} L) vs esperado ${num(cv.saldoEsperado)} L (${cv.estado === 'favor' ? `+${num(cv.sobrante)}` : cv.estado === 'contra' ? `-${num(cv.faltante)}` : '0'} L)` : '',
+        cvOrig ? `Varilla origen: ${num(cvOrig.cm)} cm (${num(cvOrig.litrosReales)} L) vs esperado ${num(cvOrig.saldoEsperado)} L (${cvOrig.estado === 'favor' ? `+${num(cvOrig.sobrante)}` : cvOrig.estado === 'contra' ? `-${num(cvOrig.faltante)}` : '0'} L)` : '',
+      ].filter(Boolean).join(' · ');
+      const obsFinal = [observacion.trim(), notaVarilla].filter(Boolean).join(' · ');
       // El registro en Drive se marca solo desde la PC (31/10/2026): el teléfono no lo manda.
       const campos = {
-        fecha, hora, equipo, autorizado_por: autorizado, ubicacion, observacion,
+        fecha, hora, equipo, autorizado_por: autorizado, ubicacion, observacion: obsFinal,
         horometroIni: hiNum, horometroFin: hfNum,
         kilometraje: km === '' ? null : Number(km),
         contadorGlobalIni: ci === '' ? null : Number(ci), contadorGlobalFin: cf === '' ? null : Number(cf),
@@ -479,9 +728,40 @@ function FormularioSurtido({ tipo, tanque, tanques, catalogos, fichas, movimient
       };
       let movId: string;
       if (tipo === 'uso') movId = (await registrarUso({ tanqueId: tanque.id, litros: litrosNum, campos, actor, actorName })).id;
-      else if (tipo === 'traslado') movId = (await registrarTraslado({ tanqueId: tanque.id, litros: litrosNum, tanqueDestinoId: destinoId, campos, actor, actorName, recepcion: rec })).id;
+      else if (tipo === 'traslado') movId = (await registrarTraslado({ tanqueId: tanque.id, litros: litrosNum, tanqueDestinoId: destinoId, campos, actor, actorName, recepcion: null })).id;
       else if (tipo === 'merma') movId = (await registrarMerma({ tanqueId: tanque.id, litros: litrosNum, campos, actor, actorName })).id;
-      else movId = (await registrarEntrada({ tanqueId: tanque.id, litros: litrosNum, costoLitro: costoNum, campos, actor, actorName, recepcion: rec })).id;
+      else movId = (await registrarEntrada({ tanqueId: tanque.id, litros: litrosNum, costoLitro: costoNum, campos, actor, actorName, recepcion: null })).id;
+
+      // Movimiento secundario intencional (merma o ajuste por saldo a favor), solo si el usuario lo marcó.
+      if (aplicarAjusteOrigen && cvOrig && cvOrig.estado !== 'exacto' && litrosOrigExtraNum > 0) {
+        const obsSecOrig = obsAjusteOrigen.trim() || (cvOrig.estado === 'contra'
+          ? `Merma en origen por varilla (${num(cvOrig.cm)} cm = ${num(cvOrig.litrosReales)} L vs esperado ${num(cvOrig.saldoEsperado)} L)`
+          : `Ajuste saldo a favor en origen por varilla (${num(cvOrig.cm)} cm = ${num(cvOrig.litrosReales)} L vs esperado ${num(cvOrig.saldoEsperado)} L)`);
+        const camposSecOrig = {
+          fecha, hora, equipo: '', autorizado_por: autorizado, ubicacion, observacion: obsSecOrig,
+          horometroIni: null, horometroFin: null, kilometraje: null, contadorGlobalIni: null, contadorGlobalFin: null,
+        };
+        if (cvOrig.estado === 'contra') {
+          await registrarMerma({ tanqueId: tanque.id, litros: litrosOrigExtraNum, campos: camposSecOrig, actor, actorName });
+        } else {
+          await registrarEntrada({ tanqueId: tanque.id, litros: litrosOrigExtraNum, costoLitro: Number(tanque.tasa_usd_litro) || 0, campos: camposSecOrig, actor, actorName, recepcion: null });
+        }
+      }
+      if (aplicarAjusteVarilla && cv && cv.estado !== 'exacto' && litrosExtraNum > 0 && tanqueRecibe) {
+        const obsSec = obsAjusteVarilla.trim() || (cv.estado === 'contra'
+          ? `Merma detectada por varilla (${num(cv.cm)} cm = ${num(cv.litrosReales)} L vs esperado ${num(cv.saldoEsperado)} L)`
+          : `Ajuste por saldo a favor según varilla (${num(cv.cm)} cm = ${num(cv.litrosReales)} L vs esperado ${num(cv.saldoEsperado)} L)`);
+        const camposSec = {
+          fecha, hora, equipo: '', autorizado_por: autorizado, ubicacion, observacion: obsSec,
+          horometroIni: null, horometroFin: null, kilometraje: null, contadorGlobalIni: null, contadorGlobalFin: null,
+        };
+        if (cv.estado === 'contra') {
+          await registrarMerma({ tanqueId: tanqueRecibe.id, litros: litrosExtraNum, campos: camposSec, actor, actorName });
+        } else {
+          const costoAjuste = tipo === 'entrada' && costoNum > 0 ? costoNum : Number(tanqueRecibe.tasa_usd_litro) || 0;
+          await registrarEntrada({ tanqueId: tanqueRecibe.id, litros: litrosExtraNum, costoLitro: costoAjuste, campos: camposSec, actor, actorName, recepcion: null });
+        }
+      }
       // Las fotos se suben recién ahora: la carpeta lleva el id del movimiento.
       if (adjuntos.length) {
         setEtapa('fotos');
@@ -678,49 +958,214 @@ function FormularioSurtido({ tipo, tanque, tanques, catalogos, fichas, movimient
         </div>
       )}
 
-      {tanqueRecibe && (
-        <div className="surt-campo" style={{ padding: '.75rem .85rem', borderRadius: '10px', background: 'rgba(15, 23, 42, 0.7)', border: `1px solid ${recepcion.ok?.excede ? 'var(--danger)' : '#334155'}` }}>
-          <label htmlFor="surt-recibidos">
-            <span>📏 Litros recibidos (medido) · opcional</span>
-          </label>
-          <input
-            id="surt-recibidos"
-            className="input surt-input mono"
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step="any"
-            value={recibidos}
-            onChange={(e) => setRecibidos(e.target.value)}
-            placeholder={tipo === 'entrada' ? 'Lo que llegó realmente al tanque…' : `Lo que llegó a ${tanqueRecibe.nombre}…`}
-          />
-          {recepcion.ok ? (
-            <small style={{ color: recepcion.ok.excede ? 'var(--danger)' : recepcion.ok.merma > 0 ? 'var(--warning)' : 'var(--success)', fontWeight: 700 }}>
-              🔻 Merma calculada: {num(recepcion.ok.merma)} L ({num(recepcion.ok.pct)}% de {num(margenRecibe)}% permitido)
-            </small>
-          ) : (
-            <small className="muted">
-              Si llegó menos de lo enviado, anota la medición real y la diferencia quedará registrada como merma. Vacío = llegó todo.
-            </small>
-          )}
-          {recepcion.error && <small style={{ color: 'var(--danger)', fontWeight: 700 }}>{recepcion.error}</small>}
-          {recepcion.ok?.excede && (
-            <div style={{ marginTop: '.55rem' }}>
-              <label htmlFor="surt-motivo-merma">Motivo de la merma *</label>
-              <input
-                id="surt-motivo-merma"
-                className="input surt-input"
-                value={motivoMerma}
-                onChange={(e) => setMotivoMerma(e.target.value)}
-                placeholder="Explica por qué superó el margen permitido…"
-              />
-              <small style={{ color: 'var(--danger)' }}>
-                Supera el margen de {num(margenRecibe)}%. {isAdmin ? 'Se registrará con tu autorización.' : 'Solo un administrador puede guardarla.'}
+      {tanqueRecibe && (() => {
+        const cv = contrasteVarilla.ok;
+        const borde = cv?.superaTolerancia ? 'var(--warning)' : cv?.estado === 'favor' ? 'var(--info)' : cv?.estado === 'exacto' ? 'var(--success)' : '#334155';
+        return (
+          <div className="surt-campo" style={{ padding: '.75rem .85rem', borderRadius: '10px', background: 'rgba(15, 23, 42, 0.7)', border: `1px solid ${borde}` }}>
+            <label htmlFor="surt-varilla-cm">
+              <span>📏 Altura en varilla tras descargar (CM) · opcional</span>
+            </label>
+            <input
+              id="surt-varilla-cm"
+              className="input surt-input mono"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="any"
+              value={varillaCm}
+              onChange={(e) => setVarillaCm(e.target.value)}
+              placeholder="Ej.: 76,08 (vacío = sin contraste)"
+            />
+            {contrasteVarilla.error && <small style={{ color: 'var(--danger)', fontWeight: 700 }}>{contrasteVarilla.error}</small>}
+            {!cv && !contrasteVarilla.error && (
+              <small className="muted">
+                Opcional. Contrasta los cm leídos en varilla con el saldo esperado ({num(Number(tanqueRecibe.saldo_litros) || 0)} L actuales + {num(litrosNum)} L). Vacío = entrada normal sin contraste.
               </small>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+            {cv && (
+              <div style={{ display: 'grid', gap: '.45rem', marginTop: '.45rem', fontSize: '.82rem' }}>
+                <div className="muted">
+                  Varilla <strong style={{ color: 'var(--text)' }}>{num(cv.cm)} cm = {num(cv.litrosReales)} L</strong>
+                  {' · '}Esperado: <strong style={{ color: 'var(--text)' }}>{num(cv.saldoEsperado)} L</strong>
+                  {' '}({num(cv.residuoPrevio)} + {num(cv.litrosMovimiento)})
+                </div>
+                {cv.estado === 'exacto' && (
+                  <small style={{ color: 'var(--success)', fontWeight: 700 }}>
+                    ✓ Coincide exacto con el saldo esperado.
+                  </small>
+                )}
+                {cv.estado === 'favor' && (
+                  <small style={{ color: 'var(--info)', fontWeight: 700 }}>
+                    ➕ Saldo a favor: +{num(cv.sobrante)} L por encima de lo esperado. Puede guardar normalmente o registrar el ajuste abajo.
+                  </small>
+                )}
+                {cv.estado === 'contra' && (
+                  <small style={{ color: cv.superaTolerancia ? 'var(--warning)' : 'var(--text)', fontWeight: 700 }}>
+                    {cv.superaTolerancia ? '⚠ Supera tolerancia: ' : '🔻 Saldo en contra: '}
+                    faltante de {num(cv.faltante)} L
+                    {cv.toleranciaCm != null && cv.toleranciaLitros != null && (
+                      <> · residuo + faltante = {num(cv.acumulado)} L (tolerancia {num(cv.toleranciaCm)} cm = {num(cv.toleranciaLitros)} L)</>
+                    )}
+                    . Puede continuar sin impedimento o registrar la merma abajo.
+                  </small>
+                )}
+                {cv.estado !== 'exacto' && (
+                  <div style={{ marginTop: '.2rem', paddingTop: '.45rem', borderTop: '1px solid rgba(255,255,255,.08)', display: 'grid', gap: '.45rem' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', cursor: 'pointer', margin: 0, fontWeight: 700 }}>
+                      <input
+                        type="checkbox"
+                        checked={aplicarAjusteVarilla}
+                        style={{ width: 18, height: 18 }}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          setAplicarAjusteVarilla(on);
+                          if (on) {
+                            const sug = cv.estado === 'contra' ? cv.faltante : cv.sobrante;
+                            setLitrosAjusteVarilla(String(sug));
+                            setObsAjusteVarilla(
+                              cv.estado === 'contra'
+                                ? `Merma por contraste de varilla (${num(cv.cm)} cm = ${num(cv.litrosReales)} L vs esperado ${num(cv.saldoEsperado)} L)`
+                                : `Ajuste saldo a favor por varilla (${num(cv.cm)} cm = ${num(cv.litrosReales)} L vs esperado ${num(cv.saldoEsperado)} L)`,
+                            );
+                          }
+                        }}
+                      />
+                      <span>
+                        {cv.estado === 'contra'
+                          ? `Registrar también merma (salida) por ${num(cv.faltante)} L`
+                          : `Registrar también ajuste por saldo a favor (+${num(cv.sobrante)} L)`}
+                      </span>
+                    </label>
+                    {aplicarAjusteVarilla && (
+                      <div style={{ display: 'grid', gap: '.4rem' }}>
+                        <input
+                          className="input surt-input mono"
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step="any"
+                          value={litrosAjusteVarilla}
+                          onChange={(e) => setLitrosAjusteVarilla(e.target.value)}
+                          placeholder="Litros del movimiento adicional…"
+                        />
+                        <input
+                          className="input surt-input"
+                          type="text"
+                          value={obsAjusteVarilla}
+                          onChange={(e) => setObsAjusteVarilla(e.target.value)}
+                          placeholder="Observación del movimiento adicional…"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {esTrasladoEntreTanques && (() => {
+        const cv = contrasteOrigen.ok;
+        const borde = cv?.superaTolerancia ? 'var(--warning)' : cv?.estado === 'favor' ? 'var(--info)' : cv?.estado === 'exacto' ? 'var(--success)' : '#334155';
+        return (
+          <div className="surt-campo" style={{ padding: '.75rem .85rem', borderRadius: '10px', background: 'rgba(15, 23, 42, 0.7)', border: `1px solid ${borde}` }}>
+            <label htmlFor="surt-varilla-origen-cm">
+              <span>📏 Varilla origen ({tanque.nombre}) tras salir (CM) · opcional</span>
+            </label>
+            <input
+              id="surt-varilla-origen-cm"
+              className="input surt-input mono"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="any"
+              value={varillaOrigenCm}
+              onChange={(e) => setVarillaOrigenCm(e.target.value)}
+              placeholder="Vacío = sin contraste en origen"
+            />
+            {contrasteOrigen.error && <small style={{ color: 'var(--danger)', fontWeight: 700 }}>{contrasteOrigen.error}</small>}
+            {!cv && !contrasteOrigen.error && (
+              <small className="muted">
+                Opcional. Contrasta contra {num(Math.max(0, (Number(tanque.saldo_litros) || 0) - litrosNum))} L esperados en {tanque.nombre} ({num(Number(tanque.saldo_litros) || 0)} − {num(litrosNum)} L).
+              </small>
+            )}
+            {cv && (
+              <div style={{ display: 'grid', gap: '.45rem', marginTop: '.45rem', fontSize: '.82rem' }}>
+                <div className="muted">
+                  Varilla <strong style={{ color: 'var(--text)' }}>{num(cv.cm)} cm = {num(cv.litrosReales)} L</strong>
+                  {' · '}Esperado en origen: <strong style={{ color: 'var(--text)' }}>{num(cv.saldoEsperado)} L</strong>
+                </div>
+                {cv.estado === 'exacto' && (
+                  <small style={{ color: 'var(--success)', fontWeight: 700 }}>✓ Coincide exacto en {tanque.nombre}.</small>
+                )}
+                {cv.estado === 'favor' && (
+                  <small style={{ color: 'var(--info)', fontWeight: 700 }}>
+                    ➕ Saldo a favor en {tanque.nombre}: +{num(cv.sobrante)} L. Puede continuar normalmente o ajustar abajo.
+                  </small>
+                )}
+                {cv.estado === 'contra' && (
+                  <small style={{ color: cv.superaTolerancia ? 'var(--warning)' : 'var(--text)', fontWeight: 700 }}>
+                    {cv.superaTolerancia ? '⚠ Supera tolerancia: ' : '🔻 Saldo en contra: '}
+                    faltante de {num(cv.faltante)} L en {tanque.nombre}. Puede continuar o registrar la merma abajo.
+                  </small>
+                )}
+                {cv.estado !== 'exacto' && (
+                  <div style={{ marginTop: '.2rem', paddingTop: '.45rem', borderTop: '1px solid rgba(255,255,255,.08)', display: 'grid', gap: '.45rem' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', cursor: 'pointer', margin: 0, fontWeight: 700 }}>
+                      <input
+                        type="checkbox"
+                        checked={aplicarAjusteOrigen}
+                        style={{ width: 18, height: 18 }}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          setAplicarAjusteOrigen(on);
+                          if (on) {
+                            const sug = cv.estado === 'contra' ? cv.faltante : cv.sobrante;
+                            setLitrosAjusteOrigen(String(sug));
+                            setObsAjusteOrigen(
+                              cv.estado === 'contra'
+                                ? `Merma en origen por varilla (${num(cv.cm)} cm = ${num(cv.litrosReales)} L vs esperado ${num(cv.saldoEsperado)} L)`
+                                : `Ajuste saldo a favor en origen por varilla (${num(cv.cm)} cm = ${num(cv.litrosReales)} L vs esperado ${num(cv.saldoEsperado)} L)`,
+                            );
+                          }
+                        }}
+                      />
+                      <span>
+                        {cv.estado === 'contra'
+                          ? `Registrar también merma en ${tanque.nombre} por ${num(cv.faltante)} L`
+                          : `Registrar también ajuste en ${tanque.nombre} (+${num(cv.sobrante)} L)`}
+                      </span>
+                    </label>
+                    {aplicarAjusteOrigen && (
+                      <div style={{ display: 'grid', gap: '.4rem' }}>
+                        <input
+                          className="input surt-input mono"
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step="any"
+                          value={litrosAjusteOrigen}
+                          onChange={(e) => setLitrosAjusteOrigen(e.target.value)}
+                          placeholder="Litros del ajuste en origen…"
+                        />
+                        <input
+                          className="input surt-input"
+                          type="text"
+                          value={obsAjusteOrigen}
+                          onChange={(e) => setObsAjusteOrigen(e.target.value)}
+                          placeholder="Observación del ajuste en origen…"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {tipo === 'merma' ? (
         <div className="surt-campo">
@@ -742,6 +1187,25 @@ function FormularioSurtido({ tipo, tanque, tanques, catalogos, fichas, movimient
             <SearchSelect id="surt-equipo" value={equipo} onChange={setEquipo} placeholder="🔍 Escribe el alias (L220G), la placa o parte del nombre…"
               options={equiposOpts} />
           </div>
+          {tanqueSugeridoTraslado && (
+            <div style={{ marginTop: '.45rem', padding: '.65rem .78rem', borderRadius: 10, border: '1px solid color-mix(in srgb, var(--info) 45%, var(--border))', background: 'color-mix(in srgb, var(--info) 10%, rgba(15,23,42,.75))', display: 'grid', gap: '.45rem' }}>
+              <small style={{ color: 'var(--text)', lineHeight: 1.4 }}>
+                Si le estás cargando combustible al tanque de <strong>{tanqueSugeridoTraslado.nombre}</strong> (para luego distribuirlo), usa <strong>Traslado</strong> para sumar su saldo. Si es para el motor del camión, continúa aquí.
+              </small>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                style={{ justifySelf: 'start' }}
+                onClick={() => {
+                  setTipo('traslado');
+                  setDestinoId(tanqueSugeridoTraslado.id);
+                  setEquipo('');
+                }}
+              >
+                ⇄ Cambiar a Traslado hacia {tanqueSugeridoTraslado.nombre}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

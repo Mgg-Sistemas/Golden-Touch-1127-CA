@@ -422,6 +422,8 @@ export interface TanqueInput {
   margenMermaPct?: number | null;
   /** Margen de merma técnica/implícita sugerida por movimiento (en %). */
   mermaImplicitaPct?: number | null;
+  /** Tolerancia de medición con varilla en cm desde el fondo (configurable por tanque). */
+  toleranciaVarillaCm?: number | null;
 }
 
 /** Geometría a partir del input del formulario (para cubicar/capacidad). */
@@ -462,6 +464,7 @@ export async function crearTanque(input: TanqueInput & { actor: string }): Promi
       tasa_usd_litro: tasa,
       ubicacion: input.ubicacion?.trim() || null,
       margen_merma_pct: input.margenMermaPct ?? MARGEN_MERMA_DEFECTO,
+      ...(input.toleranciaVarillaCm != null ? { tolerancia_varilla_cm: Math.max(0, num(input.toleranciaVarillaCm)) } : {}),
       created_by: input.actor,
     })
     .select('*')
@@ -490,6 +493,7 @@ export async function actualizarTanque(id: string, input: TanqueInput): Promise<
   };
   if (input.margenMermaPct != null) patch.margen_merma_pct = Math.min(100, Math.max(0, num(input.margenMermaPct)));
   if (input.mermaImplicitaPct != null) patch.merma_implicita_pct = Math.min(100, Math.max(0, num(input.mermaImplicitaPct)));
+  if (input.toleranciaVarillaCm != null) patch.tolerancia_varilla_cm = Math.max(0, num(input.toleranciaVarillaCm));
   // Tasa USD/L editable: OVERRIDE MANUAL. Normalmente la tasa es el PMP (se deriva sola de
   // las compras), pero editar la tasa del tanque permite "aplanar" todo a un valor puntual
   // (corrección). Al hacerlo, se re-valoriza el saldo y la APERTURA a esa tasa, y todos los

@@ -357,6 +357,8 @@ export interface TanqueCombustible {
   ubicacion?: string | null;
   /** Merma máxima admitida al recibir una entrada o un traslado, en % de lo enviado (10 por defecto). */
   margen_merma_pct?: number | null;
+  /** Tolerancia física de varilla desde el fondo, en cm (configurable por tanque; 8 cm por defecto en Tanque #1). */
+  tolerancia_varilla_cm?: number | null;
   /** Margen de merma técnica/implícita sugerida por movimiento, en % (0.5 por defecto). */
   merma_implicita_pct?: number | null;
   estado: 'activo' | 'inactivo';
