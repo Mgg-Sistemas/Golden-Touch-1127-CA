@@ -46,7 +46,7 @@ import { errorHorometro, faltaHorometroFinal, horasTrabajadas } from './horometr
 import { errorSaldoInsuficiente, litrosExtraQueSalen, tanqueSinLitros } from './saldoSuficiente';
 import { esBidon, etiquetaTanqueDestino } from './bidonCombustible';
 import { calcularMermaImplicitaTanque, DEFAULT_MERMA_IMPLICITA_PCT, generarObservacionMermaImplicita } from './mermaImplicita';
-import { calcularContrasteVarilla, detectarTanqueMovilPorEquipo } from './contrasteVarilla';
+import { calcularContrasteVarilla, detectarTanqueMovilPorEquipo, obtenerAlturaMaxCmTanque } from './contrasteVarilla';
 import { mensajeError } from '@/shared/lib/errores';
 import { useFichasEquipos } from './fichasEquipos';
 import { opcionesEquipos } from './opcionesEquipos';
@@ -691,7 +691,15 @@ function FormularioSurtido({ tipo: tipoInicial, tanque, tanques, catalogos, fich
     }
     if (tipo === 'uso' && !equipo) { setError('Indica a qué equipo o camión va el combustible.'); return; }
     if (tipo === 'traslado' && !destinoId) { setError('Indica a qué tanque pasa el combustible.'); return; }
-    if (tipo === 'entrada' && !(costoNum >= 0)) { setError('Indica el costo por litro.'); return; }
+    if (tipo === 'entrada' && (!Number.isFinite(costoNum) || costoNum < 0 || costoNum > 100)) {
+      setError('Indica un costo por litro válido en USD (entre 0 y 100).');
+      return;
+    }
+    const capOrigen = Number(tanque.capacidad_litros) || 0;
+    if (tipo === 'entrada' && capOrigen > 0 && litrosNum > capOrigen * 2) {
+      setError(`La entrada (${num(litrosNum)} L) supera el doble de la capacidad de ${tanque.nombre} (${num(capOrigen)} L). Revisa el número.`);
+      return;
+    }
     if (errSaldo) { setError(errSaldo); return; }
     if (contrasteVarilla.error) { setError(contrasteVarilla.error); return; }
     if (contrasteOrigen.error) { setError(contrasteOrigen.error); return; }
@@ -983,7 +991,8 @@ function FormularioSurtido({ tipo: tipoInicial, tanque, tanques, catalogos, fich
 
       {tanqueRecibe && (() => {
         const cv = contrasteVarilla.ok;
-        const borde = cv?.superaTolerancia ? 'var(--warning)' : cv?.estado === 'favor' ? 'var(--info)' : cv?.estado === 'exacto' ? 'var(--success)' : '#334155';
+        const maxCmRec = obtenerAlturaMaxCmTanque(tanqueRecibe);
+        const borde = contrasteVarilla.error ? 'var(--danger)' : cv?.superaTolerancia ? 'var(--warning)' : cv?.estado === 'favor' ? 'var(--info)' : cv?.estado === 'exacto' ? 'var(--success)' : '#334155';
         return (
           <div className="surt-campo" style={{ padding: '.75rem .85rem', borderRadius: '10px', background: 'rgba(15, 23, 42, 0.7)', border: `1px solid ${borde}` }}>
             <label htmlFor="surt-varilla-cm">
@@ -993,14 +1002,16 @@ function FormularioSurtido({ tipo: tipoInicial, tanque, tanques, catalogos, fich
             </label>
             <input
               id="surt-varilla-cm"
-              className="input surt-input mono"
+              className="input surt-input mono comb-no-spin"
               type="number"
               inputMode="decimal"
               min={0}
+              max={maxCmRec}
               step="any"
+              aria-invalid={!!contrasteVarilla.error}
               value={varillaCm}
               onChange={(e) => setVarillaCm(e.target.value)}
-              placeholder="Ej.: 76,08 (vacío = sin contraste)"
+              placeholder={`Máx. ${maxCmRec} cm (vacío = sin contraste)`}
             />
             {contrasteVarilla.error && <small style={{ color: 'var(--danger)', fontWeight: 700 }}>{contrasteVarilla.error}</small>}
             {!cv && !contrasteVarilla.error && (
@@ -1095,7 +1106,8 @@ function FormularioSurtido({ tipo: tipoInicial, tanque, tanques, catalogos, fich
 
       {esTrasladoEntreTanques && (() => {
         const cv = contrasteOrigen.ok;
-        const borde = cv?.superaTolerancia ? 'var(--warning)' : cv?.estado === 'favor' ? 'var(--info)' : cv?.estado === 'exacto' ? 'var(--success)' : '#334155';
+        const maxCmOrig = obtenerAlturaMaxCmTanque(tanque);
+        const borde = contrasteOrigen.error ? 'var(--danger)' : cv?.superaTolerancia ? 'var(--warning)' : cv?.estado === 'favor' ? 'var(--info)' : cv?.estado === 'exacto' ? 'var(--success)' : '#334155';
         return (
           <div className="surt-campo" style={{ padding: '.75rem .85rem', borderRadius: '10px', background: 'rgba(15, 23, 42, 0.7)', border: `1px solid ${borde}` }}>
             <label htmlFor="surt-varilla-origen-cm">
@@ -1103,14 +1115,16 @@ function FormularioSurtido({ tipo: tipoInicial, tanque, tanques, catalogos, fich
             </label>
             <input
               id="surt-varilla-origen-cm"
-              className="input surt-input mono"
+              className="input surt-input mono comb-no-spin"
               type="number"
               inputMode="decimal"
               min={0}
+              max={maxCmOrig}
               step="any"
+              aria-invalid={!!contrasteOrigen.error}
               value={varillaOrigenCm}
               onChange={(e) => setVarillaOrigenCm(e.target.value)}
-              placeholder="Vacío = sin contraste en origen"
+              placeholder={`Máx. ${maxCmOrig} cm (vacío = sin contraste)`}
             />
             {contrasteOrigen.error && <small style={{ color: 'var(--danger)', fontWeight: 700 }}>{contrasteOrigen.error}</small>}
             {!cv && !contrasteOrigen.error && (

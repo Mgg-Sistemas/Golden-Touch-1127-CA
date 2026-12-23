@@ -86,6 +86,35 @@ describe('contrasteVarilla', () => {
     expect(r.error).toContain('negativa');
   });
 
+  it('rechaza alturas que superan el máximo físico del tanque (ej. 2.000.000 cm)', () => {
+    const r1 = calcularContrasteVarilla({
+      tanque: tanque1(),
+      saldoPrevio: 8107,
+      litrosMovimiento: 10000,
+      varillaCm: 2000000,
+    });
+    expect(r1.ok).toBeNull();
+    expect(r1.error).toContain('238 cm');
+
+    const rT3 = calcularContrasteVarilla({
+      tanque: tanque1({ nombre: 'TANQUE #3', tipo: 'rectangular', capacidad_litros: 1980 }),
+      saldoPrevio: 100,
+      litrosMovimiento: 200,
+      varillaCm: 120,
+    });
+    expect(rT3.ok).toBeNull();
+    expect(rT3.error).toContain('99 cm');
+
+    const rOk = calcularContrasteVarilla({
+      tanque: tanque1(),
+      saldoPrevio: 0,
+      litrosMovimiento: 36302,
+      varillaCm: 238,
+    });
+    expect(rOk.error).toBeNull();
+    expect(rOk.ok?.cm).toBe(238);
+  });
+
   it('no suma el saldo operativo normal al faltante cuando el tanque no estaba en zona de fondo', () => {
     // Caso real reportado: 8.107 L previos + 10.000 L entrada = 18.107 L esperados; varilla 78 cm = 10.349,08 L
     const r = calcularContrasteVarilla({

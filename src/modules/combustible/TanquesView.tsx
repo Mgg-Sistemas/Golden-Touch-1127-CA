@@ -50,7 +50,7 @@ import { ExportarCombustibleModal } from './ExportarCombustibleModal';
 import { contadorFinalPropuesto, pasaPorSurtidor } from './contadorSurtidor';
 import { errorHorometro } from './horometroEquipo';
 import { MARGEN_MERMA_DEFECTO } from './mermaRecepcion';
-import { calcularContrasteVarilla, detectarTanqueMovilPorEquipo, litrosPorCmTanque, obtenerToleranciaVarillaCm } from './contrasteVarilla';
+import { calcularContrasteVarilla, detectarTanqueMovilPorEquipo, litrosPorCmTanque, obtenerAlturaMaxCmTanque, obtenerToleranciaVarillaCm } from './contrasteVarilla';
 import { errorSaldoInsuficiente, etiquetaTanque, litrosExtraQueSalen, saleDelTanque, tanqueSinLitros } from './saldoSuficiente';
 import { esBidon, etiquetaTanqueDestino } from './bidonCombustible';
 import { mensajeError } from '@/shared/lib/errores';
@@ -2223,7 +2223,8 @@ function MovimientoModal({ tanques, tanqueSel, catalogos, actor, actorName, onCl
             </div>
             {tanqueRecibe && (() => {
               const cv = contrasteVarilla.ok;
-              const borde = cv?.superaTolerancia ? 'var(--warning)' : cv?.estado === 'favor' ? 'var(--info)' : cv?.estado === 'exacto' ? 'var(--success)' : undefined;
+              const maxCmRec = obtenerAlturaMaxCmTanque(tanqueRecibe);
+              const borde = contrasteVarilla.error ? 'var(--danger)' : cv?.superaTolerancia ? 'var(--warning)' : cv?.estado === 'favor' ? 'var(--info)' : cv?.estado === 'exacto' ? 'var(--success)' : undefined;
               return (
                 <div className="card" style={{ padding: '.75rem .9rem', marginTop: '.4rem', borderColor: borde, background: 'rgba(0,0,0,0.25)' }}>
                   <div className="comb-form-grid-2">
@@ -2232,8 +2233,9 @@ function MovimientoModal({ tanques, tanqueSel, catalogos, actor, actorName, onCl
                         {tipo === 'entrada' ? 'Altura en varilla tras cargar (CM)' : 'Altura en varilla tras recibir (CM)'}{' '}
                         <span className="muted">· opcional</span>
                       </label>
-                      <input className="input mono" type="number" min={0} step="any" name="mov-varilla-cm" value={varillaCm}
-                        onChange={(e) => setVarillaCm(e.target.value)} placeholder="Ej.: 76,08 (vacío = sin contraste)" />
+                      <input className="input mono comb-no-spin" type="number" min={0} max={maxCmRec} step="any" name="mov-varilla-cm"
+                        aria-invalid={!!contrasteVarilla.error} value={varillaCm}
+                        onChange={(e) => setVarillaCm(e.target.value)} placeholder={`Máx. ${maxCmRec} cm (vacío = sin contraste)`} />
                       <small className="muted">
                         Contrasta contra {num(Number(tanqueRecibe.saldo_litros) || 0)} L actuales + {num(Number(litros) || 0)} L. Vacío = sin contraste.
                       </small>
@@ -2312,14 +2314,16 @@ function MovimientoModal({ tanques, tanqueSel, catalogos, actor, actorName, onCl
             })()}
             {esTrasladoEntreTanques && tanqueOrigen && (() => {
               const cv = contrasteOrigen.ok;
-              const borde = cv?.superaTolerancia ? 'var(--warning)' : cv?.estado === 'favor' ? 'var(--info)' : cv?.estado === 'exacto' ? 'var(--success)' : undefined;
+              const maxCmOrig = obtenerAlturaMaxCmTanque(tanqueOrigen);
+              const borde = contrasteOrigen.error ? 'var(--danger)' : cv?.superaTolerancia ? 'var(--warning)' : cv?.estado === 'favor' ? 'var(--info)' : cv?.estado === 'exacto' ? 'var(--success)' : undefined;
               return (
                 <div className="card" style={{ padding: '.75rem .9rem', marginTop: '.4rem', borderColor: borde, background: 'rgba(0,0,0,0.25)' }}>
                   <div className="comb-form-grid-2">
                     <div className="form-row">
                       <label>Varilla origen ({tanqueOrigen.nombre}) tras salir (CM) <span className="muted">· opcional</span></label>
-                      <input className="input mono" type="number" min={0} step="any" name="mov-varilla-origen-cm" value={varillaOrigenCm}
-                        onChange={(e) => setVarillaOrigenCm(e.target.value)} placeholder="Vacío = sin contraste en origen" />
+                      <input className="input mono comb-no-spin" type="number" min={0} max={maxCmOrig} step="any" name="mov-varilla-origen-cm"
+                        aria-invalid={!!contrasteOrigen.error} value={varillaOrigenCm}
+                        onChange={(e) => setVarillaOrigenCm(e.target.value)} placeholder={`Máx. ${maxCmOrig} cm (vacío = sin contraste)`} />
                       <small className="muted">
                         Contrasta contra {num(Math.max(0, (Number(tanqueOrigen.saldo_litros) || 0) - (Number(litros) || 0)))} L esperados ({num(Number(tanqueOrigen.saldo_litros) || 0)} − {num(Number(litros) || 0)} L).
                       </small>

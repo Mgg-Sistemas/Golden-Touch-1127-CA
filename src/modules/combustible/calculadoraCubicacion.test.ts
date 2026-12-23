@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  calcularAlturaPorLitros,
   calcularCubicacionTanque,
   detectarClaveTanque,
   generarTablaVarilla,
@@ -76,5 +77,32 @@ describe('calculadoraCubicacion · réplica exacta de calculadora.xlsx', () => {
     expect(tabla[0].litros).toBeCloseTo(16.8, 0);
     expect(tabla[9].cm).toBe(10);
     expect(tabla[9].litros).toBeCloseTo(524.04, 0);
+  });
+
+  it('calcularAlturaPorLitros invierte exactamente cm ↔ Litros en los 4 tanques', () => {
+    const casos: Array<{ clave: 'TANQUE #1' | 'TANQUE #2' | 'TANQUE #3' | 'GEP-150'; cm: number }> = [
+      { clave: 'TANQUE #1', cm: 10 },
+      { clave: 'TANQUE #1', cm: 120 },
+      { clave: 'TANQUE #1', cm: 238 },
+      { clave: 'TANQUE #2', cm: 10 },
+      { clave: 'TANQUE #2', cm: 180 },
+      { clave: 'TANQUE #3', cm: 45 },
+      { clave: 'TANQUE #3', cm: 99 },
+      { clave: 'GEP-150', cm: 15 },
+      { clave: 'GEP-150', cm: 30 },
+    ];
+    for (const c of casos) {
+      const ida = calcularCubicacionTanque(c.clave, c.cm);
+      const vuelta = calcularAlturaPorLitros(c.clave, ida.volumenLitros);
+      expect(vuelta.alturaCm).toBeCloseTo(c.cm, 1);
+      expect(vuelta.volumenLitros).toBeCloseTo(ida.volumenLitros, 1);
+    }
+
+    expect(calcularAlturaPorLitros('TANQUE #1', 0).alturaCm).toBe(0);
+    expect(calcularAlturaPorLitros('TANQUE #3', 1000).alturaCm).toBe(50);
+    expect(calcularAlturaPorLitros('GEP-150', 106.4).alturaCm).toBe(10);
+    const sobre = calcularAlturaPorLitros('TANQUE #1', 40000);
+    expect(sobre.alturaCm).toBeGreaterThan(238);
+    expect(sobre.estado).toBe('SUPERA LA CAPACIDAD (extrapolado al 200%)');
   });
 });

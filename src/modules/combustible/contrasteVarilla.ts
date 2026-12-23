@@ -13,7 +13,7 @@
    ============================================================ */
 import type { TanqueCombustible } from '@/shared/lib/types';
 import { norm } from '@/shared/lib/texto';
-import { calcularCubicacionTanque, detectarClaveTanque } from './calculadoraCubicacion';
+import { calcularCubicacionTanque, detectarClaveTanque, TANQUES_CALCULADORA } from './calculadoraCubicacion';
 import { esBidon } from './bidonCombustible';
 
 /** Tolerancia por defecto para TANQUE #1 (8 cm ≈ 375,94 L) cuando aún no está configurada en BD. */
@@ -93,6 +93,14 @@ export function obtenerToleranciaVarillaCm(
   return null;
 }
 
+/** Altura física máxima (cm al 100%) de un tanque según su geometría. */
+export function obtenerAlturaMaxCmTanque(
+  tanque: Pick<TanqueCombustible, 'nombre'> | null | undefined,
+): number {
+  const clave = detectarClaveTanque(tanque?.nombre);
+  return TANQUES_CALCULADORA[clave].altura100Cm;
+}
+
 /** Equivalencia en litros de una altura en cm desde el fondo para un tanque dado. */
 export function litrosPorCmTanque(
   tanque: TanqueCombustible | null | undefined,
@@ -119,6 +127,13 @@ export function calcularContrasteVarilla(input: {
   const cm = Number(raw);
   if (!Number.isFinite(cm)) return { ok: null, error: 'Indica una altura de varilla válida en centímetros.' };
   if (cm < 0) return { ok: null, error: 'La altura de varilla no puede ser negativa.' };
+  const alturaMaxCm = obtenerAlturaMaxCmTanque(input.tanque);
+  if (cm > alturaMaxCm) {
+    return {
+      ok: null,
+      error: `La altura (${cm.toLocaleString('es-VE')} cm) supera el máximo físico de ${input.tanque.nombre} (${alturaMaxCm} cm). Revisa la lectura.`,
+    };
+  }
 
   const operacion = input.operacion ?? 'suma';
   const litrosReales = r2(calcularCubicacionTanque(input.tanque.nombre, cm, input.tanque).volumenLitros);

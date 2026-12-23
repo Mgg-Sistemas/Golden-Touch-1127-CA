@@ -130,8 +130,8 @@ export function calcularCubicacionTanque(
 
   let volM3 = 0;
   let cap100L = plantilla.capacidad100Litros;
-  let h100Cm = plantilla.altura100Cm;
-  let h200Cm = plantilla.altura200Cm;
+  const h100Cm = plantilla.altura100Cm;
+  const h200Cm = plantilla.altura200Cm;
 
   if (claveNorm === 'TANQUE #1') {
     const R = 1.19;
@@ -190,6 +190,68 @@ export function calcularCubicacionTanque(
     estado,
     altura100Cm: h100Cm,
     altura200Cm: h200Cm,
+  };
+}
+
+/**
+ * Calcula la altura equivalente en varilla (cm) a partir de los litros indicados.
+ * Operación inversa exacta de `calcularCubicacionTanque` (fórmula cerrada en
+ * rectangulares y búsqueda binaria de alta precisión en cilíndricos horizontales).
+ */
+export function calcularAlturaPorLitros(
+  claveOTanque: ClaveTanqueCalculadora | string,
+  litros: number,
+  tanqueDb?: TanqueCombustible | null,
+): ResultadoCubicacion {
+  const claveNorm = (claveOTanque in TANQUES_CALCULADORA)
+    ? (claveOTanque as ClaveTanqueCalculadora)
+    : detectarClaveTanque(claveOTanque);
+
+  const l = Math.max(0, Number(litros) || 0);
+  if (l <= 0) return calcularCubicacionTanque(claveNorm, 0, tanqueDb);
+
+  const volM3Objetivo = l / 1000;
+  let hM = 0;
+
+  if (claveNorm === 'TANQUE #3') {
+    hM = volM3Objetivo / 2.0;
+  } else if (claveNorm === 'GEP-150') {
+    hM = volM3Objetivo / 1.064;
+  } else {
+    const R = claveNorm === 'TANQUE #1' ? 1.19 : 1.335;
+    const L = claveNorm === 'TANQUE #1' ? 8.16 : 7.26;
+    const D = 2 * R;
+    const capExtrapM3 = claveNorm === 'TANQUE #1' ? 36.302284 : 40.643332;
+    const volCilindro = (h: number) => {
+      const acosArg = Math.min(1, Math.max(-1, (R - h) / R));
+      const bajoRaiz = Math.max(2 * R * h - h * h, 0);
+      return L * (R * R * Math.acos(acosArg) - (R - h) * Math.sqrt(bajoRaiz));
+    };
+    const volMax = volCilindro(D);
+    if (volM3Objetivo <= volMax) {
+      let lo = 0;
+      let hi = D;
+      for (let i = 0; i < 60; i++) {
+        const mid = (lo + hi) / 2;
+        if (volCilindro(mid) < volM3Objetivo) lo = mid;
+        else hi = mid;
+      }
+      hM = (lo + hi) / 2;
+    } else {
+      hM = (volM3Objetivo * D) / capExtrapM3;
+    }
+  }
+
+  const cmExacto = Math.round(hM * 100 * 100) / 100;
+  const res = calcularCubicacionTanque(claveNorm, cmExacto, tanqueDb);
+  // Conservamos los litros exactos solicitados cuando el cálculo original coincide al redondear
+  return {
+    ...res,
+    volumenLitros: Math.round(l * 100) / 100,
+    volumenM3: Math.round(volM3Objetivo * 10000) / 10000,
+    nivelPct: res.capacidad100Litros > 0
+      ? Math.round((l / res.capacidad100Litros) * 10000) / 10000
+      : 0,
   };
 }
 

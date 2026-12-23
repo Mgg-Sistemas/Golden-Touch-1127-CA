@@ -1,11 +1,10 @@
 /* ============================================================
    Golden Touch · Combustible · Modal Calculadora de Cubicación
-   Réplica funcional e interactiva de calculadora.xlsx:
-     · Selecciona el tanque (TANQUE #1, TANQUE #2, TANQUE #3, GEP-150).
-     · Coloca la altura leída en cm (varilla).
-     · Muestra al instante el volumen en Litros, m³, % de capacidad,
-       barra de nivel visual, estado y tabulador de varilla.
-     · Optimizado tanto para PC como para la vista de teléfono.
+   Adaptada para PC (2 columnas ejecutivas) y Móvil (compacto 2x2):
+     · 1. Selección rápida del tanque (TANQUE #1, #2, #3, GEP-150).
+     · 2. Modo bidireccional: Varilla (cm) → Litros  |  Litros (L) → Varilla (cm).
+     · 3. Resultado en vivo con silueta animada del tanque, barra de nivel,
+          estado, m³, porcentaje y tabulador filtrable cm ↔ Litros.
    ============================================================ */
 
 import { useMemo, useState } from 'react';
@@ -13,6 +12,7 @@ import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
 import type { TanqueCombustible } from '@/shared/lib/types';
 import {
+  calcularAlturaPorLitros,
   calcularCubicacionTanque,
   detectarClaveTanque,
   generarTablaVarilla,
@@ -21,8 +21,97 @@ import {
   type ClaveTanqueCalculadora,
 } from './calculadoraCubicacion';
 
+type ModoEntrada = 'cm' | 'litros';
+
 function fmtNum(n: number | null | undefined, dec = 2): string {
-  return (Number(n) || 0).toLocaleString('es-VE', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  return (Number(n) || 0).toLocaleString('es-VE', {
+    minimumFractionDigits: dec,
+    maximumFractionDigits: dec,
+  });
+}
+
+function fmtCm(n: number): string {
+  return Number.isInteger(Math.round(n * 10) / 10)
+    ? fmtNum(n, 0)
+    : fmtNum(n, 1);
+}
+
+/** Silueta SVG en vivo del tanque (cilíndrico horizontal o rectangular). */
+function TanqueNivelVisual({
+  tipo,
+  pct,
+  color,
+}: {
+  tipo: 'cilindrico_horizontal' | 'rectangular';
+  pct: number;
+  color: string;
+}) {
+  const nivel = Math.min(100, Math.max(0, pct));
+  const yClip = 100 - nivel;
+  const idClip = tipo === 'cilindrico_horizontal' ? 'cub-clip-cil' : 'cub-clip-rect';
+
+  return (
+    <div className="cub-visual" aria-hidden="true">
+      {tipo === 'cilindrico_horizontal' ? (
+        <svg viewBox="0 0 120 84" className="cub-svg">
+          <defs>
+            <clipPath id={idClip}>
+              <rect x="0" y={(yClip / 100) * 68 + 8} width="120" height="76" />
+            </clipPath>
+          </defs>
+          <rect
+            x="10" y="8" width="100" height="68" rx="34" ry="34"
+            fill="rgba(255,255,255,0.04)"
+            stroke="rgba(255,255,255,0.22)"
+            strokeWidth="2.5"
+          />
+          <g clipPath={`url(#${idClip})`}>
+            <rect
+              x="12" y="10" width="96" height="64" rx="32" ry="32"
+              fill={color}
+              fillOpacity="0.82"
+              style={{ transition: 'all .25s ease' }}
+            />
+            <rect
+              x="12" y={(yClip / 100) * 68 + 8} width="96" height="2.5"
+              fill="#ffffff"
+              fillOpacity="0.55"
+            />
+          </g>
+          <line x1="60" y1="8" x2="60" y2="76" stroke="rgba(255,255,255,0.12)" strokeDasharray="3 3" strokeWidth="1" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 120 84" className="cub-svg">
+          <defs>
+            <clipPath id={idClip}>
+              <rect x="0" y={(yClip / 100) * 68 + 8} width="120" height="76" />
+            </clipPath>
+          </defs>
+          <rect
+            x="14" y="8" width="92" height="68" rx="10" ry="10"
+            fill="rgba(255,255,255,0.04)"
+            stroke="rgba(255,255,255,0.22)"
+            strokeWidth="2.5"
+          />
+          <g clipPath={`url(#${idClip})`}>
+            <rect
+              x="16" y="10" width="88" height="64" rx="8" ry="8"
+              fill={color}
+              fillOpacity="0.82"
+              style={{ transition: 'all .25s ease' }}
+            />
+            <rect
+              x="16" y={(yClip / 100) * 68 + 8} width="88" height="2.5"
+              fill="#ffffff"
+              fillOpacity="0.55"
+            />
+          </g>
+          <line x1="14" y1="42" x2="106" y2="42" stroke="rgba(255,255,255,0.10)" strokeDasharray="3 3" strokeWidth="1" />
+        </svg>
+      )}
+      <span className="cub-visual-pct" style={{ color }}>{fmtNum(pct, 1)}%</span>
+    </div>
+  );
 }
 
 export function CalculadoraCubicacionModal({
@@ -36,44 +125,88 @@ export function CalculadoraCubicacionModal({
 }) {
   const claveDefecto = useMemo(() => detectarClaveTanque(tanqueInicial), [tanqueInicial]);
   const [tanqueClave, setTanqueClave] = useState<ClaveTanqueCalculadora>(claveDefecto);
-  const [alturaStr, setAlturaStr] = useState<string>('10');
+  const [modo, setModo] = useState<ModoEntrada>('cm');
+  const [valorStr, setValorStr] = useState<string>('10');
   const [verTabulador, setVerTabulador] = useState(false);
   const [filtroTabulador, setFiltroTabulador] = useState('');
 
-  const alturaNum = Math.max(0, Number(alturaStr) || 0);
+  const tanqueDb = useMemo(
+    () => tanques.find((t) => detectarClaveTanque(t.nombre) === tanqueClave) ?? null,
+    [tanques, tanqueClave],
+  );
 
-  // Tanque activo en DB si coincide por nombre/clave
-  const tanqueDb = useMemo(() => {
-    return tanques.find((t) => detectarClaveTanque(t.nombre) === tanqueClave) ?? null;
-  }, [tanques, tanqueClave]);
+  const infoTanque = TANQUES_CALCULADORA[tanqueClave];
+  const maxValor = modo === 'cm' ? infoTanque.altura200Cm : Math.round(infoTanque.capacidad100Litros * 2 * 100) / 100;
+  const rawTrim = String(valorStr).trim().replace(',', '.');
+  const parsedVal = rawTrim === '' ? 0 : Number(rawTrim);
 
-  // Cálculo en tiempo real
-  const res = useMemo(() => {
-    return calcularCubicacionTanque(tanqueClave, alturaNum, tanqueDb);
-  }, [tanqueClave, alturaNum, tanqueDb]);
+  const errorCampo = useMemo(() => {
+    if (rawTrim !== '' && !Number.isFinite(parsedVal)) {
+      return 'Ingresa un número válido.';
+    }
+    if (parsedVal < 0) {
+      return modo === 'cm'
+        ? 'La altura en varilla no puede ser negativa.'
+        : 'La cantidad en litros no puede ser negativa.';
+    }
+    if (parsedVal > maxValor) {
+      return modo === 'cm'
+        ? `Máximo permitido para ${infoTanque.nombre}: ${fmtNum(maxValor, 0)} cm (200%).`
+        : `Máximo permitido para ${infoTanque.nombre}: ${fmtNum(maxValor, 0)} L (200%).`;
+    }
+    return null;
+  }, [rawTrim, parsedVal, modo, maxValor, infoTanque.nombre]);
 
-  // Tabulador de varilla para el tanque elegido
-  const tablaVarilla = useMemo(() => {
-    if (!verTabulador) return [];
-    return generarTablaVarilla(tanqueClave, res.altura200Cm);
-  }, [tanqueClave, verTabulador, res.altura200Cm]);
+  const valorSeguro = errorCampo ? Math.min(maxValor, Math.max(0, Number.isFinite(parsedVal) ? parsedVal : 0)) : parsedVal;
 
-  const tablaFiltrada = useMemo(() => {
-    if (!filtroTabulador.trim()) return tablaVarilla;
-    const f = filtroTabulador.trim();
-    return tablaVarilla.filter((row) => String(row.cm).includes(f) || fmtNum(row.litros).includes(f));
-  }, [tablaVarilla, filtroTabulador]);
+  // Cálculo instantáneo en la dirección elegida
+  const res = useMemo(() => (
+    modo === 'cm'
+      ? calcularCubicacionTanque(tanqueClave, valorSeguro, tanqueDb)
+      : calcularAlturaPorLitros(tanqueClave, valorSeguro, tanqueDb)
+  ), [modo, tanqueClave, valorSeguro, tanqueDb]);
 
-  // Atajos para modificar altura con un toque (ideal para teléfono)
-  function sumarCm(delta: number) {
-    setAlturaStr((prev) => {
-      const v = Math.max(0, Math.round(((Number(prev) || 0) + delta) * 10) / 10);
-      return String(v);
+  // Cambiar de modo conservando la equivalencia actual (sin perder el dato)
+  function cambiarModo(nuevoModo: ModoEntrada) {
+    if (nuevoModo === modo) return;
+    if (nuevoModo === 'litros') {
+      setValorStr(res.volumenLitros > 0 ? String(Math.round(res.volumenLitros * 100) / 100) : '0');
+    } else {
+      setValorStr(res.alturaCm > 0 ? String(Math.round(res.alturaCm * 10) / 10) : '0');
+    }
+    setModo(nuevoModo);
+  }
+
+  // Atajos adaptados al modo y capacidad del tanque
+  const pasos = useMemo(() => {
+    if (modo === 'cm') return [-10, -5, -1, 1, 5, 10];
+    return infoTanque.capacidad100Litros >= 5000
+      ? [-1000, -500, -100, 100, 500, 1000]
+      : [-100, -50, -10, 10, 50, 100];
+  }, [modo, infoTanque.capacidad100Litros]);
+
+  function ajustarValor(delta: number) {
+    setValorStr((prev) => {
+      const actual = Number(String(prev).replace(',', '.')) || 0;
+      const prox = Math.min(maxValor, Math.max(0, Math.round((actual + delta) * 100) / 100));
+      return String(prox);
     });
   }
 
+  // Tabulador de varilla
+  const tablaVarilla = useMemo(
+    () => (verTabulador ? generarTablaVarilla(tanqueClave, res.altura200Cm) : []),
+    [tanqueClave, verTabulador, res.altura200Cm],
+  );
+
+  const tablaFiltrada = useMemo(() => {
+    const f = filtroTabulador.trim();
+    if (!f) return tablaVarilla;
+    return tablaVarilla.filter((row) => String(row.cm).includes(f) || fmtNum(row.litros).includes(f));
+  }, [tablaVarilla, filtroTabulador]);
+
   async function copiarResumen() {
-    const texto = `${res.tanqueNombre} · Altura: ${fmtNum(res.alturaCm, 1)} cm (${fmtNum(res.alturaM, 2)} m) · Volumen: ${fmtNum(res.volumenLitros)} L (${fmtNum(res.nivelPct * 100, 1)}%) · Estado: ${res.estado}`;
+    const texto = `${res.tanqueNombre} · Varilla: ${fmtCm(res.alturaCm)} cm (${fmtNum(res.alturaM, 2)} m) · Volumen: ${fmtNum(res.volumenLitros)} L (${fmtNum(res.nivelPct * 100, 1)}%) · Estado: ${res.estado}`;
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(texto);
@@ -93,12 +226,19 @@ export function CalculadoraCubicacionModal({
     }
   }
 
-  const pctVisual = Math.min(100, Math.max(0, res.nivelPct * 100));
-  const colorNivel = res.nivelPct > 1
+  const pctReal = res.nivelPct * 100;
+  const pctVisual = Math.min(100, Math.max(0, pctReal));
+  const esSobre = res.nivelPct > 1.0005;
+  const esLleno = !esSobre && Math.abs(res.nivelPct - 1) <= 0.0005;
+  const esAlto = !esSobre && res.nivelPct >= 0.9;
+  const colorNivel = esSobre
     ? 'var(--danger, #ef4444)'
-    : res.nivelPct >= 0.9
-      ? 'var(--warning, #f59e0b)'
-      : 'var(--primary-3, #38bdf8)';
+    : esLleno
+      ? 'var(--success, #22c55e)'
+      : esAlto
+        ? 'var(--warning, #f59e0b)'
+        : 'var(--primary, #f59e0b)';
+  const estadoCorto = esSobre ? 'SUPERA 100%' : esLleno ? 'LLENO 100%' : 'NORMAL';
 
   return (
     <Modal
@@ -107,29 +247,36 @@ export function CalculadoraCubicacionModal({
       className="comb-modal comb-modal-lg"
       onClose={onClose}
       footer={
-        <div style={{ display: 'flex', gap: '.5rem', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-ghost" onClick={() => void copiarResumen()} title="Copiar resumen en texto para WhatsApp o notas">
+        <div className="cub-footer">
+          <button
+            type="button"
+            className="btn btn-ghost cub-btn-copiar"
+            disabled={!!errorCampo}
+            onClick={() => void copiarResumen()}
+            title={errorCampo ? 'Corrige el valor antes de copiar' : 'Copiar resumen en texto para WhatsApp o notas'}
+          >
             📋 Copiar resultado
           </button>
-          <button type="button" className="btn btn-primary" onClick={onClose}>
+          <button type="button" className="btn btn-primary cub-btn-cerrar" onClick={onClose}>
             Cerrar
           </button>
         </div>
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        {/* Selector de tanque */}
-        <div>
-          <label style={{ display: 'block', fontSize: '.85rem', fontWeight: 600, marginBottom: '.4rem', color: 'var(--text-muted)' }}>
-            1. SELECCIONA EL TANQUE
-          </label>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-              gap: '.5rem',
-            }}
-          >
+      <div className="cub-root">
+        {/* 1. Selector de tanque (4 col. en PC, 2x2 compacto en móvil) */}
+        <section className="cub-sec">
+          <div className="cub-sec-head">
+            <span className="cub-step">1</span>
+            <span className="cub-sec-title">Selecciona el tanque</span>
+            <span className="cub-spec-inline" title={res.tanqueDescripcion}>
+              {infoTanque.tipoGeometria === 'cilindrico_horizontal' ? 'Cilíndrico' : 'Rectangular'}
+              {infoTanque.radioM ? ` · D=${fmtNum(infoTanque.radioM * 2, 2)} m` : ''}
+              {infoTanque.largoM ? ` · L=${fmtNum(infoTanque.largoM, 2)} m` : ''}
+            </span>
+          </div>
+
+          <div className="cub-tanks" role="radiogroup" aria-label="Tanques">
             {LISTA_CLAVES_CALCULADORA.map((k) => {
               const info = TANQUES_CALCULADORA[k];
               const activo = tanqueClave === k;
@@ -137,224 +284,226 @@ export function CalculadoraCubicacionModal({
                 <button
                   key={k}
                   type="button"
+                  role="radio"
+                  aria-checked={activo}
+                  className={`cub-tank-card${activo ? ' is-active' : ''}`}
                   onClick={() => setTanqueClave(k)}
-                  style={{
-                    padding: '.65rem .75rem',
-                    textAlign: 'left',
-                    borderRadius: '8px',
-                    border: activo ? '2px solid var(--primary-3, #38bdf8)' : '1px solid var(--border, #334155)',
-                    background: activo ? 'rgba(56, 189, 248, 0.12)' : 'var(--card-bg, #1e293b)',
-                    color: activo ? 'var(--primary-3, #38bdf8)' : 'inherit',
-                    cursor: 'pointer',
-                    transition: 'all .15s ease',
-                  }}
                 >
-                  <div style={{ fontWeight: 700, fontSize: '.95rem' }}>{info.nombre}</div>
-                  <div style={{ fontSize: '.75rem', opacity: 0.8, marginTop: '.2rem' }}>
-                    {fmtNum(info.capacidad100Litros, 0)} L al 100%
-                  </div>
-                  <div style={{ fontSize: '.72rem', opacity: 0.65 }}>
-                    h máx: {info.altura100Cm} cm
+                  <div className="cub-tank-name">{info.nombre}</div>
+                  <div className="cub-tank-meta">
+                    <span>{fmtNum(info.capacidad100Litros, 0)} L</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{info.altura100Cm} cm</span>
                   </div>
                 </button>
               );
             })}
           </div>
-          <div style={{ fontSize: '.78rem', color: 'var(--text-muted)', marginTop: '.4rem' }}>
-            ℹ️ {res.tanqueDescripcion}
-          </div>
-        </div>
+        </section>
 
-        {/* Input de altura en cm */}
-        <div
-          style={{
-            background: 'var(--card-bg, #1e293b)',
-            padding: '1rem',
-            borderRadius: '10px',
-            border: '1px solid var(--border, #334155)',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '.4rem' }}>
-            <label htmlFor="input-altura-cm" style={{ fontSize: '.88rem', fontWeight: 700 }}>
-              2. ALTURA LEÍDA EN VARILLA (CM)
-            </label>
-            <span style={{ fontSize: '.82rem', color: 'var(--text-muted)' }}>
-              Equivale a: <strong style={{ color: 'var(--text-main, #f1f5f9)' }}>{fmtNum(res.alturaM, 2)} m</strong>
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', marginBottom: '.75rem' }}>
-            <input
-              id="input-altura-cm"
-              type="number"
-              min={0}
-              max={res.altura200Cm}
-              step="any"
-              className="input mono"
-              value={alturaStr}
-              onChange={(e) => setAlturaStr(e.target.value)}
-              placeholder="Ej: 85"
-              autoFocus
-              style={{
-                fontSize: '1.4rem',
-                fontWeight: 700,
-                padding: '.6rem .8rem',
-                textAlign: 'center',
-                flex: 1,
-                border: '2px solid var(--primary-3, #38bdf8)',
-                background: 'rgba(0,0,0,0.25)',
-              }}
-            />
-            <span style={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--text-muted)' }}>cm</span>
-          </div>
-
-          {/* Atajos numéricos para uso rápido en teléfono o PC */}
-          <div style={{ display: 'flex', gap: '.35rem', flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => sumarCm(-10)} title="Restar 10 cm">-10</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => sumarCm(-5)} title="Restar 5 cm">-5</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => sumarCm(-1)} title="Restar 1 cm">-1</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => sumarCm(1)} title="Sumar 1 cm">+1</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => sumarCm(5)} title="Sumar 5 cm">+5</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => sumarCm(10)} title="Sumar 10 cm">+10</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAlturaStr('0')} title="Poner en 0 cm" style={{ marginLeft: 'auto' }}>
-              Limpiar
-            </button>
-          </div>
-        </div>
-
-        {/* Tarjeta principal con el resultado de cubicación */}
-        <div
-          style={{
-            background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.95))',
-            borderRadius: '12px',
-            border: `2px solid ${colorNivel}`,
-            padding: '1.2rem',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.3)',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '.5rem', marginBottom: '.5rem' }}>
-            <span style={{ fontSize: '.82rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
-              VOLUMEN CALCULADO (CUBICACIÓN)
-            </span>
-            <span
-              style={{
-                fontSize: '.75rem',
-                fontWeight: 800,
-                padding: '.25rem .6rem',
-                borderRadius: '999px',
-                background: res.nivelPct > 1 ? 'rgba(239,68,68,0.2)' : res.nivelPct >= 1 ? 'rgba(34,197,94,0.2)' : 'rgba(56,189,248,0.15)',
-                color: colorNivel,
-                border: `1px solid ${colorNivel}`,
-              }}
-            >
-              {res.estado}
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: '.6rem', flexWrap: 'wrap' }}>
-            <span className="mono" style={{ fontSize: '2.4rem', fontWeight: 900, color: colorNivel, lineHeight: 1 }}>
-              {fmtNum(res.volumenLitros)}
-            </span>
-            <span style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--text-muted)' }}>LITROS</span>
-            <span className="muted" style={{ fontSize: '1rem', marginLeft: 'auto' }}>
-              ≈ {fmtNum(res.volumenM3, 3)} m³
-            </span>
-          </div>
-
-          {/* Barra de progreso de nivel */}
-          <div style={{ marginTop: '1rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.8rem', marginBottom: '.3rem' }}>
-              <span>Nivel de llenado: <strong>{fmtNum(res.nivelPct * 100, 1)} %</strong></span>
-              <span>Capacidad 100%: <strong>{fmtNum(res.capacidad100Litros, 0)} L</strong></span>
+        {/* Área principal: 2 columnas en PC, flujo compacto vertical en móvil */}
+        <div className="cub-workspace">
+          {/* 2. Entrada (cm ↔ Litros) */}
+          <section className="cub-panel cub-input-panel">
+            <div className="cub-sec-head">
+              <span className="cub-step">2</span>
+              <span className="cub-sec-title">Ingresa el dato</span>
+              <span className="cub-equiv">
+                {modo === 'cm'
+                  ? `Equiv.: ${fmtNum(res.alturaM, 2)} m`
+                  : `Equiv.: ${fmtNum(res.volumenM3, 3)} m³`}
+              </span>
             </div>
-            <div
-              style={{
-                width: '100%',
-                height: '14px',
-                background: 'rgba(255,255,255,0.08)',
-                borderRadius: '7px',
-                overflow: 'hidden',
-                position: 'relative',
-              }}
-            >
-              <div
-                style={{
-                  width: `${pctVisual}%`,
-                  height: '100%',
-                  background: colorNivel,
-                  transition: 'width .2s ease, background .2s ease',
-                  borderRadius: '7px',
-                }}
+
+            <div className="cub-mode-toggle" role="tablist" aria-label="Tipo de medida a ingresar">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={modo === 'cm'}
+                className={`cub-mode-btn${modo === 'cm' ? ' is-active' : ''}`}
+                onClick={() => cambiarModo('cm')}
+              >
+                📏 Varilla (cm)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={modo === 'litros'}
+                className={`cub-mode-btn${modo === 'litros' ? ' is-active' : ''}`}
+                onClick={() => cambiarModo('litros')}
+              >
+                ⛽ Litros (L)
+              </button>
+            </div>
+
+            <div className="cub-input-wrap">
+              <input
+                id="cub-input-principal"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                max={maxValor}
+                step="any"
+                className={`cub-input mono${errorCampo ? ' is-invalid' : ''}`}
+                value={valorStr}
+                onChange={(e) => setValorStr(e.target.value)}
+                placeholder={modo === 'cm' ? 'Ej: 85' : 'Ej: 5000'}
+                aria-label={modo === 'cm' ? 'Altura leída en varilla en centímetros' : 'Cantidad en litros'}
+                aria-invalid={!!errorCampo}
+                autoFocus
+              />
+              <span className="cub-input-unit">{modo === 'cm' ? 'cm' : 'L'}</span>
+            </div>
+            {errorCampo && (
+              <div className="cub-input-error" role="alert">
+                ⚠ {errorCampo}
+              </div>
+            )}
+
+            <div className="cub-chips">
+              {pasos.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className="cub-chip"
+                  onClick={() => ajustarValor(d)}
+                  title={`${d > 0 ? 'Sumar' : 'Restar'} ${Math.abs(d)} ${modo === 'cm' ? 'cm' : 'L'}`}
+                >
+                  {d > 0 ? `+${d}` : d}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="cub-chip cub-chip-clear"
+                onClick={() => setValorStr('0')}
+                title="Poner en 0"
+              >
+                Limpiar
+              </button>
+            </div>
+          </section>
+
+          {/* 3. Resultado en vivo (Hero) */}
+          <section
+            className="cub-panel cub-result-panel"
+            style={{ '--cub-accent': colorNivel } as React.CSSProperties}
+            aria-live="polite"
+          >
+            <div className="cub-result-head">
+              <div className="cub-result-eyebrow">
+                <span className="cub-step is-result">3</span>
+                <span>{modo === 'cm' ? 'Volumen calculado' : 'Altura en varilla'}</span>
+              </div>
+              <span className="cub-status-pill" style={{ color: colorNivel, borderColor: colorNivel }}>
+                {estadoCorto}
+              </span>
+            </div>
+
+            <div className="cub-result-main">
+              <div className="cub-result-numbers">
+                {modo === 'cm' ? (
+                  <>
+                    <div className="cub-big-line">
+                      <span className="cub-big-val mono" style={{ color: colorNivel }}>
+                        {fmtNum(res.volumenLitros)}
+                      </span>
+                      <span className="cub-big-unit">L</span>
+                    </div>
+                    <div className="cub-sub-val">
+                      ≈ {fmtNum(res.volumenM3, 3)} m³ · con <strong>{fmtCm(res.alturaCm)} cm</strong> de varilla
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="cub-big-line">
+                      <span className="cub-big-val mono" style={{ color: colorNivel }}>
+                        {fmtNum(res.alturaCm, 1)}
+                      </span>
+                      <span className="cub-big-unit">cm</span>
+                    </div>
+                    <div className="cub-sub-val">
+                      ≈ {fmtNum(res.alturaM, 2)} m · para <strong>{fmtNum(res.volumenLitros)} L</strong>
+                    </div>
+                  </>
+                )}
+              </div>
+              <TanqueNivelVisual
+                tipo={infoTanque.tipoGeometria}
+                pct={pctReal}
+                color={colorNivel}
               />
             </div>
-          </div>
 
-          {/* Ficha técnica compacta */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
-              gap: '.5rem',
-              marginTop: '1rem',
-              paddingTop: '.75rem',
-              borderTop: '1px solid rgba(255,255,255,0.08)',
-              fontSize: '.78rem',
-            }}
-          >
-            <div>
-              <span className="muted">Altura 100%:</span>{' '}
-              <strong>{res.altura100Cm} cm ({fmtNum(res.altura100Cm / 100, 2)} m)</strong>
+            <div className="cub-bar-wrap">
+              <div className="cub-bar-labels">
+                <span>Nivel: <strong>{fmtNum(pctReal, 1)} %</strong></span>
+                <span>Cap. 100%: <strong>{fmtNum(res.capacidad100Litros, 0)} L</strong></span>
+              </div>
+              <div className="cub-bar-track">
+                <div
+                  className="cub-bar-fill"
+                  style={{ width: `${pctVisual}%`, background: colorNivel }}
+                />
+              </div>
             </div>
-            <div>
-              <span className="muted">Altura máx (200%):</span>{' '}
-              <strong>{res.altura200Cm} cm ({fmtNum(res.altura200Cm / 100, 2)} m)</strong>
+
+            <div className="cub-specs">
+              <div>
+                <span>h 100%</span>
+                <strong>{res.altura100Cm} cm</strong>
+              </div>
+              <div>
+                <span>h máx (200%)</span>
+                <strong>{res.altura200Cm} cm</strong>
+              </div>
+              <div>
+                <span>Geometría</span>
+                <strong>{infoTanque.tipoGeometria === 'cilindrico_horizontal' ? 'Cilíndrico' : 'Rectangular'}</strong>
+              </div>
             </div>
-            <div>
-              <span className="muted">Geometría:</span>{' '}
-              <strong>{TANQUES_CALCULADORA[tanqueClave].tipoGeometria === 'cilindrico_horizontal' ? 'Cilíndrico' : 'Rectangular'}</strong>
-            </div>
-          </div>
+            {esSobre && (
+              <div className="cub-over-note">
+                ⚠ Supera la capacidad nominal; cálculo extrapolado linealmente hasta 200%.
+              </div>
+            )}
+          </section>
         </div>
 
-        {/* Tabulador desplegable (varilla cm a litros) */}
-        <div>
+        {/* 4. Tabulador desplegable (cm ↔ Litros) */}
+        <section className="cub-tabulador-sec">
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => setVerTabulador(!verTabulador)}
-            style={{ width: '100%', justifyContent: 'center' }}
+            className="cub-tabulador-toggle"
+            onClick={() => setVerTabulador((v) => !v)}
+            aria-expanded={verTabulador}
           >
-            {verTabulador ? '▲ Ocultar tabulador de varilla' : '▼ 📋 Ver tabulador de varilla (cm → Litros)'}
+            <span>{verTabulador ? '▲' : '▼'} Tabulador de varilla (cm ↔ Litros)</span>
+            <span className="cub-tabulador-hint">{infoTanque.nombre}</span>
           </button>
 
           {verTabulador && (
-            <div
-              style={{
-                marginTop: '.5rem',
-                background: 'var(--card-bg, #1e293b)',
-                borderRadius: '8px',
-                border: '1px solid var(--border, #334155)',
-                padding: '.75rem',
-              }}
-            >
-              <div style={{ display: 'flex', gap: '.5rem', marginBottom: '.5rem', alignItems: 'center' }}>
+            <div className="cub-tabulador-body">
+              <div className="cub-tabulador-search">
                 <input
                   type="text"
                   className="input input-sm"
-                  placeholder="Buscar cm o litros en la tabla…"
+                  placeholder="Buscar cm o litros…"
                   value={filtroTabulador}
                   onChange={(e) => setFiltroTabulador(e.target.value)}
-                  style={{ flex: 1 }}
                 />
                 {filtroTabulador && (
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFiltroTabulador('')}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setFiltroTabulador('')}
+                  >
                     ✕
                   </button>
                 )}
               </div>
 
-              <div style={{ maxHeight: '220px', overflowY: 'auto' }}>
-                <table className="table" style={{ fontSize: '.8rem', width: '100%' }}>
+              <div className="cub-tabulador-scroll">
+                <table className="table cub-tabulador-table">
                   <thead>
                     <tr>
                       <th style={{ textAlign: 'center' }}>CM</th>
@@ -364,15 +513,14 @@ export function CalculadoraCubicacionModal({
                   </thead>
                   <tbody>
                     {tablaFiltrada.slice(0, 200).map((fila) => {
-                      const esActual = fila.cm === Math.round(alturaNum);
+                      const esActual = fila.cm === Math.round(res.alturaCm);
                       return (
                         <tr
                           key={fila.cm}
-                          onClick={() => setAlturaStr(String(fila.cm))}
-                          style={{
-                            cursor: 'pointer',
-                            background: esActual ? 'rgba(56, 189, 248, 0.2)' : undefined,
-                            fontWeight: esActual ? 700 : undefined,
+                          className={esActual ? 'is-actual' : undefined}
+                          onClick={() => {
+                            if (modo === 'cm') setValorStr(String(fila.cm));
+                            else setValorStr(String(fila.litros));
                           }}
                         >
                           <td style={{ textAlign: 'center' }} className="mono">{fila.cm}</td>
@@ -386,7 +534,7 @@ export function CalculadoraCubicacionModal({
               </div>
             </div>
           )}
-        </div>
+        </section>
       </div>
     </Modal>
   );
