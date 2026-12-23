@@ -2228,7 +2228,10 @@ function MovimientoModal({ tanques, tanqueSel, catalogos, actor, actorName, onCl
                 <div className="card" style={{ padding: '.75rem .9rem', marginTop: '.4rem', borderColor: borde, background: 'rgba(0,0,0,0.25)' }}>
                   <div className="comb-form-grid-2">
                     <div className="form-row">
-                      <label>Altura en varilla tras descargar (CM) <span className="muted">· opcional</span></label>
+                      <label>
+                        {tipo === 'entrada' ? 'Altura en varilla tras cargar (CM)' : 'Altura en varilla tras recibir (CM)'}{' '}
+                        <span className="muted">· opcional</span>
+                      </label>
                       <input className="input mono" type="number" min={0} step="any" name="mov-varilla-cm" value={varillaCm}
                         onChange={(e) => setVarillaCm(e.target.value)} placeholder="Ej.: 76,08 (vacío = sin contraste)" />
                       <small className="muted">
@@ -2253,7 +2256,9 @@ function MovimientoModal({ tanques, tanqueSel, catalogos, actor, actorName, onCl
                   {cv?.estado === 'contra' && (
                     <small style={{ color: cv.superaTolerancia ? 'var(--warning)' : 'var(--text-muted)', display: 'block', marginTop: '.35rem', fontWeight: cv.superaTolerancia ? 700 : 400 }}>
                       {cv.superaTolerancia
-                        ? `⚠ Residuo previo (${num(cv.residuoPrevio)} L) + faltante (${num(cv.faltante)} L) = ${num(cv.acumulado)} L, supera la tolerancia de ${num(cv.toleranciaCm ?? 0)} cm (${num(cv.toleranciaLitros ?? 0)} L). Puede continuar normalmente o registrar la merma.`
+                        ? cv.esResiduoFondo
+                          ? `⚠ Residuo previo (${num(cv.residuoPrevio)} L) + faltante (${num(cv.faltante)} L) = ${num(cv.acumulado)} L, supera la tolerancia de ${num(cv.toleranciaCm ?? 0)} cm (${num(cv.toleranciaLitros ?? 0)} L). Puede continuar normalmente o registrar la merma.`
+                          : `⚠ Faltante de ${num(cv.faltante)} L, supera la tolerancia de ${num(cv.toleranciaCm ?? 0)} cm (${num(cv.toleranciaLitros ?? 0)} L). Puede continuar normalmente o registrar la merma.`
                         : `Dentro de tolerancia (${num(cv.acumulado)} L). Puede continuar normalmente o registrar la merma.`}
                     </small>
                   )}

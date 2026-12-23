@@ -73,7 +73,9 @@ export interface ContrasteVarilla {
   sobrante: number;
   toleranciaCm: number | null;
   toleranciaLitros: number | null;
-  /** `residuoPrevio + faltante` (para evaluar contra la tolerancia del tanque). */
+  /** `true` solo cuando el saldo previo estaba dentro de la zona de fondo (`<= toleranciaLitros`). */
+  esResiduoFondo: boolean;
+  /** Valor evaluado contra la tolerancia: `residuoPrevio + faltante` si estaba en zona de fondo, o solo `faltante` si tenía saldo operativo normal. */
   acumulado: number;
   superaTolerancia: boolean;
 }
@@ -136,7 +138,14 @@ export function calcularContrasteVarilla(input: {
   const toleranciaLitros = toleranciaCm != null && toleranciaCm > 0
     ? r2(calcularCubicacionTanque(input.tanque.nombre, toleranciaCm, input.tanque).volumenLitros)
     : null;
-  const acumulado = operacion === 'resta' ? faltante : r2(residuoPrevio + faltante);
+  // Solo sumar `residuoPrevio` cuando el tanque realmente estaba en zona de fondo (<= tolerancia).
+  // Si ya tenía saldo operativo normal (ej. 8.107 L), comparar únicamente el faltante de esta operación.
+  const esResiduoFondo = operacion === 'suma'
+    && toleranciaLitros != null
+    && toleranciaLitros > 0
+    && residuoPrevio > 0
+    && residuoPrevio <= toleranciaLitros;
+  const acumulado = esResiduoFondo ? r2(residuoPrevio + faltante) : faltante;
   const superaTolerancia = faltante > 0 && toleranciaLitros != null && toleranciaLitros > 0
     && acumulado > toleranciaLitros + 1e-6;
 
@@ -154,6 +163,7 @@ export function calcularContrasteVarilla(input: {
       sobrante,
       toleranciaCm,
       toleranciaLitros,
+      esResiduoFondo,
       acumulado,
       superaTolerancia,
     },

@@ -221,17 +221,40 @@ export function SurtidorMovilView() {
   return (
     <div className="surtidor">
       <header className="surt-head">
-        <div>
-          <h1>⛽ Surtidor</h1>
-          <div className="muted" style={{ fontSize: '.85rem' }}>{actorName ?? actor}</div>
+        <div className="surt-head-top">
+          <div style={{ minWidth: 0 }}>
+            <h1>⛽ Surtidor</h1>
+            <div className="muted" style={{ fontSize: '.82rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{actorName ?? actor}</div>
+          </div>
+          {!esSurtidor && (
+            <Link to="/app/combustible" className="btn btn-ghost btn-sm surt-head-nav" title="Ir al módulo completo en PC">
+              🖥 PC
+            </Link>
+          )}
+          {esSurtidor && vistasTelefono.length > 1 && (
+            <Link to="/app/telefono" className="btn btn-ghost btn-sm surt-head-nav">
+              📱 Pantallas
+            </Link>
+          )}
         </div>
-        <div style={{ display: 'flex', gap: '.4rem', flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-ghost" onClick={() => setCalculadoraOpen(true)}
-            title="Calculadora rápida de cubicación por varilla en cm">📐 Calculadora cubicación</button>
-          <button type="button" className="btn btn-ghost" onClick={() => setReporte(true)} disabled={!tanques.length}
-            title="Movimientos por rango de fechas, agrupados por tipo, con sus fotos">📊 Reporte</button>
-          {!esSurtidor && <Link to="/app/combustible" className="btn btn-ghost">🖥 Módulo completo</Link>}
-          {esSurtidor && vistasTelefono.length > 1 && <Link to="/app/telefono" className="btn btn-ghost">📱 Mis pantallas</Link>}
+        <div className="surt-head-tools">
+          <button
+            type="button"
+            className="btn btn-ghost surt-tool-btn"
+            onClick={() => setCalculadoraOpen(true)}
+            title="Calculadora rápida de cubicación por varilla en cm"
+          >
+            📐 Cubicación
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost surt-tool-btn"
+            onClick={() => setReporte(true)}
+            disabled={!tanques.length}
+            title="Movimientos por rango de fechas, agrupados por tipo, con sus fotos"
+          >
+            📊 Reporte
+          </button>
         </div>
       </header>
 
@@ -964,7 +987,9 @@ function FormularioSurtido({ tipo: tipoInicial, tanque, tanques, catalogos, fich
         return (
           <div className="surt-campo" style={{ padding: '.75rem .85rem', borderRadius: '10px', background: 'rgba(15, 23, 42, 0.7)', border: `1px solid ${borde}` }}>
             <label htmlFor="surt-varilla-cm">
-              <span>📏 Altura en varilla tras descargar (CM) · opcional</span>
+              <span>
+                📏 {tipo === 'entrada' ? 'Altura en varilla tras cargar (CM)' : 'Altura en varilla tras recibir (CM)'} · opcional
+              </span>
             </label>
             <input
               id="surt-varilla-cm"
@@ -1005,7 +1030,9 @@ function FormularioSurtido({ tipo: tipoInicial, tanque, tanques, catalogos, fich
                     {cv.superaTolerancia ? '⚠ Supera tolerancia: ' : '🔻 Saldo en contra: '}
                     faltante de {num(cv.faltante)} L
                     {cv.toleranciaCm != null && cv.toleranciaLitros != null && (
-                      <> · residuo + faltante = {num(cv.acumulado)} L (tolerancia {num(cv.toleranciaCm)} cm = {num(cv.toleranciaLitros)} L)</>
+                      cv.esResiduoFondo
+                        ? <> · residuo ({num(cv.residuoPrevio)} L) + faltante = {num(cv.acumulado)} L (tolerancia {num(cv.toleranciaCm)} cm = {num(cv.toleranciaLitros)} L)</>
+                        : <> · tolerancia {num(cv.toleranciaCm)} cm = {num(cv.toleranciaLitros)} L</>
                     )}
                     . Puede continuar sin impedimento o registrar la merma abajo.
                   </small>

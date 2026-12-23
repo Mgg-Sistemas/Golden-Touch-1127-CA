@@ -86,6 +86,21 @@ describe('contrasteVarilla', () => {
     expect(r.error).toContain('negativa');
   });
 
+  it('no suma el saldo operativo normal al faltante cuando el tanque no estaba en zona de fondo', () => {
+    // Caso real reportado: 8.107 L previos + 10.000 L entrada = 18.107 L esperados; varilla 78 cm = 10.349,08 L
+    const r = calcularContrasteVarilla({
+      tanque: tanque1(),
+      saldoPrevio: 8107,
+      litrosMovimiento: 10000,
+      varillaCm: 78,
+    });
+    expect(r.error).toBeNull();
+    expect(r.ok?.esResiduoFondo).toBe(false);
+    expect(r.ok?.acumulado).toBe(r.ok?.faltante);
+    expect(r.ok?.faltante).toBeCloseTo(7757.92, 1);
+    expect(r.ok?.superaTolerancia).toBe(true);
+  });
+
   it('soporta operación resta para el tanque origen en un traslado', () => {
     // 10.500 - 500 = 10.000 L esperados (≈ 76,08 cm); si la varilla da 75 cm (< 10.000 L) hay faltante
     const r = calcularContrasteVarilla({

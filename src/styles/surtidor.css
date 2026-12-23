@@ -11,22 +11,49 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-.surt-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .75rem; }
-.surt-head h1 { margin: 0; font-size: 1.5rem; }
+.surt-head { display: grid; gap: .6rem; margin-bottom: .85rem; }
+.surt-head-top { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.surt-head h1 { margin: 0; font-size: 1.48rem; line-height: 1.15; }
+.surt-head-nav {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: .3rem .65rem;
+  font-size: .8rem;
+  font-weight: 700;
+  border-radius: 999px;
+}
+.surt-head-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .5rem;
+}
+.surt-tool-btn {
+  min-height: 44px;
+  width: 100%;
+  justify-content: center;
+  font-size: .88rem;
+  font-weight: 700;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  transition: transform .12s ease, border-color .15s ease, background .15s ease;
+}
+.surt-tool-btn:active { transform: scale(.97); border-color: var(--primary); }
 
-.surt-rotulo { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); font-weight: 700; margin: .5rem 0 .4rem; }
-/* Cuadrícula móvil de 2 columnas con nivel visual (elimina el scrollbar blanco horizontal) */
+.surt-rotulo { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); font-weight: 700; margin: .5rem 0 .45rem; }
+/* Cuadrícula móvil de 2 columnas con nivel visual (aprovecha mejor la pantalla vertical) */
 .surt-tanques {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .55rem;
+  gap: .65rem;
 }
 .surt-tanque {
   display: flex;
   flex-direction: column;
-  gap: .28rem;
+  gap: .38rem;
   min-width: 0;
-  padding: .7rem .78rem;
+  min-height: 132px;
+  padding: .85rem .85rem .78rem;
   border: 1.5px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--surface-2);
@@ -111,9 +138,10 @@
 .surt-gauge-fill.warn { background: linear-gradient(90deg, var(--primary), var(--warning)); }
 .surt-gauge-fill.danger { background: var(--danger); }
 .surt-tanque-foot {
-  font-size: .71rem;
+  font-size: .73rem;
   color: var(--text-muted);
-  margin-top: 1px;
+  margin-top: auto;
+  padding-top: .15rem;
 }
 /* Barra compacta del tanque seleccionado (reemplaza la cuadrícula al operar) */
 .surt-tanque-activo {
