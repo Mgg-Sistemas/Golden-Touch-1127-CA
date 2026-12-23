@@ -1901,8 +1901,6 @@ function MovimientoModal({ tanques, tanqueSel, catalogos, actor, actorName, onCl
   }, [pctMermaInput]);
   const [verRespaldoMovs, setVerRespaldoMovs] = useState(false);
   const [adjuntos, setAdjuntos] = useState<File[]>([]);
-  const { can } = usePermissions();
-  const isAdmin = can('combustible', 'full'); // Full control de Combustible guarda mermas fuera de margen (17/10/2026).
 
   const prevTanqueIdRef = useRef(tanqueId);
   useEffect(() => {
