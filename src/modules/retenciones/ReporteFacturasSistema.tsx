@@ -170,7 +170,7 @@ export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombr
 
   async function exportar(tipo: 'pdf' | 'excel' | 'csv') {
     const cabecera: CabeceraReporte = {
-      titulo: `Facturas cargadas (Compras / Almacén / Delivery) · ${empresaNombre || 'Sistema'}`,
+      titulo: `Relación Facturas · ${empresaNombre || 'Sistema'}`,
       rango: { desde, hasta },
       filtros: `Retención: ${filtroRet.toUpperCase()}`,
       registros: filas.length,
