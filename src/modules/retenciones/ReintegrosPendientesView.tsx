@@ -1,3 +1,4 @@
+import { MensajeCobroReintegroModal } from './MensajeCobroReintegroModal';
 /* ============================================================
    Golden Touch · Retenciones · Devoluciones Pendientes (Reintegros Post-Pago)
 
@@ -81,6 +82,7 @@ export function ReintegrosPendientesView({
   const [detalleId, setDetalleId] = useState<string | null>(null);
   const detalleItem = filas.find((r) => r.id === detalleId) ?? null;
   const [modalItem, setModalItem] = useState<ReintegroItemFila | null>(null);
+  const [cobroItem, setCobroItem] = useState<ReintegroItemFila | null>(null);
   const [errorCarga, setErrorCarga] = useState('');
   const esGt = !empresaId || empresaId === 'empresa-golden-touch' || empresaId === 'golden_touch';
   const cargarDatos = useCallback(async (migrar = false) => {
@@ -159,30 +161,6 @@ export function ReintegrosPendientesView({
       promedioDias,
     };
   }, [filtradas]);
-
-  const copiarMensajeCobro = (item: ReintegroItemFila) => {
-    const ordenDoc = item.codigoOc
-      ? `orden *${item.codigoOc}*`
-      : item.numeroComprobante
-      ? `retención con comprobante *N° ${item.numeroComprobante}*`
-      : `factura ${item.facturas.join(', ') || 'de compra'}`;
-
-    const txt = [
-      `*🔔 AVISO DE REINTEGRO PENDIENTE · ${empresaNombre || 'GOLDEN TOUCH'}*`,
-      `Estimado proveedor *${item.proveedor}*,`,
-      `Le informamos que tenemos pendiente el reembolso de la retención correspondiente a la ${ordenDoc}${item.facturas.length && item.codigoOc ? ` (Factura ${item.facturas.join(', ')})` : ''}.`,
-      item.numeroComprobante && item.codigoOc ? `Comprobante de retención emitido: *N° ${item.numeroComprobante}*` : '',
-      `*Monto por reintegrar:* ${bs(item.montoBs)}${item.montoUsd ? ` (${usd(item.montoUsd)})` : ''}`,
-      `Días transcurridos: *${item.diasEspera} día(s)*`,
-      `Favor realizar el reintegro a nuestras cuentas autorizadas y remitir el soporte correspondiente.`,
-    ].filter(Boolean).join('\n');
-
-    navigator.clipboard.writeText(txt).then(() => {
-      toast('📋 Mensaje de cobranza copiado al portapapeles para WhatsApp o correo.', 'success');
-    }).catch(() => {
-      toast('No se pudo copiar el texto', 'error');
-    });
-  };
 
   return (
     <div style={{ display: 'grid', gap: '1rem' }}>
@@ -543,8 +521,8 @@ export function ReintegrosPendientesView({
                           type="button"
                           className="btn btn-xs btn-ghost"
                           disabled={!esPendiente}
-                          onClick={() => copiarMensajeCobro(item)}
-                          title="Copiar texto de reclamo para WhatsApp / Correo"
+                          onClick={() => setCobroItem(item)}
+                          title="Ver mensaje de cobro y compartir por WhatsApp"
                         >
                           💬 Cobro
                         </button>
@@ -573,6 +551,18 @@ export function ReintegrosPendientesView({
         </dl>
         <p className="muted">Esta consulta está disponible en Retenciones. Tesorería registra y confirma la recepción del dinero; consultar este detalle no registra un ingreso.</p>
       </Modal>}
+      {cobroItem && <MensajeCobroReintegroModal
+        cobro={{
+          empresa: empresaNombre || 'GOLDEN TOUCH',
+          proveedor: cobroItem.proveedor,
+          codigoOc: cobroItem.codigoOc,
+          numeroComprobante: cobroItem.numeroComprobante,
+          facturas: cobroItem.facturas,
+          monto: bs(cobroItem.montoBs) + (cobroItem.montoUsd ? ' (' + usd(cobroItem.montoUsd) + ')' : ''),
+          diasEspera: cobroItem.diasEspera,
+        }}
+        onClose={() => setCobroItem(null)}
+      />}
       {modalItem && <CobrarReintegroRetencion item={modalItem} onClose={() => setModalItem(null)} onSaved={() => cargarDatos()} />}
     </div>
   );
