@@ -30,7 +30,7 @@ import { dateTime, num } from '@/shared/lib/format';
 import { mensajeError } from '@/shared/lib/errores';
 import { devolverARevision, type SolicitudConRevision } from './solicitudesAlmacen.repository';
 import {
-  faltante, resumenRevision, revisionGuardada, stockDe, textoWhatsappRevision, textoWhatsappSolicitud, tieneDe,
+  existenciaOriginal, faltante, resumenRevision, revisionGuardada, stockDe, textoWhatsappRevision, textoWhatsappSolicitud, tieneDe,
   type BuscarParecido, type ModoLote, type RevisionRenglon, type StockPorProducto,
 } from './revisionAlmacen';
 import { useBorradores, useSolicitudesAlmacen } from './useSolicitudesAlmacen';
@@ -208,6 +208,7 @@ function TarjetaPorRevisar({ s, revision, stock, sugerido, nota, onNota, onFijar
               const tiene = porIdx.get(idx) ?? 0;
               const falta = faltante(sol, tiene);
               const st = stockDe(it, stock);
+              const original = existenciaOriginal(it, stock);
               const sug = !it.productoId ? sugerido(it.nombre) : null;
               return (
                 <tr key={idx}>
@@ -219,7 +220,9 @@ function TarjetaPorRevisar({ s, revision, stock, sugerido, nota, onNota, onFijar
                   </td>
                   <td data-col="Unidad">{it.unidad || 'und'}</td>
                   <td data-col="Solicitado" className="num mono">{num(sol)}</td>
-                  <td data-col="Hay en Los Pinos"><BadgeExistencia solicitada={sol} stock={st} unidad={it.unidad} /></td>
+                  <td data-col="Hay en Los Pinos"><BadgeExistencia solicitada={sol} stock={st} unidad={it.unidad} />
+                    {original && <small className="muted" style={{ display: 'block' }}>{num(original.stock)} {original.unidad} en inventario{original.factor ? <> · 1 {it.unidad} = {num(original.factor)} {original.unidad}</> : ' · Falta equivalencia'}</small>}
+                  </td>
                   <td data-col="Sale de Los Pinos" className="num">
                     <DecimalInput className="input spa-input" value={tiene} disabled={!puedeRevisar}
                       aria-label={`Sale de Los Pinos: ${it.nombre}`} title={`Entre 0 y ${num(sol)}`}

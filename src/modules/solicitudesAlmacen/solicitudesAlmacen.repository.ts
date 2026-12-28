@@ -159,9 +159,9 @@ export async function existenciasDe(productoIds: string[]): Promise<Record<strin
   return out;
 }
 
-/** Solo los números, para la parte pura. */
+/** Existencia y unidad del inventario para calcular cobertura. */
 export const stockPlano = (ex: Record<string, ExistenciaProducto>): StockPorProducto =>
-  Object.fromEntries(Object.values(ex).map((p) => [p.id, p.stock]));
+  Object.fromEntries(Object.values(ex).map((p) => [p.id, { stock: p.stock, unidad: p.unidad }]));
 
 /**
  * Para un renglón escrito a mano (sin `productoId`): el producto del inventario que

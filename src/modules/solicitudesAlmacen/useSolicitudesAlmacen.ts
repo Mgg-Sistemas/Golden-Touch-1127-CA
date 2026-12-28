@@ -18,7 +18,7 @@ import {
 } from './solicitudesAlmacen.repository';
 import {
   acotarDisponible, aplicarLote, propuestaDesdeExistencias, renglonLosPinos, tieneDe,
-  type BuscarParecido, type ModoLote, type RevisionRenglon, type StockPorProducto,
+  coberturaMaxima, type BuscarParecido, type ModoLote, type RevisionRenglon, type StockPorProducto,
 } from './revisionAlmacen';
 
 const claveNombre = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -105,14 +105,15 @@ export function useBorradores(stock: StockPorProducto) {
     const propuesta = propuestaDesdeExistencias(s.orden.items, stock);
     const b = borradores[s.orden.id];
     if (!b) return propuesta;
-    return propuesta.map((r) => (b[r.idx] == null ? r : renglonLosPinos(r.idx, b[r.idx])));
+    return propuesta.map((r) => (b[r.idx] == null ? r : renglonLosPinos(r.idx, acotarDisponible(b[r.idx], coberturaMaxima(s.orden.items[r.idx], stock)))));
   }, [borradores, stock]);
 
   /** Fija cuánto tiene Los Pinos de un renglón (entre 0 y lo solicitado). */
   const fijar = useCallback((s: SolicitudConRevision, idx: number, valor: number | null) => {
-    const sol = Number(s.orden.items[idx]?.cantidad) || 0;
-    setBorradores((prev) => ({ ...prev, [s.orden.id]: { ...prev[s.orden.id], [idx]: acotarDisponible(valor, sol) } }));
-  }, []);
+    const it = s.orden.items[idx];
+    if (!it) return;
+    setBorradores((prev) => ({ ...prev, [s.orden.id]: { ...prev[s.orden.id], [idx]: acotarDisponible(valor, coberturaMaxima(it, stock)) } }));
+  }, [stock]);
 
   /**
    * Un botón de lote. «Según existencias» recibe el stock fresco y el parecido recién

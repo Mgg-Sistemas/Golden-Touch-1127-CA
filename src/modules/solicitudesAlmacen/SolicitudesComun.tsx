@@ -10,9 +10,9 @@ import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
 import { toast } from '@/shared/ui/Toast';
 import { num } from '@/shared/lib/format';
 import { mensajeError } from '@/shared/lib/errores';
-import { revisarSolicitud, CLAVE_INTERRUPTOR, type SolicitudConRevision } from './solicitudesAlmacen.repository';
+import { existenciasDe, revisarSolicitud, stockPlano, CLAVE_INTERRUPTOR, type SolicitudConRevision } from './solicitudesAlmacen.repository';
 import {
-  avisoLote, estadoExistencia, resumenRevision, textoWhatsappRevision,
+  avisoLote, coberturaMaxima, estadoExistencia, resumenRevision, textoWhatsappRevision, tieneDe,
   type ModoLote, type RenglonSP, type ResumenRevision, type RevisionRenglon,
 } from './revisionAlmacen';
 import type { useBorradores, useSolicitudesAlmacen } from './useSolicitudesAlmacen';
@@ -167,6 +167,16 @@ export function useMarcarRevisada(quien: string, onHecho: (ordenId: string) => v
     const texto = textoWhatsappRevision(s.orden, resumen, quien, nota);
     setGuardando(true);
     try {
+      const ids = revision.flatMap((r) => {
+        const id = s.orden.items[r.idx]?.productoId;
+        return id && tieneDe(r) > 0 ? [id] : [];
+      });
+      const stock = stockPlano(await existenciasDe(ids));
+      const excede = revision.some((r) => {
+        const item = s.orden.items[r.idx];
+        return item && tieneDe(r) > coberturaMaxima(item, stock);
+      });
+      if (excede) throw new Error('La cantidad a entregar excede la cobertura del inventario. Pulsa «Según existencias» para actualizarla.');
       const r = await revisarSolicitud(s.orden.id, revision, nota, texto);
       setPedido(null);
       const cubreTodo = r.estado_orden === 'finalizada' || (!r.estado_orden && !resumen.aCompras.length);

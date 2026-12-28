@@ -28,6 +28,8 @@ export interface RenglonSP {
   sku?: string | null;
   nombre: string;
   unidad?: string | null;
+  factor?: number | null;
+  unidad_uso?: string | null;
   cantidad: number;
   productoId?: string | null;
   comprar?: boolean | null;
@@ -64,7 +66,7 @@ export interface RevisionRenglon {
 }
 
 /** Existencia actual por id de producto (Los Pinos, el inventario de siempre). */
-export type StockPorProducto = Record<string, number>;
+export type StockPorProducto = Record<string, number | { stock: number; unidad: string }>;
 
 export type ModoLote = 'todo_disponible_segun_stock' | 'todo_a_compras' | 'todo_disponible';
 
@@ -100,7 +102,36 @@ export const faltante = (solicitada: number, disponible: number): number =>
 export function stockDe(it: RenglonSP, stock: StockPorProducto): number | null {
   if (!it.productoId) return null;
   const s = stock[it.productoId];
-  return s == null ? null : Math.max(0, Number(s) || 0);
+  if (s == null) return null;
+  if (typeof s === 'number') return Math.max(0, s || 0);
+  const base = Math.max(0, Number(s.stock) || 0);
+  const original = existenciaOriginal(it, stock);
+  return original ? (original.factor ? Math.floor((base + 1e-9) / original.factor) : 0) : base;
+}
+
+function unidadComparacion(valor?: string | null): string {
+  const unidad = unidadDe(valor);
+  if (['L', 'LT', 'LTS', 'LITRO', 'LITROS'].includes(unidad)) return 'L';
+  if (['UND', 'UNIDAD', 'UNIDADES'].includes(unidad)) return 'UND';
+  return unidad === 'PAILAS' ? 'PAILA' : unidad;
+}
+
+export function existenciaOriginal(it: RenglonSP, stock: StockPorProducto) {
+  const s = it.productoId ? stock[it.productoId] : null;
+  if (!s || typeof s === 'number' || !s.unidad?.trim() || !it.unidad?.trim()) return null;
+  const unidadPedida = unidadComparacion(it.unidad);
+  const unidadStock = unidadComparacion(s.unidad);
+  if (unidadPedida === unidadStock) return null;
+  const factor = Number(it.factor);
+  if (Number.isFinite(factor) && factor > 0 && it.unidad_uso?.trim()
+    && unidadComparacion(it.unidad_uso) === unidadStock) return { ...s, factor };
+  // Presentación confirmada para el aceite hidráulico 68 de Los Pinos.
+  const pailaAceite = it.sku?.trim().toUpperCase() === 'INS-090' && unidadPedida === 'PAILA' && unidadStock === 'L';
+  return { ...s, factor: pailaAceite ? 20 : null };
+}
+
+export function coberturaMaxima(it: RenglonSP, stock: StockPorProducto): number {
+  return existenciaOriginal(it, stock) ? Math.min(cantidadDe(it), stockDe(it, stock) ?? 0) : cantidadDe(it);
 }
 
 export type EstadoExistencia = 'alcanza' | 'parcial' | 'sin_stock' | 'sin_vincular';
@@ -182,7 +213,7 @@ export function aplicarLote(
   items: readonly RenglonSP[], modo: ModoLote, stockPorProducto: StockPorProducto = {}, sugerido?: BuscarParecido,
 ): RevisionRenglon[] {
   if (modo === 'todo_disponible_segun_stock') return propuestaDesdeExistencias(items, stockPorProducto, sugerido);
-  return items.map((it, idx) => renglonLosPinos(idx, modo === 'todo_disponible' ? cantidadDe(it) : 0));
+  return items.map((it, idx) => renglonLosPinos(idx, modo === 'todo_disponible' ? coberturaMaxima(it, stockPorProducto) : 0));
 }
 
 /** Lo que tiene Almacén y lo que va a Compras. Un renglón puede salir en las dos listas (parcial). */
@@ -240,7 +271,11 @@ export const TEXTO_LOTE_TODO_A_COMPRAS = 'Todo va a Compras: Los Pinos no entreg
 export function avisoLote(
   modo: ModoLote, items: readonly RenglonSP[], stock: StockPorProducto, sugerido?: BuscarParecido,
 ): { texto: string; tipo: 'info' | 'success' | 'warning' } {
-  if (modo === 'todo_disponible') return { texto: TEXTO_LOTE_TODO_DISPONIBLE, tipo: 'success' };
+  if (modo === 'todo_disponible') {
+    return items.some((it) => coberturaMaxima(it, stock) < cantidadDe(it))
+      ? { texto: 'La cantidad disponible por presentación quedó en Almacén y el faltante va a Compras.', tipo: 'info' }
+      : { texto: TEXTO_LOTE_TODO_DISPONIBLE, tipo: 'success' };
+  }
   if (modo === 'todo_a_compras') return { texto: TEXTO_LOTE_TODO_A_COMPRAS, tipo: 'warning' };
   const texto = textoLoteSegunExistencias(items, stock, sugerido);
   return { texto, tipo: texto === TEXTO_SIN_EXISTENCIA ? 'warning' : 'info' };

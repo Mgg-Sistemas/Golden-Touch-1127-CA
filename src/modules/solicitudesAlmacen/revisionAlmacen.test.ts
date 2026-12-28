@@ -11,6 +11,25 @@ const LENTES: RenglonSP = { sku: 'EQU-009', nombre: 'LENTE DE SEGURIDAD', unidad
 const CAL: RenglonSP = { sku: 'MAT-002', nombre: 'CAL', unidad: 'kg', cantidad: 2.5, productoId: 'p-cal' };
 const SIN_VINCULO: RenglonSP = { sku: '', nombre: 'GUANTES DE CARNAZA', unidad: 'par', cantidad: 6 };
 
+describe('cobertura entre unidades de inventario y de compra', () => {
+  const aceite: RenglonSP = { sku: 'INS-090', nombre: 'ACEITE HIDRAULICO 68', productoId: 'aceite', unidad: 'PAILA', cantidad: 3 };
+
+  it.each(['todo_disponible_segun_stock', 'todo_disponible'] as const)('envía dos pailas a Compras desde %s', (modo) => {
+    const stock = { aceite: { stock: 22, unidad: 'LT' } };
+    const revision = aplicarLote([aceite], modo, stock);
+    const resumen = resumenRevision([aceite], revision);
+    expect(resumen.disponibles).toMatchObject([{ cantidad: 1, unidad: 'PAILA' }]);
+    expect(resumen.aCompras).toMatchObject([{ cantidad: 2, unidad: 'PAILA' }]);
+  });
+
+  it('requiere una equivalencia declarada para otros productos', () => {
+    const renglon = { ...aceite, sku: 'OTRO' };
+    const stock = { aceite: { stock: 22, unidad: 'LITROS' } };
+    expect(tieneDe(propuestaDesdeExistencias([renglon], stock)[0])).toBe(0);
+    expect(tieneDe(propuestaDesdeExistencias([{ ...renglon, unidad_uso: 'L', factor: 10 }], stock)[0])).toBe(2);
+  });
+});
+
 const orden: OrdenSP = {
   codigo: 'SP-2026-0261', solicitante: 'EDINSON ANGULO', unidad_solicitante: 'PRODUCCION', urgente: true,
   created_at: '2026-10-29T14:56:18Z', estado: 'revision_almacen', items: [CANDADOS, LENTES],

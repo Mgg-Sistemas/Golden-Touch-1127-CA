@@ -28,7 +28,7 @@ import { EmptyState } from '@/shared/ui/EmptyState';
 import { dateTime, num, relTime } from '@/shared/lib/format';
 import type { SolicitudConRevision } from './solicitudesAlmacen.repository';
 import {
-  faltante, resumenRevision, revisionGuardada, stockDe, textoWhatsappRevision, textoWhatsappSolicitud, tieneDe,
+  coberturaMaxima, existenciaOriginal, faltante, resumenRevision, revisionGuardada, stockDe, textoWhatsappRevision, textoWhatsappSolicitud, tieneDe,
 } from './revisionAlmacen';
 import { useBorradores, useSolicitudesAlmacen } from './useSolicitudesAlmacen';
 import {
@@ -260,6 +260,8 @@ export function SolicitudesAlmacenMovilView() {
               const falta = faltante(sol, tiene);
               const sug = !it.productoId ? datos.sugerido(it.nombre) : null;
               const paso = sol >= 1 ? 1 : sol;
+              const maximo = coberturaMaxima(it, datos.stock);
+              const original = existenciaOriginal(it, datos.stock);
               return (
                 <div key={idx} className="spa-renglon">
                   <div className="nombre">{it.nombre}</div>
@@ -268,6 +270,7 @@ export function SolicitudesAlmacenMovilView() {
                     <span>· 📍 Los Pinos</span>
                     <BadgeExistencia solicitada={sol} stock={stockDe(it, datos.stock)} unidad={it.unidad} />
                   </div>
+                  {original && <div className="sub">{num(original.stock)} {original.unidad} en inventario{original.factor ? <> · 1 {it.unidad} = {num(original.factor)} {original.unidad}</> : ' · Falta equivalencia'}</div>}
                   {sug && <div className="sub">Parecido: {sug.nombre} · hay {num(sug.stock)} {sug.unidad}</div>}
                   <BarraCobertura solicitada={sol} disponible={tiene} />
                   <div className="sub" style={{ marginTop: '.3rem' }}>📍 Sale de Los Pinos</div>
@@ -276,8 +279,8 @@ export function SolicitudesAlmacenMovilView() {
                       aria-label="Menos" onClick={() => bor.fijar(s, idx, Math.max(0, tiene - paso))}>−</button>
                     <DecimalInput className="input" value={tiene} disabled={!puedeRevisar}
                       aria-label={`Sale de Los Pinos: ${it.nombre}`} onChange={(x) => bor.fijar(s, idx, x)} />
-                    <button type="button" className="btn btn-ghost" disabled={!puedeRevisar || tiene >= sol}
-                      aria-label="Más" onClick={() => bor.fijar(s, idx, Math.min(sol, tiene + paso))}>＋</button>
+                    <button type="button" className="btn btn-ghost" disabled={!puedeRevisar || tiene >= maximo}
+                      aria-label="Más" onClick={() => bor.fijar(s, idx, Math.min(maximo, tiene + paso))}>＋</button>
                   </div>
                   <div className="compras">{falta > 0 ? <>🛒 A Compras: <b>{num(falta)} {it.unidad || 'und'}</b></> : <span className="muted">Los Pinos lo cubre completo</span>}</div>
                 </div>
