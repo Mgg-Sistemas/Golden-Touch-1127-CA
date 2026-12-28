@@ -63,8 +63,8 @@ export interface ReintegroPendienteResumen {
 /** Carga el resumen cuantitativo de todos los reintegros aún en estado 'esperando_reintegro'
  *  combinando órdenes de Conciliación (GT) y registros manuales (multi-empresa). */
 export async function cargarResumenReintegrosPendientes(): Promise<ReintegroPendienteResumen[]> {
-  return (await listarReintegrosRetenciones()).filter((r) => r.estado === 'esperando_reintegro')
-    .map((r) => ({ empresaId: r.empresaId || 'empresa-golden-touch', montoBs: r.montoBs, montoUsd: r.montoUsd || 0 }));
+  return (await listarReintegrosRetenciones()).filter((r) => r.estado === 'esperando_reintegro' && r.montoBs > 0)
+    .map((r) => ({ empresaId: r.empresaId || 'empresa-golden-touch', montoBs: r.montoBs, montoUsd: 0 }));
 }
 
 export function ReintegrosPendientesView({
@@ -94,7 +94,8 @@ export function ReintegrosPendientesView({
         catch (e) { setErrorCarga(`No se completó la migración. Los originales locales se conservan: ${e instanceof Error ? e.message : 'revisa la conexión y los permisos.'}`); }
       }
       const registros = await listarReintegrosRetenciones(todasEmpresas ? null : empresaId || 'empresa-golden-touch');
-      setFilas(registros.map((r) => ({ ...r, diasEspera: calcularDiasEspera(r.fechaEmision) })));
+      setFilas(registros.filter((r) => r.estado !== 'esperando_reintegro' || r.montoBs > 0)
+        .map((r) => ({ ...r, diasEspera: calcularDiasEspera(r.fechaEmision) })));
     } catch (e) { setErrorCarga(e instanceof Error ? e.message : 'No se pudieron leer los reintegros de la base.'); }
     finally { setCargando(false); }
   }, [empresaId, todasEmpresas, canWrite, tesoreria]);
@@ -420,7 +421,7 @@ export function ReintegrosPendientesView({
                       </div>
                       {item.numeroComprobante && (
                         <div style={{ fontSize: '.72rem', color: '#94a3b8' }}>
-                          Comp: <span className="mono">{item.numeroComprobante}</span>
+                          <span className="mono">{item.numeroComprobante}</span>
                         </div>
                       )}
                     </td>
@@ -450,7 +451,7 @@ export function ReintegrosPendientesView({
 
                     <td style={{ padding: '.65rem .85rem', textAlign: 'right', verticalAlign: 'middle' }}>
                       <div style={{ fontWeight: 700, color: esPendiente ? '#f59e0b' : '#22c55e', fontSize: '.9rem' }}>
-                        {esPendiente && !(item.montoBs > 0) ? 'Monto en Bs por verificar' : bs(item.montoBs)}
+                        {bs(item.montoBs)}
                       </div>
                     </td>
 
@@ -495,19 +496,19 @@ export function ReintegrosPendientesView({
                     </td>
 
                     <td style={{ padding: '.65rem .85rem', textAlign: 'right', verticalAlign: 'middle' }}>
-                      <div style={{ display: 'flex', gap: '.35rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: '.35rem', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
                         {puedeRegistrarIngreso && item.estado !== 'reintegrado' && (
                           <button
                             type="button"
                             className="btn btn-xs btn-primary"
                             onClick={() => setModalItem(item)}
+                            style={{ minHeight: 28, padding: '3px 9px', whiteSpace: 'nowrap' }}
                             title="Registrar devolución bancaria o en caja"
                           >
                             {item.estado === 'por_verificar' ? 'Cotejar ingreso' : 'Registrar reintegro'}
                           </button>
                         )}
 
-                        <button type="button" className="btn btn-xs btn-ghost" onClick={() => setDetalleId(item.id)}>Ver detalle del reintegro</button>
                         {(item.soportes?.length ? item.soportes : item.comprobantePath ? [{
                           path: item.comprobantePath, nombre: item.comprobantePath.split('/').pop() || 'Comprobante',
                         }] : []).map((soporte, indice) => (
@@ -517,15 +518,17 @@ export function ReintegrosPendientesView({
                             {item.soportes?.length ? 'Ver soporte ' + (indice + 1) : 'Ver comprobante'}
                           </button>
                         ))}
-                        <button
+                        {esPendiente && <button
                           type="button"
                           className="btn btn-xs btn-ghost"
-                          disabled={!esPendiente}
+                          style={{ minHeight: 28, padding: '3px 9px', whiteSpace: 'nowrap' }}
                           onClick={() => setCobroItem(item)}
                           title="Ver mensaje de cobro y compartir por WhatsApp"
                         >
                           💬 Cobro
-                        </button>
+                        </button>}
+                        <button type="button" className="btn btn-xs btn-ghost" style={{ minHeight: 28, padding: '3px 9px' }}
+                          aria-label="Ver detalle del reintegro" title="Ver detalle del reintegro" onClick={() => setDetalleId(item.id)}>ℹ</button>
                       </div>
                     </td>
                   </tr>
