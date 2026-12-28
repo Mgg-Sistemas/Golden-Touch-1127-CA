@@ -404,7 +404,7 @@ export function ReintegrosPendientesView({
                 <th style={{ padding: '.55rem .75rem', textAlign: 'right', whiteSpace: 'nowrap' }}>Por Reintegrar</th>
                 <th style={{ padding: '.55rem .75rem', textAlign: 'center', width: '6rem' }}>Espera</th>
                 <th style={{ padding: '.55rem .75rem', textAlign: 'center' }}>Estatus</th>
-                <th style={{ padding: '.55rem .75rem', textAlign: 'right', width: '16rem' }}>Acciones</th>
+                <th style={{ padding: '.55rem .75rem', textAlign: 'right', width: '17.5rem' }}>Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -498,7 +498,7 @@ export function ReintegrosPendientesView({
                     </td>
 
                     <td style={{ padding: '.55rem .75rem', textAlign: 'right', verticalAlign: 'middle' }}>
-                      <div style={{ display: 'flex', gap: '.35rem', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: '.35rem', justifyContent: 'flex-end', alignItems: 'center', flexWrap: esPendiente ? 'nowrap' : 'wrap' }}>
                         {puedeRegistrarIngreso && item.estado !== 'reintegrado' && (
                           <button
                             type="button"
