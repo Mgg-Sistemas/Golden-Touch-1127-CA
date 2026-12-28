@@ -4,9 +4,8 @@ import { useRealtime } from '@/shared/lib/useRealtime';
 import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { toast } from '@/shared/ui/Toast';
 import type { ConfigRetencion } from '@/modules/libroFiscal/retencionesCalculo';
+import { formatoMonto, type TablaReporte } from './reportesRetenciones';
 import { descargarCsv, reporteExcel, reportePdf, type CabeceraReporte } from './reportesRetencionesArchivos';
-
-type TablaReporte = { encabezados: string[]; filas: (string | number)[][] };
 
 interface OrdenFila {
   id: string;
@@ -150,6 +149,8 @@ export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombr
 
   const tabla: TablaReporte = useMemo(() => ({
     encabezados: ['Código OC - SV', 'Fecha de pago', 'Status', 'Nombre proveedor', 'RIF - CI', 'Monto (Bs)', 'Impuesto (Bs)', 'Retención', 'Factura'],
+    numeros: [5, 6],
+    totales: [],
     filas: filas.map((o) => {
       const m = montosBs(o);
       const ret = tipoRetencion(o);
