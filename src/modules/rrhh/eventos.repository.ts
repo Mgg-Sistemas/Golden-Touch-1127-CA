@@ -26,6 +26,7 @@ export async function listEventos(personalId?: string, tipo?: RrhhEvento['tipo']
 export interface EventoInput {
   personal_id: string;
   tipo: RrhhEvento['tipo'];
+  estado?: 'solicitada';
   fecha_desde?: string | null;
   fecha_hasta?: string | null;
   dias?: number | null;
@@ -39,6 +40,7 @@ export async function crearEvento(input: EventoInput, actorEmail?: string, actor
   const { data, error } = await supabase.from(TABLE).insert({
     personal_id: input.personal_id,
     tipo: input.tipo,
+    ...(input.tipo === 'vacacion' && input.estado ? { estado: input.estado } : {}),
     fecha_desde: input.fecha_desde || null,
     fecha_hasta: input.fecha_hasta || null,
     dias: input.dias != null ? Number(input.dias) : null,
