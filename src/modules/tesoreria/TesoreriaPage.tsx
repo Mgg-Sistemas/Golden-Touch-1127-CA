@@ -2,7 +2,6 @@ import { CargaEnLinea, CargaFilas, CargaModulo } from '@/shared/ui/CargaModulo';
 import { ReintegrosRetencionesAcceso } from '@/modules/retenciones/ReintegrosRetencionesAcceso';
 import { rotuloAnticipo, rotuloDestinoBinance } from '@/modules/pedidos/anticipoTesoreria';
 import { skuVisible } from '@/modules/pedidos/nombresGenericos';
-import { ReintegrosProveedor } from '@/modules/pedidos/ReintegrosProveedor';
 import { Quien } from '@/shared/ui/Quien';
 import { LEYENDA_AL_DIA, TITULO_AL_DIA, textoWhatsappTesoreriaAlDia } from './tesoreriaAlDia';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -465,7 +464,6 @@ export function TesoreriaPage({ movil = false }: { movil?: boolean }) {
       )}
 
       {vista === 'tasas' && <TasasView />}
-      <ReintegrosProveedor tesoreria canWrite={canWrite} />
       <ReintegrosRetencionesAcceso canWrite={canWrite} />
 
       {!movil && vista === 'tesoreria' && (

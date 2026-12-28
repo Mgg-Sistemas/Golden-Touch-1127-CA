@@ -63,7 +63,7 @@ export function ReintegrosProveedor({ tesoreria = false, canWrite, ocultarBoton 
   </div>;
 }
 
-function PanelReintegros({ tesoreria, canWrite, onClose, onPendientes }: { tesoreria: boolean; canWrite: boolean; onClose: () => void; onPendientes: (n: number) => void }) {
+export function PanelReintegros({ tesoreria, canWrite, onClose, onPendientes, integrado = false }: { tesoreria: boolean; canWrite: boolean; onClose: () => void; onPendientes: (n: number) => void; integrado?: boolean }) {
   const [avisoRecibido, setAvisoRecibido] = useState<{ texto: string; archivos: File[] } | null>(null);
   const [lista, setLista] = useState<Reintegro[]>([]);
   const [vista, setVista] = useState<'faltantes' | 'reintegros' | 'nuevo'>(tesoreria ? 'reintegros' : 'faltantes');
@@ -250,7 +250,7 @@ function PanelReintegros({ tesoreria, canWrite, onClose, onPendientes }: { tesor
     return Math.max(0, Number(item.cantidad) - Number(item.cantidad_recibida) - solicitada);
   }
 
-  return <Modal title="Reintegros de proveedores" onClose={onClose}>
+  const contenido = <>
     <div className="compras-panel">
     <nav className="compras-tabs" aria-label="Secciones de reintegros">
       {!tesoreria && <button className="btn btn-ghost" aria-pressed={vista === 'faltantes'} onClick={() => { setVista('faltantes'); setPagina(1); }}>Faltantes ({faltantes.length})</button>}
@@ -394,5 +394,6 @@ function PanelReintegros({ tesoreria, canWrite, onClose, onPendientes }: { tesor
     {avisoRecibido && <Modal title="💬 Reintegro recibido · Compartir comprobante" onClose={() => setAvisoRecibido(null)}>
       <div className="compras-panel"><CompartirWhatsapp texto={avisoRecibido.texto} fotos={avisoRecibido.archivos} /></div>
     </Modal>}
-  </Modal>;
+  </>;
+  return integrado ? contenido : <Modal title="Reintegros de proveedores" onClose={onClose}>{contenido}</Modal>;
 }
