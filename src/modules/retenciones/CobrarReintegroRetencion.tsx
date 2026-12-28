@@ -18,7 +18,8 @@ export function CobrarReintegroRetencion({ item, onClose, onSaved }: { item: Rei
   const [cuentas, setCuentas] = useState<string[]>([]);
   const [cuenta, setCuenta] = useState('');
   const [referencia, setReferencia] = useState('');
-  const esperado = item.moneda === 'USD' ? item.montoUsd ?? 0 : item.montoBs;
+  const moneda = historico ? item.moneda : 'Bs';
+  const esperado = historico && moneda === 'USD' ? item.montoUsd ?? 0 : item.montoBs;
   const [monto, setMonto] = useState(numeroATexto(esperado));
   const [fecha, setFecha] = useState(hoyVE());
   const [archivos, setArchivos] = useState<File[]>([]);
@@ -34,13 +35,13 @@ export function CobrarReintegroRetencion({ item, onClose, onSaved }: { item: Rei
     let vivo = true;
     if (historico) void Promise.all([ingresosParaVincular(item), originalesReintegro(item.id)])
       .then(([ing, orig]) => { if (vivo) { setIngresos(ing); setOriginales(orig); } }).catch((e) => { if (vivo) setError(e.message); });
-    else listCajasActivas().then((r) => { if (vivo) setCajas(r.filter((c) => !c.externo && c.moneda === item.moneda)); }).catch(() => { if (vivo) setError('No se pudieron leer las cajas de Tesorería.'); });
+    else listCajasActivas().then((r) => { if (vivo) setCajas(r.filter((c) => !c.externo && c.moneda === 'Bs' && c.tipo !== 'centro_acopio')); }).catch(() => { if (vivo) setError('No se pudieron leer las cajas de Tesorería.'); });
     return () => { vivo = false; };
   }, [historico, item]);
   useEffect(() => {
     let vivo = true;
     setCuentas([]); setCuenta('');
-    if (caja) void Promise.resolve(supabase.from('caja_saldos').select('cuenta').eq('caja_id', caja).eq('moneda', item.moneda))
+    if (caja) void Promise.resolve(supabase.from('caja_saldos').select('cuenta').eq('caja_id', caja).eq('moneda', moneda))
       .then(({ data, error: e }) => {
         if (!vivo) return;
         if (e) { setError('No se pudieron leer las cuentas de la caja.'); return; }
@@ -48,7 +49,7 @@ export function CobrarReintegroRetencion({ item, onClose, onSaved }: { item: Rei
         setCuentas(xs); setCuenta(xs[0]);
       }).catch(() => { if (vivo) setError('No se pudieron leer las cuentas de la caja.'); });
     return () => { vivo = false; };
-  }, [caja, item.moneda]);
+  }, [caja, moneda]);
   async function guardar() {
     setError(''); setSaving(true);
     try {
@@ -61,6 +62,7 @@ export function CobrarReintegroRetencion({ item, onClose, onSaved }: { item: Rei
           await vincularIngresoRetencion(item.id, ingreso);
         }
       } else {
+        if (!(esperado > 0)) throw new Error('Verifica el importe retenido en Bs antes de registrar el reintegro.');
         const valor = montoReintegro(monto);
         if (Math.abs(valor - esperado) > 0.001) throw new Error('El monto debe coincidir con la deuda pendiente. Actualiza la lista si el importe cambió.');
         if (!caja || !cuenta || !referencia.trim() || !archivos.length) throw new Error('Selecciona caja y cuenta, e indica referencia y comprobante.');
@@ -77,15 +79,16 @@ export function CobrarReintegroRetencion({ item, onClose, onSaved }: { item: Rei
           }
           soportes.push({ path, nombre: archivo.name.slice(0, 255), tipo: archivo.type });
         }
-        await confirmarIngresoRetencion(item.id, { cajaId: caja, cuenta, referencia: referencia.trim(), comprobantePath: soportes[0].path, soportes, monto: valor, moneda: item.moneda, fecha });
+        await confirmarIngresoRetencion(item.id, { cajaId: caja, cuenta, referencia: referencia.trim(), comprobantePath: soportes[0].path, soportes, monto: valor, moneda, fecha });
       }
-      toast(historico ? sinIngreso ? 'Revisión guardada. El reintegro vuelve a pendientes; el saldo no cambió.' : 'Ingreso vinculado. El saldo no se acreditó otra vez.' : 'Ingreso registrado en Tesorería.', 'success');
+      toast(historico ? sinIngreso ? 'Revisión guardada. El reintegro vuelve a pendientes; el saldo no cambió.' : 'Ingreso vinculado. El saldo no se acreditó otra vez.' : 'REINTEGRO POR PROVEEDOR registrado en Tesorería.', 'success');
       await onSaved(); onClose();
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo confirmar el ingreso.'); }
     finally { setSaving(false); }
   }
-  return <Modal title={historico ? 'Cotejar reintegro histórico' : 'Registrar ingreso por retención'} onClose={() => { if (!saving) onClose(); }}>
-    <p>{item.proveedor} · {esperado.toLocaleString('es-VE', { minimumFractionDigits: 2 })} {item.moneda}</p>
+  return <Modal title={historico ? 'Cotejar reintegro histórico' : 'Reintegro por proveedor'} onClose={() => { if (!saving) onClose(); }}>
+    <p>{item.proveedor} · {esperado.toLocaleString('es-VE', { minimumFractionDigits: 2 })} {moneda}</p>
+      {!historico && !(esperado > 0) && <p role="alert">Monto retenido en Bs por verificar. Revisa la retención de origen antes de acreditar el ingreso.</p>}
     {error && <p role="alert" style={{ color: 'var(--danger)' }}>{error}</p>}
     <form onSubmit={(e) => { e.preventDefault(); void guardar(); }}>
       <fieldset disabled={saving} style={{ border: 0, padding: 0, display: 'grid', gap: '.7rem' }}>
@@ -106,21 +109,21 @@ export function CobrarReintegroRetencion({ item, onClose, onSaved }: { item: Rei
           {!ingresos.length && <p>No se encontraron ingresos coincidentes. El histórico permanece conservado y pendiente de revisión.</p>}
           <label><input type="checkbox" checked={sinIngreso} onChange={(e) => setSinIngreso(e.target.checked)} /> Revisé los movimientos y confirmé que este dinero aún no ingresó.</label>
           {sinIngreso && <>
-            <label>Importe verificado ({item.moneda})<input className="input" inputMode="decimal" required value={monto} onChange={(e) => setMonto(e.target.value)} /></label>
+            <label>Importe verificado ({moneda})<input className="input" inputMode="decimal" required value={monto} onChange={(e) => setMonto(e.target.value)} /></label>
             <label>Resultado de la revisión<textarea className="input" required minLength={10} value={motivoRevision} onChange={(e) => setMotivoRevision(e.target.value)} /></label>
             <p>Se conservará el histórico original. Esta revisión devuelve la deuda a pendientes y todavía no acredita dinero.</p>
           </>}
         </> : <>
           <label>Caja receptora<select className="select" required value={caja} onChange={(e) => setCaja(e.target.value)}><option value="">Seleccionar caja</option>{cajas.map((c) => <option key={c.id} value={c.id}>{c.nombre} · {c.moneda}</option>)}</select></label>
           <label>Cuenta<select className="select" required value={cuenta} onChange={(e) => setCuenta(e.target.value)}><option value="">Seleccionar cuenta</option>{cuentas.map((c) => <option key={c}>{c}</option>)}</select></label>
-          <label>Monto recibido ({item.moneda})<input className="input" inputMode="decimal" required value={monto} onChange={(e) => setMonto(e.target.value)} /></label>
+          <label>Monto recibido ({moneda})<input className="input" inputMode="decimal" required value={monto} onChange={(e) => setMonto(e.target.value)} /></label>
           <label>Fecha del reintegro<input className="input" type="date" required max={hoyVE()} value={fecha} onChange={(e) => setFecha(e.target.value)} /></label>
           <label>Referencia bancaria o recibo<input className="input" required value={referencia} onChange={(e) => setReferencia(e.target.value)} /></label>
           <SoportesReintegro archivos={archivos} onChange={setArchivos} />
         </>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.5rem', justifyContent: 'flex-end' }}>
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>
-          <button type="submit" className="btn btn-primary">{saving ? 'Confirmando…' : historico ? sinIngreso ? 'Guardar revisión y dejar pendiente' : 'Vincular ingreso existente' : 'Confirmar ingreso en Tesorería'}</button>
+          <button type="submit" className="btn btn-primary" disabled={!historico && !(esperado > 0)}>{saving ? 'Confirmando…' : historico ? sinIngreso ? 'Guardar revisión y dejar pendiente' : 'Vincular ingreso existente' : 'Confirmar ingreso en Tesorería'}</button>
         </div>
       </fieldset>
     </form>
