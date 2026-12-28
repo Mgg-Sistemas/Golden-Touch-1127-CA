@@ -8,6 +8,7 @@ export interface ReintegroRetencion extends Omit<ReintegroManual, 'estado'> {
   clave?: string;
   movimientoId?: string | null;
   comprobantePath?: string | null;
+  soportes?: SoporteReintegro[];
   cajaId?: string | null;
   cuenta?: string | null;
   originalLocal?: ReintegroManual | ReintegroPersistido;
@@ -53,3 +54,5 @@ export function respaldoLocales(): void {
     if (raw && !Array.isArray(JSON.parse(raw))) throw new Error('Un registro local no tiene el formato esperado. Se conservó su respaldo; requiere revisión antes de importar.');
   }
 }
+
+export interface SoporteReintegro { path: string; nombre: string; tipo: string }

@@ -1,3 +1,4 @@
+import { SoportesReintegro } from './SoportesReintegro';
 import { useEffect, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -5,7 +6,6 @@ import { dateTime } from '@/shared/lib/format';
 import { supabase } from '@/shared/lib/supabase';
 import type { Caja } from '@/shared/lib/types';
 import { listCajasActivas } from '@/modules/salidas/cajas.repository';
-import { subirImagenOrden } from '@/modules/pedidos/pedidos.repository';
 import { numeroATexto } from '@/modules/libroFiscal/validarCarga';
 import { hoyVE } from '@/modules/tesoreria/tasas.repository';
 import { montoReintegro, type ReintegroRetencion } from './reintegrosRetenciones';
@@ -21,7 +21,8 @@ export function CobrarReintegroRetencion({ item, onClose, onSaved }: { item: Rei
   const esperado = item.moneda === 'USD' ? item.montoUsd ?? 0 : item.montoBs;
   const [monto, setMonto] = useState(numeroATexto(esperado));
   const [fecha, setFecha] = useState(hoyVE());
-  const [archivo, setArchivo] = useState<File | null>(null);
+  const [archivos, setArchivos] = useState<File[]>([]);
+  const [subidos] = useState(() => new Map<File, string>());
   const [ingresos, setIngresos] = useState<IngresoParaVincular[]>([]);
   const [ingreso, setIngreso] = useState('');
   const [sinIngreso, setSinIngreso] = useState(false);
@@ -62,11 +63,21 @@ export function CobrarReintegroRetencion({ item, onClose, onSaved }: { item: Rei
       } else {
         const valor = montoReintegro(monto);
         if (Math.abs(valor - esperado) > 0.001) throw new Error('El monto debe coincidir con la deuda pendiente. Actualiza la lista si el importe cambió.');
-        if (!caja || !cuenta || !referencia.trim() || !archivo) throw new Error('Selecciona caja y cuenta, e indica referencia y comprobante.');
+        if (!caja || !cuenta || !referencia.trim() || !archivos.length) throw new Error('Selecciona caja y cuenta, e indica referencia y comprobante.');
         if (!fecha || fecha > hoyVE()) throw new Error('Indica una fecha válida que no sea futura.');
-        if (archivo.type !== 'application/pdf' && !archivo.type.startsWith('image/')) throw new Error('El comprobante debe ser una imagen o un PDF.');
-        const path = await subirImagenOrden(archivo);
-        await confirmarIngresoRetencion(item.id, { cajaId: caja, cuenta, referencia: referencia.trim(), comprobantePath: path, monto: valor, moneda: item.moneda, fecha });
+        const soportes = [];
+        for (const archivo of archivos) {
+          let path = subidos.get(archivo);
+          if (!path) {
+            const nombreSeguro = archivo.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80);
+            path = 'reintegro-retencion-' + crypto.randomUUID() + '-' + nombreSeguro;
+            const { error } = await supabase.storage.from('op-imagenes').upload(path, archivo, { contentType: archivo.type });
+            if (error) throw new Error(error.message);
+            subidos.set(archivo, path);
+          }
+          soportes.push({ path, nombre: archivo.name.slice(0, 255), tipo: archivo.type });
+        }
+        await confirmarIngresoRetencion(item.id, { cajaId: caja, cuenta, referencia: referencia.trim(), comprobantePath: soportes[0].path, soportes, monto: valor, moneda: item.moneda, fecha });
       }
       toast(historico ? sinIngreso ? 'Revisión guardada. El reintegro vuelve a pendientes; el saldo no cambió.' : 'Ingreso vinculado. El saldo no se acreditó otra vez.' : 'Ingreso registrado en Tesorería.', 'success');
       await onSaved(); onClose();
@@ -103,9 +114,9 @@ export function CobrarReintegroRetencion({ item, onClose, onSaved }: { item: Rei
           <label>Caja receptora<select className="select" required value={caja} onChange={(e) => setCaja(e.target.value)}><option value="">Seleccionar caja</option>{cajas.map((c) => <option key={c.id} value={c.id}>{c.nombre} · {c.moneda}</option>)}</select></label>
           <label>Cuenta<select className="select" required value={cuenta} onChange={(e) => setCuenta(e.target.value)}><option value="">Seleccionar cuenta</option>{cuentas.map((c) => <option key={c}>{c}</option>)}</select></label>
           <label>Monto recibido ({item.moneda})<input className="input" inputMode="decimal" required value={monto} onChange={(e) => setMonto(e.target.value)} /></label>
-          <label>Fecha del ingreso<input className="input" type="date" required max={hoyVE()} value={fecha} onChange={(e) => setFecha(e.target.value)} /></label>
+          <label>Fecha del reintegro<input className="input" type="date" required max={hoyVE()} value={fecha} onChange={(e) => setFecha(e.target.value)} /></label>
           <label>Referencia bancaria o recibo<input className="input" required value={referencia} onChange={(e) => setReferencia(e.target.value)} /></label>
-          <label>Comprobante del ingreso<input className="input" type="file" required accept="image/*,application/pdf" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} /></label>
+          <SoportesReintegro archivos={archivos} onChange={setArchivos} />
         </>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.5rem', justifyContent: 'flex-end' }}>
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>

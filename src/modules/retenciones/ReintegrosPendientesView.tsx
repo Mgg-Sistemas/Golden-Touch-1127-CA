@@ -49,6 +49,7 @@ export interface ReintegrosPendientesViewProps {
   canWrite: boolean;
   actorName?: string | null;
   tesoreria?: boolean;
+  puedeRegistrarIngreso?: boolean;
   todasEmpresas?: boolean;
   estadoInicial?: EstadoReintegro | 'todas';
 }
@@ -69,7 +70,7 @@ export async function cargarResumenReintegrosPendientes(): Promise<ReintegroPend
 export function ReintegrosPendientesView({
   empresaId,
   empresaNombre,
-  canWrite, tesoreria = false, todasEmpresas = false, estadoInicial = 'esperando_reintegro',
+  canWrite, tesoreria = false, puedeRegistrarIngreso = tesoreria && canWrite, todasEmpresas = false, estadoInicial = 'esperando_reintegro',
 }: ReintegrosPendientesViewProps) {
   const [cargando, setCargando] = useState(true);
   const [filas, setFilas] = useState<ReintegroItemFila[]>([]);
@@ -504,19 +505,27 @@ export function ReintegrosPendientesView({
 
                     <td style={{ padding: '.65rem .85rem', textAlign: 'right', verticalAlign: 'middle' }}>
                       <div style={{ display: 'flex', gap: '.35rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                        {tesoreria && canWrite && item.estado !== 'reintegrado' && (
+                        {puedeRegistrarIngreso && item.estado !== 'reintegrado' && (
                           <button
                             type="button"
                             className="btn btn-xs btn-primary"
                             onClick={() => setModalItem(item)}
                             title="Registrar devolución bancaria o en caja"
                           >
-                            {item.estado === 'por_verificar' ? 'Cotejar ingreso' : 'Registrar ingreso'}
+                            {item.estado === 'por_verificar' ? 'Cotejar ingreso' : 'Registrar reintegro'}
                           </button>
                         )}
 
                         <button type="button" className="btn btn-xs btn-ghost" onClick={() => setDetalleId(item.id)}>Ver detalle del reintegro</button>
-                        {item.comprobantePath && <button className="btn btn-xs btn-ghost" onClick={() => void getImagenOrdenSignedUrl(item.comprobantePath!).then((u) => previewArchivo(u, 'Comprobante del ingreso.pdf')).catch(() => toast('No se pudo abrir el comprobante.', 'error'))}>Ver comprobante</button>}
+                        {(item.soportes?.length ? item.soportes : item.comprobantePath ? [{
+                          path: item.comprobantePath, nombre: item.comprobantePath.split('/').pop() || 'Comprobante',
+                        }] : []).map((soporte, indice) => (
+                          <button key={soporte.path} type="button" className="btn btn-xs btn-ghost" title={soporte.nombre}
+                            onClick={() => void getImagenOrdenSignedUrl(soporte.path).then((url) => previewArchivo(url, soporte.nombre))
+                              .catch(() => toast('No se pudo abrir el comprobante.', 'error'))}>
+                            {item.soportes?.length ? 'Ver soporte ' + (indice + 1) : 'Ver comprobante'}
+                          </button>
+                        ))}
                         <button
                           type="button"
                           className="btn btn-xs btn-ghost"
