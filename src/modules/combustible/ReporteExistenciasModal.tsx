@@ -1,3 +1,4 @@
+import { imprimirConNombrePdf } from '@/shared/lib/descargaPdf';
 import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRealtime } from '@/shared/lib/useRealtime';
@@ -370,7 +371,7 @@ export function ReporteExistenciasModal({ tanques, reporte, onClose }: Props) {
 
         <button
           className="btn btn-primary"
-          onClick={() => window.print()}
+          onClick={() => imprimirConNombrePdf(`existencias-combustible-${fechaDesde || 'inicio'}-${fechaHasta || 'hoy'}`)}
           disabled={ningunTanqueSeleccionado}
           title="Imprimir reporte de tanques seleccionados"
         >

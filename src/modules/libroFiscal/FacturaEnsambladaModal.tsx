@@ -8,6 +8,7 @@
    Asegura que el operador pueda auditar y comparar número a número antes y después de guardar.
    ============================================================ */
 
+import { imprimirConNombrePdf } from '@/shared/lib/descargaPdf';
 import { useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import type { RenglonValery } from './RegistrarFacturaRetencion';
@@ -83,7 +84,7 @@ export function FacturaEnsambladaModal({
   const esPdf = archivoNombre?.toLowerCase().endsWith('.pdf') || (archivoUrl?.includes('.pdf') ?? false);
 
   const imprimir = () => {
-    window.print();
+    imprimirConNombrePdf(archivoNombre || 'factura-ensamblada');
   };
 
   return (
