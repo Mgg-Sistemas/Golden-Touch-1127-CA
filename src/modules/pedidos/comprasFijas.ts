@@ -194,7 +194,12 @@ export function renglonesDePlantilla(
   }
 
   const activos = productos.filter((p) => p.estado === 'activo');
-  const elegidos = activos.filter((p) => entraPorCategoria(p.categoria, c.categorias ?? []));
+  // Si hay una compra previa para esta plantilla, usamos SOLO los productos de esa última compra
+  // para no mezclar otros rubros que compartan categoría en el inventario (ej. Hortalizas dentro de Mercado).
+  const elegidos = previas.size > 0
+    ? activos.filter((p) => (previas.has(p.id) || (p.sku ? previas.has(p.sku) : false))
+        && (!(c.categorias?.length) || entraPorCategoria(p.categoria, c.categorias)))
+    : activos.filter((p) => entraPorCategoria(p.categoria, c.categorias ?? []));
   return elegidos.map((p) => ({
     productoId: p.id,
     sku: p.sku,
