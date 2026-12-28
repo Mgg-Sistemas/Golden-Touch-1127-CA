@@ -78,7 +78,7 @@ export function ReporteReintegroProveedores({ empresaId, empresaNombre, config }
           proveedor: o.proveedor,
           proveedorRif: '',
           facturas: [],
-          fechaEmision: o.fechaReintegro,
+          fechaEmision: o.fechaReintegro || '',
           moneda: 'Bs',
           montoBs: o.montoRetenidoBs ?? o.montoBs,
           montoUsd: o.montoRetenidoUsd ?? o.montoUsd,
