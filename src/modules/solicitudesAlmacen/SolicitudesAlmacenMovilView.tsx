@@ -88,13 +88,13 @@ export function SolicitudesAlmacenMovilView() {
     prevSpRef.current = new Set(idsActuales);
   }, [datos.loading, datos.porRevisar]);
 
-  const bor = useBorradores(datos.stock);
+  const bor = useBorradores(datos.stock, datos.sugerido);
   const [filtro, setFiltro] = useState<Filtro>('pendientes');
   const [q, setQ] = useState('');
   const [abiertaId, setAbiertaId] = useState<string | null>(null);
   const [verWsp, setVerWsp] = useState(false);
   const [wspRevision, setWspRevision] = useState<{ titulo: string; texto: string } | null>(null);
-  const marcar = useMarcarRevisada(quien, (id) => { bor.olvidar(id); setAbiertaId(null); void datos.reload(); });
+  const marcar = useMarcarRevisada(quien, (id) => { bor.olvidar(id); setAbiertaId(null); void datos.reload(); }, datos.consultarExistencias);
   // Para traer a la vista el «Marcar como revisada» tras un lote (el paso siguiente).
   const btnRevisar = useRef<HTMLButtonElement>(null);
   const [resaltar, setResaltar] = useState(false);
@@ -260,8 +260,8 @@ export function SolicitudesAlmacenMovilView() {
               const falta = faltante(sol, tiene);
               const sug = !it.productoId ? datos.sugerido(it.nombre) : null;
               const paso = sol >= 1 ? 1 : sol;
-              const maximo = coberturaMaxima(it, datos.stock);
-              const original = existenciaOriginal(it, datos.stock);
+              const maximo = coberturaMaxima(it, datos.stock, datos.sugerido);
+              const original = existenciaOriginal(it, datos.stock, datos.sugerido);
               return (
                 <div key={idx} className="spa-renglon">
                   <div className="nombre">{it.nombre}</div>

@@ -51,8 +51,8 @@ export function SolicitudesAlmacenPage() {
   const quien = nombreYApellido(appUser?.nombre, appUser?.apellido) || user?.email || '';
 
   const datos = useSolicitudesAlmacen();
-  const bor = useBorradores(datos.stock);
-  const marcar = useMarcarRevisada(quien, (id) => { bor.olvidar(id); void datos.reload(); });
+  const bor = useBorradores(datos.stock, datos.sugerido);
+  const marcar = useMarcarRevisada(quien, (id) => { bor.olvidar(id); void datos.reload(); }, datos.consultarExistencias);
   const lotes = useLotes(datos, bor, marcar);
   const [pestana, setPestana] = useState<Pestana>('por_revisar');
   const [wsp, setWsp] = useState<{ titulo: string; texto: string } | null>(null);
@@ -208,7 +208,7 @@ function TarjetaPorRevisar({ s, revision, stock, sugerido, nota, onNota, onFijar
               const tiene = porIdx.get(idx) ?? 0;
               const falta = faltante(sol, tiene);
               const st = stockDe(it, stock);
-              const original = existenciaOriginal(it, stock);
+              const original = existenciaOriginal(it, stock, sugerido);
               const sug = !it.productoId ? sugerido(it.nombre) : null;
               return (
                 <tr key={idx}>

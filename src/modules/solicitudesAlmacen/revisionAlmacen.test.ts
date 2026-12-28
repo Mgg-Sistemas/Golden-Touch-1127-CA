@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  acotarDisponible, acotarPorAlmacen, aplicarLote, avisoLote, estadoExistencia, existenciaRenglon, porAlmacenDe, estadoSolicitudTexto, faltante,
+  acotarCobertura, acotarDisponible, acotarPorAlmacen, aplicarLote, avisoLote, estadoExistencia, existenciaRenglon, porAlmacenDe, estadoSolicitudTexto, faltante,
   propuestaDesdeExistencias, resumenRevision, revisionGuardada, textoLoteSegunExistencias, textoWhatsappRevision, textoWhatsappSolicitud, tieneDe,
   TEXTO_LOTE_TODO_A_COMPRAS, TEXTO_LOTE_TODO_DISPONIBLE, TEXTO_SIN_EXISTENCIA,
   type OrdenSP, type RenglonSP,
@@ -27,6 +27,15 @@ describe('cobertura entre unidades de inventario y de compra', () => {
     const stock = { aceite: { stock: 22, unidad: 'LITROS' } };
     expect(tieneDe(propuestaDesdeExistencias([renglon], stock)[0])).toBe(0);
     expect(tieneDe(propuestaDesdeExistencias([{ ...renglon, unidad_uso: 'L', factor: 10 }], stock)[0])).toBe(2);
+  });
+
+  it('valida sugeridos y cantidades manuales con la misma equivalencia', () => {
+    const renglon = { ...aceite, productoId: null };
+    const sugerido = () => ({ nombre: aceite.nombre, stock: 22, unidad: 'L' });
+    expect(acotarCobertura(renglon, 3, {}, sugerido)).toBe(1);
+    expect(acotarCobertura(renglon, 0.5, {}, sugerido)).toBe(0);
+    expect(acotarCobertura({ ...renglon, sku: null }, 3, {}, sugerido)).toBe(0);
+    expect(tieneDe(aplicarLote([renglon], 'todo_disponible', {}, sugerido)[0])).toBe(1);
   });
 });
 
@@ -159,22 +168,22 @@ describe('«Según existencias» con la existencia del momento (02/11/2026)', ()
   it('existenciaRenglon dice de dónde sale la existencia', () => {
     expect(existenciaRenglon(TORNILLO, { 'p-tornillo': 41 })).toEqual({ origen: 'vinculado', stock: 41, unidad: 'UND' });
     expect(existenciaRenglon(TORNILLO, {})).toEqual({ origen: 'no_esta', stock: null, unidad: 'UND' });
-    expect(existenciaRenglon(ACEITE, {}, parecido)).toEqual({ origen: 'parecido', stock: 40, unidad: 'LITROS', parecido: 'ACEITE HIDRAULICO 68' });
+    expect(existenciaRenglon(ACEITE, {}, parecido)).toEqual({ origen: 'parecido', stock: 0, unidad: 'UND', parecido: 'ACEITE HIDRAULICO 68' });
     expect(existenciaRenglon(CAL, {}, parecido)).toEqual({ origen: 'no_esta', stock: null, unidad: 'KG' });
     expect(existenciaRenglon({ ...SIN_VINCULO, nombre: 'ALGO RARO' }, {}, parecido)).toEqual({ origen: 'sin_vincular', stock: null, unidad: 'PAR' });
   });
-  it('la propuesta usa el parecido: sale min(stock del parecido, solicitado); sin parecido, 0', () => {
+  it('la propuesta exige equivalencia para un parecido con otra unidad', () => {
     expect(aplicarLote([ACEITE, TORNILLO, SIN_VINCULO], 'todo_disponible_segun_stock', { 'p-tornillo': 41 }, parecido).map((r) => r.cantidad_disponible))
-      .toEqual([1, 41, 0]);
+      .toEqual([0, 41, 0]);
     // Sin `sugerido` (la propuesta inicial al abrir), lo sin vincular arranca en 0.
     expect(propuestaDesdeExistencias([ACEITE], {}).map((r) => r.cantidad_disponible)).toEqual([0]);
-    expect(faltante(1, aplicarLote([ACEITE], 'todo_disponible_segun_stock', {}, parecido)[0].cantidad_disponible)).toBe(0);
+    expect(faltante(1, aplicarLote([ACEITE], 'todo_disponible_segun_stock', {}, parecido)[0].cantidad_disponible)).toBe(1);
   });
   it('el toast dice cuánto hay y cuánto sale, renglón por renglón', () => {
     expect(textoLoteSegunExistencias([ACEITE, TORNILLO], { 'p-tornillo': 41 }, parecido))
-      .toBe('Según inventario Los Pinos: ACEITE HIDRAULICO 68 · hay 40 LITROS (parecido) · sale 1 · TORNILLO 2 1/2" · hay 41 UND · sale 41');
+      .toBe('Según inventario Los Pinos: ACEITE HIDRAULICO 68 · hay 40 LITROS (parecido) · falta equivalencia → Compras · TORNILLO 2 1/2" · hay 41 UND · sale 41');
     expect(textoLoteSegunExistencias([ACEITE, TORNILLO], {}, parecido))
-      .toBe('Según inventario Los Pinos: ACEITE HIDRAULICO 68 · hay 40 LITROS (parecido) · sale 1 · TORNILLO 2 1/2" · no está en inventario → Compras');
+      .toBe('Según inventario Los Pinos: ACEITE HIDRAULICO 68 · hay 40 LITROS (parecido) · falta equivalencia → Compras · TORNILLO 2 1/2" · no está en inventario → Compras');
   });
   it('parecido con otro nombre lo nombra; sin vincular y sin existencia van a Compras; decimales con coma', () => {
     expect(textoLoteSegunExistencias([CAL, SIN_VINCULO, { ...SIN_VINCULO, nombre: 'ALGO RARO' }], { 'p-cal': 1.5 }, parecido))

@@ -17,8 +17,8 @@ import {
   listSolicitudesPorRevisar, stockPlano, type ExistenciaProducto, type SolicitudConRevision,
 } from './solicitudesAlmacen.repository';
 import {
-  acotarDisponible, aplicarLote, propuestaDesdeExistencias, renglonLosPinos, tieneDe,
-  coberturaMaxima, type BuscarParecido, type ModoLote, type RevisionRenglon, type StockPorProducto,
+  aplicarLote, propuestaDesdeExistencias, renglonLosPinos, tieneDe,
+  acotarCobertura, type BuscarParecido, type ModoLote, type RevisionRenglon, type StockPorProducto,
 } from './revisionAlmacen';
 
 const claveNombre = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -97,7 +97,7 @@ export function useSolicitudesAlmacen() {
  * Lo que Almacén va marcando en cada SP, por orden y renglón (cuánto sale de Los Pinos).
  * Arranca con la propuesta según existencias.
  */
-export function useBorradores(stock: StockPorProducto) {
+export function useBorradores(stock: StockPorProducto, sugerido: BuscarParecido) {
   const [borradores, setBorradores] = useState<Record<string, Record<number, number>>>({});
   const [notas, setNotas] = useState<Record<string, string>>({});
 
@@ -105,25 +105,25 @@ export function useBorradores(stock: StockPorProducto) {
     const propuesta = propuestaDesdeExistencias(s.orden.items, stock);
     const b = borradores[s.orden.id];
     if (!b) return propuesta;
-    return propuesta.map((r) => (b[r.idx] == null ? r : renglonLosPinos(r.idx, acotarDisponible(b[r.idx], coberturaMaxima(s.orden.items[r.idx], stock)))));
-  }, [borradores, stock]);
+    return propuesta.map((r) => (b[r.idx] == null ? r : renglonLosPinos(r.idx, acotarCobertura(s.orden.items[r.idx], b[r.idx], stock, sugerido))));
+  }, [borradores, stock, sugerido]);
 
   /** Fija cuánto tiene Los Pinos de un renglón (entre 0 y lo solicitado). */
   const fijar = useCallback((s: SolicitudConRevision, idx: number, valor: number | null) => {
     const it = s.orden.items[idx];
     if (!it) return;
-    setBorradores((prev) => ({ ...prev, [s.orden.id]: { ...prev[s.orden.id], [idx]: acotarDisponible(valor, coberturaMaxima(it, stock)) } }));
-  }, [stock]);
+    setBorradores((prev) => ({ ...prev, [s.orden.id]: { ...prev[s.orden.id], [idx]: acotarCobertura(it, valor, stock, sugerido) } }));
+  }, [stock, sugerido]);
 
   /**
    * Un botón de lote. «Según existencias» recibe el stock fresco y el parecido recién
    * consultados (02/11/2026). Devuelve la revisión que quedó, para usarla de inmediato.
    */
-  const lote = useCallback((s: SolicitudConRevision, modo: ModoLote, stockFresco?: StockPorProducto, sugerido?: BuscarParecido): RevisionRenglon[] => {
-    const r = aplicarLote(s.orden.items, modo, stockFresco ?? stock, sugerido);
+  const lote = useCallback((s: SolicitudConRevision, modo: ModoLote, stockFresco?: StockPorProducto, parecidoFresco?: BuscarParecido): RevisionRenglon[] => {
+    const r = aplicarLote(s.orden.items, modo, stockFresco ?? stock, parecidoFresco ?? sugerido);
     setBorradores((prev) => ({ ...prev, [s.orden.id]: Object.fromEntries(r.map((x) => [x.idx, tieneDe(x)])) }));
     return r;
-  }, [stock]);
+  }, [stock, sugerido]);
 
   const olvidar = useCallback((ordenId: string) => {
     setBorradores((prev) => { const n = { ...prev }; delete n[ordenId]; return n; });

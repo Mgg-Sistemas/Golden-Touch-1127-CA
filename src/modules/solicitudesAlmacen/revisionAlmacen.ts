@@ -104,9 +104,7 @@ export function stockDe(it: RenglonSP, stock: StockPorProducto): number | null {
   const s = stock[it.productoId];
   if (s == null) return null;
   if (typeof s === 'number') return Math.max(0, s || 0);
-  const base = Math.max(0, Number(s.stock) || 0);
-  const original = existenciaOriginal(it, stock);
-  return original ? (original.factor ? Math.floor((base + 1e-9) / original.factor) : 0) : base;
+  return stockConvertido(it, s);
 }
 
 function unidadComparacion(valor?: string | null): string {
@@ -116,8 +114,7 @@ function unidadComparacion(valor?: string | null): string {
   return unidad === 'PAILAS' ? 'PAILA' : unidad;
 }
 
-export function existenciaOriginal(it: RenglonSP, stock: StockPorProducto) {
-  const s = it.productoId ? stock[it.productoId] : null;
+function conversionInventario(it: RenglonSP, s?: number | { stock: number; unidad: string } | null) {
   if (!s || typeof s === 'number' || !s.unidad?.trim() || !it.unidad?.trim()) return null;
   const unidadPedida = unidadComparacion(it.unidad);
   const unidadStock = unidadComparacion(s.unidad);
@@ -130,8 +127,26 @@ export function existenciaOriginal(it: RenglonSP, stock: StockPorProducto) {
   return { ...s, factor: pailaAceite ? 20 : null };
 }
 
-export function coberturaMaxima(it: RenglonSP, stock: StockPorProducto): number {
-  return existenciaOriginal(it, stock) ? Math.min(cantidadDe(it), stockDe(it, stock) ?? 0) : cantidadDe(it);
+function stockConvertido(it: RenglonSP, s: { stock: number; unidad: string }): number {
+  const base = Math.max(0, Number(s.stock) || 0);
+  const conversion = conversionInventario(it, s);
+  return conversion ? (conversion.factor ? Math.floor((base + 1e-9) / conversion.factor) : 0) : base;
+}
+
+export function existenciaOriginal(it: RenglonSP, stock: StockPorProducto, sugerido?: BuscarParecido) {
+  return conversionInventario(it, it.productoId ? stock[it.productoId] : sugerido?.(it.nombre));
+}
+
+export function coberturaMaxima(it: RenglonSP, stock: StockPorProducto, sugerido?: BuscarParecido): number {
+  const original = existenciaOriginal(it, stock, sugerido);
+  return original ? Math.min(cantidadDe(it), stockConvertido(it, original)) : cantidadDe(it);
+}
+
+export function acotarCobertura(it: RenglonSP, valor: number | null, stock: StockPorProducto, sugerido?: BuscarParecido): number {
+  const cantidad = acotarDisponible(valor, coberturaMaxima(it, stock, sugerido));
+  return unidadComparacion(it.unidad) === 'PAILA' && existenciaOriginal(it, stock, sugerido)
+    ? Math.floor(cantidad)
+    : cantidad;
 }
 
 export type EstadoExistencia = 'alcanza' | 'parcial' | 'sin_stock' | 'sin_vincular';
@@ -194,7 +209,7 @@ export function existenciaRenglon(it: RenglonSP, stock: StockPorProducto, sugeri
   }
   const sug = sugerido(it.nombre ?? '');
   if (!sug) return { origen: 'sin_vincular', stock: null, unidad: unidadDe(it.unidad) };
-  return { origen: 'parecido', stock: Math.max(0, Number(sug.stock) || 0), unidad: unidadDe(sug.unidad), parecido: sug.nombre };
+  return { origen: 'parecido', stock: stockConvertido(it, sug), unidad: unidadDe(it.unidad), parecido: sug.nombre };
 }
 
 /**
@@ -213,7 +228,7 @@ export function aplicarLote(
   items: readonly RenglonSP[], modo: ModoLote, stockPorProducto: StockPorProducto = {}, sugerido?: BuscarParecido,
 ): RevisionRenglon[] {
   if (modo === 'todo_disponible_segun_stock') return propuestaDesdeExistencias(items, stockPorProducto, sugerido);
-  return items.map((it, idx) => renglonLosPinos(idx, modo === 'todo_disponible' ? coberturaMaxima(it, stockPorProducto) : 0));
+  return items.map((it, idx) => renglonLosPinos(idx, modo === 'todo_disponible' ? acotarCobertura(it, cantidadDe(it), stockPorProducto, sugerido) : 0));
 }
 
 /** Lo que tiene Almacén y lo que va a Compras. Un renglón puede salir en las dos listas (parcial). */
@@ -248,18 +263,22 @@ export function textoLoteSegunExistencias(
   items: readonly RenglonSP[], stock: StockPorProducto, sugerido: BuscarParecido = () => null,
 ): string {
   let hayAlgo = false;
+  let faltaEquivalencia = false;
   const tramos = items.map((it) => {
     const n = nombreDe(it);
     const e = existenciaRenglon(it, stock, sugerido);
     if (e.origen === 'no_esta') return `${n} · no está en inventario → Compras`;
     if (e.origen === 'sin_vincular') return `${n} · sin vincular → Compras`;
     const st = e.stock ?? 0;
+    const original = existenciaOriginal(it, stock, sugerido);
+    if (original && !original.factor) faltaEquivalencia = true;
+    const existencia = original ? `${num(original.stock)} ${original.unidad}` : `${num(st)} ${e.unidad}`;
     const par = e.origen === 'parecido' ? (mismoNombre(e.parecido, n) ? ' (parecido)' : ` (parecido: ${e.parecido})`) : '';
     const sale = acotarDisponible(st, cantidadDe(it));
     if (sale > 0) hayAlgo = true;
-    return sale > 0 ? `${n} · hay ${num(st)} ${e.unidad}${par} · sale ${num(sale)}` : `${n} · hay ${num(st)} ${e.unidad}${par} → Compras`;
+    return sale > 0 ? `${n} · hay ${existencia}${par} · sale ${num(sale)}` : `${n} · hay ${existencia}${par}${original && !original.factor ? ' · falta equivalencia' : ''} → Compras`;
   });
-  if (!items.length || !hayAlgo) return TEXTO_SIN_EXISTENCIA;
+  if (!items.length || (!hayAlgo && !faltaEquivalencia)) return TEXTO_SIN_EXISTENCIA;
   return `Según inventario Los Pinos: ${tramos.join(' · ')}`;
 }
 
@@ -272,7 +291,7 @@ export function avisoLote(
   modo: ModoLote, items: readonly RenglonSP[], stock: StockPorProducto, sugerido?: BuscarParecido,
 ): { texto: string; tipo: 'info' | 'success' | 'warning' } {
   if (modo === 'todo_disponible') {
-    return items.some((it) => coberturaMaxima(it, stock) < cantidadDe(it))
+    return items.some((it) => coberturaMaxima(it, stock, sugerido) < cantidadDe(it))
       ? { texto: 'La cantidad disponible por presentación quedó en Almacén y el faltante va a Compras.', tipo: 'info' }
       : { texto: TEXTO_LOTE_TODO_DISPONIBLE, tipo: 'success' };
   }
