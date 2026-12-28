@@ -19,7 +19,7 @@ import { getImagenOrdenSignedUrl } from '@/modules/pedidos/pedidos.repository';
 import { previewArchivo } from '@/shared/lib/reportePreview';
 import { CobrarReintegroRetencion } from './CobrarReintegroRetencion';
 import { listarReintegrosRetenciones, sincronizarReintegrosRetenciones, TABLA_REINTEGROS_RETENCIONES } from './reintegrosRetenciones.repository';
-import type { EstadoReintegro, ReintegroRetencion } from './reintegrosRetenciones';
+import { esReintegroPendienteConSaldo, type EstadoReintegro, type ReintegroRetencion } from './reintegrosRetenciones';
 export { leerReintegrosLocales, leerReintegrosManuales, guardarReintegrosManuales, registrarReintegroManual } from './reintegrosLocales';
 export type { ReintegroManual, ReintegroPersistido } from './reintegrosLocales';
 import { toast } from '@/shared/ui/Toast';
@@ -63,7 +63,7 @@ export interface ReintegroPendienteResumen {
 /** Carga el resumen cuantitativo de todos los reintegros aún en estado 'esperando_reintegro'
  *  combinando órdenes de Conciliación (GT) y registros manuales (multi-empresa). */
 export async function cargarResumenReintegrosPendientes(): Promise<ReintegroPendienteResumen[]> {
-  return (await listarReintegrosRetenciones()).filter((r) => r.estado === 'esperando_reintegro' && r.montoBs > 0)
+  return (await listarReintegrosRetenciones()).filter(esReintegroPendienteConSaldo)
     .map((r) => ({ empresaId: r.empresaId || 'empresa-golden-touch', montoBs: r.montoBs, montoUsd: 0 }));
 }
 
@@ -94,7 +94,7 @@ export function ReintegrosPendientesView({
         catch (e) { setErrorCarga(`No se completó la migración. Los originales locales se conservan: ${e instanceof Error ? e.message : 'revisa la conexión y los permisos.'}`); }
       }
       const registros = await listarReintegrosRetenciones(todasEmpresas ? null : empresaId || 'empresa-golden-touch');
-      setFilas(registros.filter((r) => r.estado !== 'esperando_reintegro' || r.montoBs > 0)
+      setFilas(registros.filter((r) => r.estado !== 'esperando_reintegro' || esReintegroPendienteConSaldo(r))
         .map((r) => ({ ...r, diasEspera: calcularDiasEspera(r.fechaEmision) })));
     } catch (e) { setErrorCarga(e instanceof Error ? e.message : 'No se pudieron leer los reintegros de la base.'); }
     finally { setCargando(false); }

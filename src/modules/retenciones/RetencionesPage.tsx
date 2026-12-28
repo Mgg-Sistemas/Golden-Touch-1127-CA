@@ -70,7 +70,7 @@ import { EmpresaActualSelector } from './EmpresaActualSelector';
 import { EditorFichasFiscalesEmpresa } from './EditorFichasFiscalesEmpresa';
 import { ReintegrosPendientesView } from './ReintegrosPendientesView';
 import { listarReintegrosRetenciones, sincronizarReintegrosRetenciones, TABLA_REINTEGROS_RETENCIONES } from './reintegrosRetenciones.repository';
-import { empresaReintegro } from './reintegrosRetenciones';
+import { empresaReintegro, esReintegroPendienteConSaldo } from './reintegrosRetenciones';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import '@/modules/libroFiscal/libroFiscal.css';
 import '@/modules/libroFiscal/libroFiscalV8.css';
@@ -299,7 +299,7 @@ export function RetencionesPage() {
       cargarSoportesFisicos().catch(() => ({} as SoportesFisicosMap)),
       listarReintegrosRetenciones().catch((e) => { toast(e instanceof Error ? e.message : 'No se pudieron leer los reintegros.', 'error'); return []; }),
     ]);
-    setReintegrosCount(reintegrosBase.filter((r) => r.estado === 'esperando_reintegro' && empresaReintegro(r.empresaId) === empresaReintegro(empresaId)).length);
+    setReintegrosCount(reintegrosBase.filter((r) => esReintegroPendienteConSaldo(r) && empresaReintegro(r.empresaId) === empresaReintegro(empresaId)).length);
     const reg: Registradas = new Map();
     for (const r of libro) {
       if (!r.docId) continue;
