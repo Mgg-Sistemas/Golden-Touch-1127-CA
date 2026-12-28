@@ -12,7 +12,7 @@ import { num } from '@/shared/lib/format';
 import { mensajeError } from '@/shared/lib/errores';
 import { revisarSolicitud, CLAVE_INTERRUPTOR, type SolicitudConRevision } from './solicitudesAlmacen.repository';
 import {
-  acotarCobertura, avisoLote, estadoExistencia, resumenRevision, textoWhatsappRevision, tieneDe,
+  avisoLote, estadoExistencia, resumenRevision, revisionExcedeExistencias, textoWhatsappRevision, tieneDe,
   type ModoLote, type RenglonSP, type ResumenRevision, type RevisionRenglon,
 } from './revisionAlmacen';
 import type { useBorradores, useSolicitudesAlmacen } from './useSolicitudesAlmacen';
@@ -168,11 +168,9 @@ export function useMarcarRevisada(quien: string, onHecho: (ordenId: string) => v
     setGuardando(true);
     try {
       const fresco = revision.some((r) => tieneDe(r) > 0) ? await consultar(s) : null;
-      const excede = revision.some((r) => {
-        const item = s.orden.items[r.idx];
-        return fresco && item && tieneDe(r) > acotarCobertura(item, tieneDe(r), fresco.stock, fresco.sugerido);
-      });
-      if (excede) throw new Error('La cantidad a entregar excede la cobertura del inventario. Pulsa «Según existencias» para actualizarla.');
+      if (fresco && revisionExcedeExistencias(s.orden.items, revision, fresco.stock, fresco.sugerido)) {
+        throw new Error('La cantidad a entregar excede la existencia en unidades de inventario. Revisa y ajusta las cantidades de los renglones.');
+      }
       const r = await revisarSolicitud(s.orden.id, revision, nota, texto);
       setPedido(null);
       const cubreTodo = r.estado_orden === 'finalizada' || (!r.estado_orden && !resumen.aCompras.length);

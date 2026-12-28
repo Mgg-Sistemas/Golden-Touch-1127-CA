@@ -149,6 +149,29 @@ export function acotarCobertura(it: RenglonSP, valor: number | null, stock: Stoc
     : cantidad;
 }
 
+/** Revalida la salida y suma el consumo de una misma existencia en varios renglones. */
+export function revisionExcedeExistencias(
+  items: readonly RenglonSP[], revision: readonly RevisionRenglon[],
+  stock: StockPorProducto, sugerido?: BuscarParecido,
+): boolean {
+  const porProducto = new Map<string, { usado: number; stock: number; convertido: boolean }>();
+  for (const r of revision) {
+    const it = items[r.idx];
+    const cantidad = tieneDe(r);
+    if (!it || cantidad <= 0) continue;
+    if (cantidad > acotarCobertura(it, cantidad, stock, sugerido)) return true;
+    const id = it.productoId;
+    const real = id ? stock[id] : null;
+    if (!id || !real || typeof real === 'number') continue;
+    const conversion = conversionInventario(it, real);
+    const total = porProducto.get(id) ?? { usado: 0, stock: Number(real.stock) || 0, convertido: false };
+    total.usado += cantidad * (conversion?.factor ?? 1);
+    total.convertido ||= !!conversion;
+    porProducto.set(id, total);
+  }
+  return [...porProducto.values()].some((p) => p.convertido && p.usado > p.stock + 1e-9);
+}
+
 export type EstadoExistencia = 'alcanza' | 'parcial' | 'sin_stock' | 'sin_vincular';
 
 /** Para el color de la existencia: verde si alcanza, ámbar si es parcial, rojo si no hay o no está vinculado. */

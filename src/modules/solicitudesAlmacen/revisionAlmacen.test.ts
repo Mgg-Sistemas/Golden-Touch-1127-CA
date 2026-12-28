@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   acotarCobertura, acotarDisponible, acotarPorAlmacen, aplicarLote, avisoLote, estadoExistencia, existenciaRenglon, porAlmacenDe, estadoSolicitudTexto, faltante,
-  propuestaDesdeExistencias, resumenRevision, revisionGuardada, textoLoteSegunExistencias, textoWhatsappRevision, textoWhatsappSolicitud, tieneDe,
+  propuestaDesdeExistencias, resumenRevision, revisionExcedeExistencias, revisionGuardada, textoLoteSegunExistencias, textoWhatsappRevision, textoWhatsappSolicitud, tieneDe,
   TEXTO_LOTE_TODO_A_COMPRAS, TEXTO_LOTE_TODO_DISPONIBLE, TEXTO_SIN_EXISTENCIA,
   type OrdenSP, type RenglonSP,
 } from './revisionAlmacen';
@@ -36,6 +36,15 @@ describe('cobertura entre unidades de inventario y de compra', () => {
     expect(acotarCobertura(renglon, 0.5, {}, sugerido)).toBe(0);
     expect(acotarCobertura({ ...renglon, sku: null }, 3, {}, sugerido)).toBe(0);
     expect(tieneDe(aplicarLote([renglon], 'todo_disponible', {}, sugerido)[0])).toBe(1);
+  });
+
+  it('no puede asignar dos veces los mismos litros en renglones distintos', () => {
+    const litro = { ...aceite, unidad: 'L', cantidad: 3 };
+    const stock = { aceite: { stock: 22, unidad: 'L' } };
+    const items = [aceite, litro];
+    const revision = aplicarLote(items, 'todo_disponible', stock);
+    expect(revisionExcedeExistencias(items, revision, stock)).toBe(true);
+    expect(revisionExcedeExistencias(items, [{ idx: 0, cantidad_disponible: 1 }, { idx: 1, cantidad_disponible: 2 }], stock)).toBe(false);
   });
 });
 
