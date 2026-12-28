@@ -393,18 +393,18 @@ export function ReintegrosPendientesView({
           </p>
         </div>
       ) : (
-        <div className="table-responsive card" style={{ padding: 0, overflow: 'hidden' }}>
-          <table className="table" style={{ margin: 0, width: '100%', fontSize: '.82rem' }}>
+        <div className="table-responsive card" style={{ padding: 0, overflowX: 'auto' }}>
+          <table className="table" style={{ margin: 0, width: '100%', minWidth: '61rem', fontSize: '.82rem' }}>
             <thead style={{ background: 'rgba(255, 255, 255, 0.03)', borderBottom: '1px solid var(--border)' }}>
               <tr>
-                <th style={{ padding: '.65rem .85rem' }}>Comprobante / OC</th>
-                <th style={{ padding: '.65rem .85rem' }}>Proveedor / Contacto</th>
-                <th style={{ padding: '.65rem .85rem' }}>Factura</th>
-                <th style={{ padding: '.65rem .85rem' }}>Emisión</th>
-                <th style={{ padding: '.65rem .85rem', textAlign: 'right' }}>Por Reintegrar</th>
-                <th style={{ padding: '.65rem .85rem', textAlign: 'center' }}>Espera</th>
-                <th style={{ padding: '.65rem .85rem', textAlign: 'center' }}>Estatus</th>
-                <th style={{ padding: '.65rem .85rem', textAlign: 'right' }}>Acciones</th>
+                <th style={{ padding: '.55rem .75rem', width: '14%', whiteSpace: 'nowrap' }}>Comprobante / OC</th>
+                <th style={{ padding: '.55rem .75rem', width: '22%', whiteSpace: 'nowrap' }}>Proveedor / Contacto</th>
+                <th style={{ padding: '.55rem .75rem' }}>Factura</th>
+                <th style={{ padding: '.55rem .75rem' }}>Emisión</th>
+                <th style={{ padding: '.55rem .75rem', textAlign: 'right', whiteSpace: 'nowrap' }}>Por Reintegrar</th>
+                <th style={{ padding: '.55rem .75rem', textAlign: 'center', width: '6rem' }}>Espera</th>
+                <th style={{ padding: '.55rem .75rem', textAlign: 'center' }}>Estatus</th>
+                <th style={{ padding: '.55rem .75rem', textAlign: 'right', width: '16rem' }}>Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -415,7 +415,7 @@ export function ReintegrosPendientesView({
 
                 return (
                   <tr key={item.id} style={{ borderBottom: '1px solid var(--border)', background: !esPendiente ? 'rgba(34, 197, 94, 0.02)' : 'transparent' }}>
-                    <td style={{ padding: '.65rem .85rem', verticalAlign: 'middle' }}>
+                    <td style={{ padding: '.55rem .75rem', verticalAlign: 'middle' }}>
                       <div className="mono font-semibold" style={{ color: 'var(--text)' }}>
                         {item.codigoOc || 'S/N'}
                       </div>
@@ -426,14 +426,14 @@ export function ReintegrosPendientesView({
                       )}
                     </td>
 
-                    <td style={{ padding: '.65rem .85rem', verticalAlign: 'middle' }}>
+                    <td style={{ padding: '.55rem .75rem', verticalAlign: 'middle' }}>
                       <div style={{ fontWeight: 600, color: '#f8fafc' }}>{item.proveedor}</div>
                       {item.proveedorRif && (
                         <div className="muted mono" style={{ fontSize: '.74rem' }}>{item.proveedorRif}</div>
                       )}
                     </td>
 
-                    <td style={{ padding: '.65rem .85rem', verticalAlign: 'middle' }}>
+                    <td style={{ padding: '.55rem .75rem', verticalAlign: 'middle' }}>
                       {item.facturas.length ? (
                         item.facturas.map((fc) => (
                           <span key={fc} className="mono" style={{ fontSize: '.76rem', background: 'rgba(255,255,255,0.04)', padding: '2px 5px', borderRadius: '4px', marginRight: '4px' }}>
@@ -445,17 +445,17 @@ export function ReintegrosPendientesView({
                       )}
                     </td>
 
-                    <td style={{ padding: '.65rem .85rem', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '.55rem .75rem', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
                       <span className="muted">{item.fechaEmision}</span>
                     </td>
 
-                    <td style={{ padding: '.65rem .85rem', textAlign: 'right', verticalAlign: 'middle' }}>
-                      <div style={{ fontWeight: 700, color: esPendiente ? '#f59e0b' : '#22c55e', fontSize: '.9rem' }}>
+                    <td style={{ padding: '.55rem .75rem', textAlign: 'right', verticalAlign: 'middle' }}>
+                      <div style={{ fontWeight: 700, color: esPendiente ? '#f59e0b' : '#22c55e', fontSize: '.9rem', whiteSpace: 'nowrap' }}>
                         {bs(item.montoBs)}
                       </div>
                     </td>
 
-                    <td style={{ padding: '.65rem .85rem', textAlign: 'center', verticalAlign: 'middle' }}>
+                    <td style={{ padding: '.55rem .75rem', textAlign: 'center', verticalAlign: 'middle' }}>
                       {esPendiente ? (
                         <span
                           style={{
@@ -463,6 +463,8 @@ export function ReintegrosPendientesView({
                             fontWeight: 700,
                             padding: '2px 8px',
                             borderRadius: '999px',
+                            display: 'inline-flex',
+                            whiteSpace: 'nowrap',
                             color: badgeColor,
                             background: badgeBg,
                             border: `1px solid ${badgeColor}`,
@@ -475,7 +477,7 @@ export function ReintegrosPendientesView({
                       )}
                     </td>
 
-                    <td style={{ padding: '.65rem .85rem', textAlign: 'center', verticalAlign: 'middle' }}>
+                    <td style={{ padding: '.55rem .75rem', textAlign: 'center', verticalAlign: 'middle' }}>
                       {esPendiente ? (
                         <span style={{ fontSize: '.74rem', color: '#f59e0b', background: 'rgba(245, 158, 11, 0.1)', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
                           Esperando
@@ -495,7 +497,7 @@ export function ReintegrosPendientesView({
                       )}
                     </td>
 
-                    <td style={{ padding: '.65rem .85rem', textAlign: 'right', verticalAlign: 'middle' }}>
+                    <td style={{ padding: '.55rem .75rem', textAlign: 'right', verticalAlign: 'middle' }}>
                       <div style={{ display: 'flex', gap: '.35rem', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
                         {puedeRegistrarIngreso && item.estado !== 'reintegrado' && (
                           <button
