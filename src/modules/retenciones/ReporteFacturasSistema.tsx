@@ -5,7 +5,7 @@ import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { toast } from '@/shared/ui/Toast';
 import type { ConfigRetencion } from '@/modules/libroFiscal/retencionesCalculo';
 import { formatoMonto, type TablaReporte } from './reportesRetenciones';
-import { descargarCsv, reporteExcel, reportePdf, type CabeceraReporte } from './reportesRetencionesArchivos';
+import { descargarCsv, reporteExcel, type CabeceraReporte } from './reportesRetencionesArchivos';
 
 interface OrdenFila {
   id: string;
@@ -91,6 +91,7 @@ export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombr
   const [desde, setDesde] = useState(inicioMes);
   const [hasta, setHasta] = useState(hoy);
   const [filtroRet, setFiltroRet] = useState<FiltroRetencion>('todas');
+  const [filtroStatus, setFiltroStatus] = useState<string>('todos');
   const [datos, setDatos] = useState<OrdenFila[] | null>(null);
   const [error, setError] = useState('');
   const [generando, setGenerando] = useState(false);
@@ -135,9 +136,16 @@ export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombr
       if (filtroRet === 'iva' && ret.clave !== 'iva' && ret.clave !== 'ambas') return false;
       if (filtroRet === 'islr' && ret.clave !== 'islr' && ret.clave !== 'ambas') return false;
       if (filtroRet === 'ambas' && ret.clave !== 'ambas') return false;
+      if (filtroStatus !== 'todos' && statusOrden(o) !== filtroStatus) return false;
       return true;
     });
-  }, [datos, desde, hasta, filtroRet]);
+  }, [datos, desde, hasta, filtroRet, filtroStatus]);
+
+  const statusesDisponibles = useMemo(() => {
+    const set = new Set<string>();
+    for (const o of datos ?? []) set.add(statusOrden(o));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
+  }, [datos]);
 
   const totales = useMemo(() => {
     let totalBs = 0;
@@ -155,8 +163,8 @@ export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombr
   }, [filas]);
 
   const tabla: TablaReporte = useMemo(() => ({
-    encabezados: ['Código OC - SV', 'Fecha de pago', 'Status', 'Nombre proveedor', 'RIF - CI', 'Monto (Bs)', 'Impuesto (Bs)', 'Retención', 'Factura'],
-    numeros: [5, 6],
+    encabezados: ['Código OC - SV', 'Fecha de pago', 'Nombre proveedor', 'RIF - CI', 'Monto (Bs)', 'Impuesto (Bs)', 'Retención', 'Factura', 'Status'],
+    numeros: [4, 5],
     totales: [],
     filas: filas.map((o) => {
       const m = montosBs(o);
@@ -164,22 +172,84 @@ export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombr
       return [
         o.oc_codigo || o.codigo || '—',
         fechaIso(o.fecha_pago) || '—',
-        statusOrden(o),
         o.proveedor_nombre || '—',
         o.proveedor_rif || '—',
         m.montoBs,
         m.impuestoBs > 0 ? m.impuestoBs : 'No (0,00)',
         ret.etiqueta,
         tieneFactura(o) ? 'SÍ' : 'NO',
+        statusOrden(o),
       ];
     }),
   }), [filas]);
+
+  async function exportarPdfConTarjetas() {
+    const [{ jsPDF }, { default: autoTable }, { loadLogoPdfEmpresa, dibujarLogoPdf, anchoLogoPdf }, { previewPdfDoc }] = await Promise.all([
+      import('jspdf'),
+      import('jspdf-autotable'),
+      import('@/shared/lib/pdfLogo'),
+      import('@/shared/lib/reportPreview'),
+    ]);
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
+    const W = doc.internal.pageSize.getWidth();
+    const M = 36;
+    let y = 32;
+    const logo = await loadLogoPdfEmpresa().catch(() => null);
+    if (logo) dibujarLogoPdf(doc, logo, M, y, 42);
+    const tx = logo ? M + anchoLogoPdf(42) + 14 : M;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.setTextColor(217, 119, 6);
+    doc.text(`Relación Facturas · ${empresaNombre || 'Sistema'}`, tx, y + 14);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(`Del ${desde} al ${hasta} · ${filas.length} registro(s) · Retención: ${filtroRet.toUpperCase()} · Status: ${filtroStatus === 'todos' ? 'TODOS' : filtroStatus}`, tx, y + 28);
+    y += 54;
+
+    // 3 tarjetas resumen con colores
+    const gap = 12;
+    const cardW = (W - M * 2 - gap * 2) / 3;
+    const cardH = 44;
+    const cards: Array<{ label: string; value: string; border: [number, number, number]; bg: [number, number, number]; text: [number, number, number] }> = [
+      { label: 'TOTAL DE OC/SV', value: String(totales.cantidad), border: [245, 158, 11], bg: [255, 251, 235], text: [180, 83, 9] },
+      { label: 'TOTAL EN BS', value: `Bs ${formatoMonto(totales.totalBs)}`, border: [16, 185, 129], bg: [236, 253, 245], text: [4, 120, 87] },
+      { label: 'TOTAL DE IMPUESTO', value: `Bs ${formatoMonto(totales.totalImpuesto)}`, border: [59, 130, 246], bg: [239, 246, 255], text: [29, 78, 216] },
+    ];
+    cards.forEach((c, idx) => {
+      const cx = M + idx * (cardW + gap);
+      doc.setFillColor(...c.bg);
+      doc.setDrawColor(...c.border);
+      doc.roundedRect(cx, y, cardW, cardH, 4, 4, 'FD');
+      doc.setFillColor(...c.border);
+      doc.rect(cx, y, cardW, 3, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(...c.text);
+      doc.text(c.label, cx + 10, y + 16);
+      doc.setFontSize(12);
+      doc.text(c.value, cx + 10, y + 34);
+    });
+    y += cardH + 14;
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: M, right: M },
+      head: [tabla.encabezados],
+      body: tabla.filas.map((f) => f.map((v, idx) => ((idx === 4 || idx === 5) && typeof v === 'number' ? formatoMonto(v) : String(v)))),
+      styles: { fontSize: 7.5, cellPadding: 4 },
+      headStyles: { fillColor: [234, 88, 12], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [250, 250, 249] },
+    });
+    previewPdfDoc(doc, `relacion-facturas-${desde}-${hasta}.pdf`);
+  }
 
   async function exportar(tipo: 'pdf' | 'excel' | 'csv') {
     const cabecera: CabeceraReporte = {
       titulo: `Relación Facturas · ${empresaNombre || 'Sistema'}`,
       rango: { desde, hasta },
-      filtros: `Retención: ${filtroRet.toUpperCase()}`,
+      filtros: `Retención: ${filtroRet.toUpperCase()} · Status: ${filtroStatus === 'todos' ? 'TODOS' : filtroStatus}`,
       registros: filas.length,
       orientacion: 'horizontal',
       resumen: `Total OC/SV: ${totales.cantidad} · Total en Bs: Bs ${formatoMonto(totales.totalBs)} · Total Impuesto: Bs ${formatoMonto(totales.totalImpuesto)}`,
@@ -187,7 +257,7 @@ export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombr
     };
     setGenerando(true);
     try {
-      if (tipo === 'pdf') await reportePdf(tabla, cabecera, config);
+      if (tipo === 'pdf') await exportarPdfConTarjetas();
       else if (tipo === 'excel') await reporteExcel(tabla, cabecera, config);
       else descargarCsv(tabla, cabecera);
     } catch (e) {
@@ -230,6 +300,12 @@ export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombr
             <option value="sin">Sin retención (NO)</option>
           </select>
         </label>
+        <label>Status
+          <select className="select" value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)}>
+            <option value="todos">Todos</option>
+            {statusesDisponibles.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
         {(['pdf', 'excel', 'csv'] as const).map((tipo) => (
           <button type="button" className="btn btn-ghost" key={tipo} disabled={generando || !datos || !!error || !filas.length}
             onClick={() => void exportar(tipo)}>{generando ? 'Preparando…' : tipo.toUpperCase()}</button>
@@ -247,7 +323,7 @@ export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombr
               <tr key={filas[i].id}>
                 {f.map((c, j) => (
                   <td key={j}>
-                    {j === 7 ? (
+                    {j === 6 ? (
                       <span className="badge" style={{
                         background: String(c).startsWith('SÍ') ? 'rgba(245, 158, 11, .16)' : 'rgba(148, 163, 184, .14)',
                         color: String(c).startsWith('SÍ') ? '#f59e0b' : 'inherit',
