@@ -85,6 +85,18 @@ function tieneFactura(o: OrdenFila): boolean {
   return Boolean(o.factura_url || o.factura_numero || (Array.isArray(o.facturas) && o.facturas.length > 0));
 }
 
+const COLUMNAS_DEF = [
+  'Código OC - SV',
+  'Fecha de pago',
+  'Nombre proveedor',
+  'RIF - CI',
+  'Monto (Bs)',
+  'Impuesto (Bs)',
+  'Retención',
+  'Factura',
+  'Status',
+] as const;
+
 export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombre?: string; config: ConfigRetencion | null }) {
   const hoy = new Date().toISOString().slice(0, 10);
   const inicioMes = `${hoy.slice(0, 7)}-01`;
@@ -92,6 +104,7 @@ export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombr
   const [hasta, setHasta] = useState(hoy);
   const [filtroRet, setFiltroRet] = useState<FiltroRetencion>('todas');
   const [filtroStatus, setFiltroStatus] = useState<string>('todos');
+  const [colsActivas, setColsActivas] = useState<boolean[]>(() => COLUMNAS_DEF.map(() => true));
   const [datos, setDatos] = useState<OrdenFila[] | null>(null);
   const [error, setError] = useState('');
   const [generando, setGenerando] = useState(false);
@@ -162,26 +175,39 @@ export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombr
     };
   }, [filas]);
 
-  const tabla: TablaReporte = useMemo(() => ({
-    encabezados: ['Código OC - SV', 'Fecha de pago', 'Nombre proveedor', 'RIF - CI', 'Monto (Bs)', 'Impuesto (Bs)', 'Retención', 'Factura', 'Status'],
-    numeros: [4, 5],
-    totales: [],
-    filas: filas.map((o) => {
-      const m = montosBs(o);
-      const ret = tipoRetencion(o);
-      return [
-        o.oc_codigo || o.codigo || '—',
-        fechaIso(o.fecha_pago) || '—',
-        o.proveedor_nombre || '—',
-        o.proveedor_rif || '—',
-        m.montoBs,
-        m.impuestoBs > 0 ? m.impuestoBs : 'No (0,00)',
-        ret.etiqueta,
-        tieneFactura(o) ? 'SÍ' : 'NO',
-        statusOrden(o),
-      ];
-    }),
-  }), [filas]);
+  const indicesActivos = useMemo(
+    () => colsActivas.map((on, idx) => (on ? idx : -1)).filter((idx) => idx >= 0),
+    [colsActivas],
+  );
+  const idxRetencion = indicesActivos.indexOf(6);
+
+  const tabla: TablaReporte = useMemo(() => {
+    const encabezados = indicesActivos.map((idx) => COLUMNAS_DEF[idx]);
+    const numeros = indicesActivos
+      .map((origIdx, pos) => (origIdx === 4 || origIdx === 5 ? pos : -1))
+      .filter((pos) => pos >= 0);
+    return {
+      encabezados,
+      numeros,
+      totales: [],
+      filas: filas.map((o) => {
+        const m = montosBs(o);
+        const ret = tipoRetencion(o);
+        const todas: (string | number)[] = [
+          o.oc_codigo || o.codigo || '—',
+          fechaIso(o.fecha_pago) || '—',
+          o.proveedor_nombre || '—',
+          o.proveedor_rif || '—',
+          m.montoBs,
+          m.impuestoBs > 0 ? m.impuestoBs : 'No (0,00)',
+          ret.etiqueta,
+          tieneFactura(o) ? 'SÍ' : 'NO',
+          statusOrden(o),
+        ];
+        return indicesActivos.map((idx) => todas[idx]);
+      }),
+    };
+  }, [filas, indicesActivos]);
 
   async function exportarPdfConTarjetas() {
     const [{ jsPDF }, { default: autoTable }, { loadLogoPdfEmpresa, dibujarLogoPdf, anchoLogoPdf }, { previewPdfDoc }] = await Promise.all([
@@ -237,7 +263,7 @@ export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombr
       startY: y,
       margin: { left: M, right: M },
       head: [tabla.encabezados],
-      body: tabla.filas.map((f) => f.map((v, idx) => ((idx === 4 || idx === 5) && typeof v === 'number' ? formatoMonto(v) : String(v)))),
+      body: tabla.filas.map((f) => f.map((v, idx) => (tabla.numeros.includes(idx) && typeof v === 'number' ? formatoMonto(v) : String(v)))),
       styles: { fontSize: 7.5, cellPadding: 4 },
       headStyles: { fillColor: [234, 88, 12], textColor: 255, fontStyle: 'bold' },
       alternateRowStyles: { fillColor: [250, 250, 249] },
@@ -312,6 +338,23 @@ export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombr
         ))}
       </div>
 
+      <div style={{ display: 'flex', gap: '.4rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '.75rem' }}>
+        <span className="muted" style={{ fontSize: '.78rem', fontWeight: 700 }}>Columnas:</span>
+        {COLUMNAS_DEF.map((col, idx) => (
+          <label key={col} style={{ display: 'inline-flex', alignItems: 'center', gap: '.25rem', fontSize: '.78rem', cursor: 'pointer', padding: '.2rem .45rem', borderRadius: 6, border: '1px solid rgba(148,163,184,.25)' }}>
+            <input
+              type="checkbox"
+              checked={colsActivas[idx]}
+              onChange={() => {
+                if (colsActivas[idx] && indicesActivos.length <= 1) return;
+                setColsActivas((prev) => prev.map((v, i) => (i === idx ? !v : v)));
+              }}
+            />
+            {col}
+          </label>
+        ))}
+      </div>
+
       {error && <p role="alert">{error} <button type="button" className="btn btn-ghost" onClick={() => void cargar()}>Reintentar</button></p>}
       {!datos && !error && <CargaModulo tipo="tabla" etiqueta="Cargando órdenes del sistema…" />}
 
@@ -323,7 +366,7 @@ export function ReporteFacturasSistema({ empresaNombre, config }: { empresaNombr
               <tr key={filas[i].id}>
                 {f.map((c, j) => (
                   <td key={j}>
-                    {j === 6 ? (
+                    {j === idxRetencion ? (
                       <span className="badge" style={{
                         background: String(c).startsWith('SÍ') ? 'rgba(245, 158, 11, .16)' : 'rgba(148, 163, 184, .14)',
                         color: String(c).startsWith('SÍ') ? '#f59e0b' : 'inherit',
