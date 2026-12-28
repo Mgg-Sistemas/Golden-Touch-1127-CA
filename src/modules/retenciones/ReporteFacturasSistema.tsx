@@ -4,9 +4,9 @@ import { useRealtime } from '@/shared/lib/useRealtime';
 import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { toast } from '@/shared/ui/Toast';
 import type { ConfigRetencion } from '@/modules/libroFiscal/retencionesCalculo';
-import { leerRetencionesCompras } from '@/modules/pedidos/retencionesCompras';
-import { formatoMonto } from './reportesRetenciones';
-import { descargarCsv, reporteExcel, reportePdf, type CabeceraReporte, type TablaReporte } from './reportesRetencionesArchivos';
+import { descargarCsv, reporteExcel, reportePdf, type CabeceraReporte } from './reportesRetencionesArchivos';
+
+type TablaReporte = { encabezados: string[]; filas: (string | number)[][] };
 
 interface OrdenFila {
   id: string;
@@ -55,9 +55,8 @@ function statusOrden(o: OrdenFila): string {
 }
 
 function tipoRetencion(o: OrdenFila): { tiene: boolean; etiqueta: string; clave: 'iva' | 'islr' | 'ambas' | 'sin' } {
-  const ret = leerRetencionesCompras(o as never);
-  const iva = Boolean(o.retiene_iva || (Number(o.retencion_iva) || 0) > 0 || (ret?.ivaPct ?? 0) > 0);
-  const islr = Boolean(o.retiene_islr || (Number(o.retencion_islr) || 0) > 0 || (ret?.islrPct ?? 0) > 0);
+  const iva = Boolean(o.retiene_iva || (Number(o.retencion_iva) || 0) > 0);
+  const islr = Boolean(o.retiene_islr || (Number(o.retencion_islr) || 0) > 0);
   if (iva && islr) return { tiene: true, etiqueta: 'SÍ · IVA + ISLR', clave: 'ambas' };
   if (iva) return { tiene: true, etiqueta: 'SÍ · IVA', clave: 'iva' };
   if (islr) return { tiene: true, etiqueta: 'SÍ · ISLR', clave: 'islr' };
