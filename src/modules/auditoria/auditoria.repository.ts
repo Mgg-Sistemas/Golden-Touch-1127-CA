@@ -249,7 +249,9 @@ export function describirEvento(e: AuditoriaEvento): EventoDescrito {
   const detalle: string[] = [];
 
   // Acciones semánticas frecuentes.
-  if (e.tabla === 'solicitudes_salida' && e.accion === 'update' && e.cambios?.estado) {
+  if (e.tabla === 'maquinaria_ordenes_servicio' && e.accion === 'update' && e.cambios?.orden_compra_id?.[1]) {
+    titulo = `Vinculó ${ref ? `la orden${ref}` : 'una orden de servicio'} con Compras`;
+  } else if (e.tabla === 'solicitudes_salida' && e.accion === 'update' && e.cambios?.estado) {
     const nuevo = String(e.cambios.estado[1] ?? '');
     if (nuevo === 'aprobada') titulo = `Aprobó la solicitud${ref}`;
     else if (nuevo === 'ejecutada') titulo = `Ejecutó (descontó stock) la solicitud${ref}`;

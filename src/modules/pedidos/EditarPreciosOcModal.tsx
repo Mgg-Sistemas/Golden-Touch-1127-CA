@@ -156,7 +156,7 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
   }
 
   const totalNuevo = Math.max(0, r2(baseNueva + ivaSuma + igtfMonto));
-  const baseIslr = baseIslrDeServicios({ tipo: o.tipo, items }, baseNueva);
+  const baseIslr = baseIslrDeServicios({ tipo: o.tipo, items }, Math.max(0, baseNueva - (ivaIncl ? ivaMonto : 0)));
   const retenciones = calcularRetencionesCompras(retUi, {
     baseIslr,
     baseImponible: baseNueva,
@@ -381,7 +381,7 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
               {TIPOS_RETENCION.filter((t) => t !== 'islr' || baseIslr > 0).map((t) => {
                 const info = RETENCION_INFO[t];
                 const u = retUi[t];
-                const base = t === 'iva' ? ivaMonto : t === 'igtf' ? igtfMonto : baseNueva;
+                const base = t === 'islr' ? baseIslr : t === 'iva' ? ivaMonto : t === 'igtf' ? igtfMonto : baseNueva;
                 const l = retenciones[t];
                 return (
                   <div key={t} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', alignItems: 'center', gap: '.45rem', padding: '.3rem 0', borderTop: '1px dashed var(--border)', opacity: u.activa ? 1 : 0.7 }}>

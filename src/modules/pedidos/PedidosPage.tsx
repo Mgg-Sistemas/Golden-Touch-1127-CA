@@ -1290,7 +1290,7 @@ export function PedidosPage() {
 
       {/* Modal: reporte «Compras por estado» (PDF/Imprimir · Excel · WhatsApp) */}
       {reporteComprasOpen && <ReporteComprasModal onClose={() => setReporteComprasOpen(false)} />}
-      {tablaIslrServiciosOpen && <TablaIslrModal valorUt={0} onClose={() => setTablaIslrServiciosOpen(false)} />}
+      {tablaIslrServiciosOpen && <TablaIslrModal onClose={() => setTablaIslrServiciosOpen(false)} />}
       {reporteReintegrosOpen && (canManageProcurement || can('compras', 'lectura')) && <ReporteReintegrosCompras onClose={() => setReporteReintegrosOpen(false)} />}
       {reporteMoldeableOpen && <ExportarComprasModal onClose={() => setReporteMoldeableOpen(false)} onCierreDiario={() => { setReporteMoldeableOpen(false); setCierreDiarioOpen(true); }} />}
       {/* Modal: «Cierre diario» (resumen por período · PDF/Imprimir · Excel · WhatsApp) */}
@@ -2292,7 +2292,7 @@ function MetodoPagoModal({
   // factura; ISLR/ISAE → base gravada neta (sin IVA ni exentos); IGTF → IGTF de la orden.
   const usaRetenciones = momentoActivo && comprobanteTipo === 'factura' && !!retencionMomento;
   const baseRetencion = baseGravada > 0 ? baseGravada : (exentoOrden > 0 ? 0 : baseNum);
-  const baseIslr = baseIslrDeServicios(orden, Math.max(0, baseNum - descuentoMonto));
+  const baseIslr = baseIslrDeServicios(orden, Math.max(0, baseNum - descuentoMonto - (ivaIncluido ? ivaMonto : 0)));
   const retenciones = calcularRetencionesCompras(retUi, { baseImponible: baseRetencion, baseIslr, iva: ivaMonto, igtf: igtfMonto });
   const retTotal = usaRetenciones ? retenciones.total : 0;
   const netoCompras = netoAPagarCompras(totalFinal, retTotal);
@@ -2680,7 +2680,7 @@ function MetodoPagoModal({
                 {TIPOS_RETENCION.filter((t) => t !== 'islr' || baseIslr > 0).map((t) => {
                     const info = RETENCION_INFO[t];
                     const u = retUi[t];
-                    const base = t === 'iva' ? ivaMonto : t === 'igtf' ? igtfMonto : baseRetencion;
+                    const base = t === 'islr' ? baseIslr : t === 'iva' ? ivaMonto : t === 'igtf' ? igtfMonto : baseRetencion;
                     const l = retenciones[t];
                     return (
                       <div key={t} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', alignItems: 'center', gap: '.5rem', padding: '.35rem 0', borderTop: '1px dashed var(--border)', opacity: u.activa ? 1 : 0.7 }}>
@@ -2922,7 +2922,7 @@ function MetodoPagoModal({
       <small className="muted" style={{ display: 'block', marginTop: '.4rem' }}>
         Si el método es <strong>en efectivo</strong> (divisas o Bs), en Tesorería <strong>no se exigirá comprobante</strong>.
       </small>
-      {tablaIslrPago && <TablaIslrModal valorUt={0} onClose={() => setTablaIslrPago(false)} />}
+      {tablaIslrPago && <TablaIslrModal onClose={() => setTablaIslrPago(false)} />}
 </Modal>
   );
 }
