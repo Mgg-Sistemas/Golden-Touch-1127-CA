@@ -895,7 +895,7 @@ export function PedidosPage() {
           </p>
         </div>
         <div className="actions compras-acciones-cabecera" style={esMovil ? { display: 'flex', flexWrap: 'wrap', gap: '.4rem', width: '100%', alignItems: 'center' } : undefined}>
-          {canVerCompras && <ReintegrosProveedor canWrite={canManageProcurement} ocultarBoton abrirTrigger={abrirReintegrosKey} onCount={setReintegrosCount} />}
+          {canVerCompras && <ReintegrosProveedor verImpuestos={canManageProcurement || can('compras', 'lectura')} canWrite={canManageProcurement} ocultarBoton abrirTrigger={abrirReintegrosKey} onCount={setReintegrosCount} />}
           {canVerCompras && <ExcedentesRecepcion ocultarBoton abrirTrigger={abrirExcedentesKey} onCount={setExcedentesCount} />}
           {canVerCompras && <PendientesCotizar ocultarBoton abrirTrigger={abrirCotizarPendKey} onCount={setCotizarPendCount} />}
           {(canVerCompras || canManageProcurement) && (

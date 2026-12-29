@@ -1,3 +1,4 @@
+import { ReporteReintegrosCompras } from '@/modules/retenciones/ReporteReintegrosCompras';
 import { CargaModulo } from '@/shared/ui/CargaModulo';
 import { ExcedentesRecepcion } from './ExcedentesRecepcion';
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
@@ -36,8 +37,8 @@ interface Reintegro {
   ordenes: OrdenTarjeta;
 }
 
-export function ReintegrosProveedor({ tesoreria = false, canWrite, ocultarBoton = false, abrirTrigger = 0, onCount }: {
-  tesoreria?: boolean; canWrite: boolean; ocultarBoton?: boolean; abrirTrigger?: number; onCount?: (n: number) => void;
+export function ReintegrosProveedor({ tesoreria = false, canWrite, ocultarBoton = false, abrirTrigger = 0, onCount, verImpuestos = false }: {
+  tesoreria?: boolean; canWrite: boolean; ocultarBoton?: boolean; abrirTrigger?: number; onCount?: (n: number) => void; verImpuestos?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [pendientes, setPendientes] = useState<number | null>(null);
@@ -59,14 +60,14 @@ export function ReintegrosProveedor({ tesoreria = false, canWrite, ocultarBoton 
         ↩ Reintegros de proveedores <span aria-live="polite">{pendientes !== null ? `(${pendientes})` : ''}</span>
       </button>
     )}
-    {open && <PanelReintegros tesoreria={tesoreria} canWrite={canWrite} onPendientes={setPendientes} onClose={() => { setOpen(false); void cargarPendientes(); }} />}
+    {open && <PanelReintegros verImpuestos={verImpuestos} tesoreria={tesoreria} canWrite={canWrite} onPendientes={setPendientes} onClose={() => { setOpen(false); void cargarPendientes(); }} />}
   </div>;
 }
 
-export function PanelReintegros({ tesoreria, canWrite, onClose, onPendientes, integrado = false }: { tesoreria: boolean; canWrite: boolean; onClose: () => void; onPendientes: (n: number) => void; integrado?: boolean }) {
+export function PanelReintegros({ tesoreria, canWrite, onClose, onPendientes, integrado = false, verImpuestos = false }: { tesoreria: boolean; canWrite: boolean; onClose: () => void; onPendientes: (n: number) => void; integrado?: boolean; verImpuestos?: boolean }) {
   const [avisoRecibido, setAvisoRecibido] = useState<{ texto: string; archivos: File[] } | null>(null);
   const [lista, setLista] = useState<Reintegro[]>([]);
-  const [vista, setVista] = useState<'faltantes' | 'reintegros' | 'nuevo'>(tesoreria ? 'reintegros' : 'faltantes');
+  const [vista, setVista] = useState<'faltantes' | 'reintegros' | 'nuevo' | 'impuestos'>(tesoreria ? 'reintegros' : 'faltantes');
   const [filtro, setFiltro] = useState('');
   const [estadoFiltro, setEstadoFiltro] = useState('pendiente');
   const [pagina, setPagina] = useState(1);
@@ -256,15 +257,17 @@ export function PanelReintegros({ tesoreria, canWrite, onClose, onPendientes, in
       {!tesoreria && <button className="btn btn-ghost" aria-pressed={vista === 'faltantes'} onClick={() => { setVista('faltantes'); setPagina(1); }}>Faltantes ({faltantes.length})</button>}
       <button className="btn btn-ghost" aria-pressed={vista === 'reintegros'} onClick={() => { setVista('reintegros'); setPagina(1); }}>Reintegros ({lista.filter(r => r.estado === 'pendiente').length} pendientes)</button>
       {!tesoreria && canWrite && <button className="btn btn-ghost" aria-pressed={vista === 'nuevo'} onClick={() => setVista('nuevo')}>+ Solicitar reintegro</button>}
+      {!tesoreria && verImpuestos && <button className="btn btn-ghost" aria-pressed={vista === 'impuestos'} onClick={() => setVista('impuestos')}>Impuestos</button>}
     </nav>
-    {vista !== 'nuevo' && <div className="compras-barra">
+    {vista === 'impuestos' && <ReporteReintegrosCompras soloImpuestos />}
+    {vista !== 'nuevo' && vista !== 'impuestos' && <div className="compras-barra">
       <input className="input" aria-label="Buscar OC o producto" placeholder="Buscar OC, producto o referencia…" value={filtro} onChange={e => { setFiltro(e.target.value); setPagina(1); }} />
       {vista === 'reintegros' && <select className="input" aria-label="Estado del reintegro" value={estadoFiltro} onChange={e => { setEstadoFiltro(e.target.value); setPagina(1); }}>
         <option value="pendiente">Pendientes</option><option value="recibido">Recibidos</option><option value="">Todos los estados</option>
       </select>}
       <button className="btn btn-ghost" onClick={() => void cargar()} disabled={saving || loading}>Actualizar</button>
     </div>}
-    {error && <p role="alert" style={{ color: 'var(--danger)' }}>{error}</p>}
+    {vista !== 'impuestos' && error && <p role="alert" style={{ color: 'var(--danger)' }}>{error}</p>}
     {!tesoreria && vista === 'faltantes' && <section>
       <p className="muted">Órdenes con diferencias de recepción. Revisa los datos de la compra, la observación de Almacén y los faltantes.</p>
       <div className="compras-tarjetas">{faltantesVisibles.slice(inicio, inicio + POR_PAGINA_COMPRAS).map(o => <article className="card compras-tarjeta" key={o.id}>
@@ -316,8 +319,8 @@ export function PanelReintegros({ tesoreria, canWrite, onClose, onPendientes, in
         <button className="btn btn-primary" disabled={saving} onClick={() => void solicitar()}>{saving ? 'Guardando…' : 'Enviar a Tesorería'}</button>
       </>}
     </section>}
-    {loading && <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />}
-    {!loading && vista !== 'nuevo' && !totalVisible && <p className="compras-vacio">No hay órdenes que coincidan con estos filtros.</p>}
+    {vista !== 'impuestos' && loading && <CargaModulo tipo="tabla" etiqueta={"Cargando…"} />}
+    {!loading && vista !== 'nuevo' && vista !== 'impuestos' && !totalVisible && <p className="compras-vacio">No hay órdenes que coincidan con estos filtros.</p>}
     {vista === 'reintegros' && <div className="compras-tarjetas">{reintegrosVisibles.slice(inicio, inicio + POR_PAGINA_COMPRAS).map(r => <article key={r.id} className="card compras-tarjeta">
       <header><strong>{r.ordenes.oc_codigo || r.ordenes.codigo}</strong><span>{Number(r.monto).toFixed(2)} {r.moneda}</span><span className={'badge ' + (r.estado === 'recibido' ? 'success' : 'warning')}>{r.estado === 'recibido' ? 'Recibido' : 'Pendiente'}</span></header>
       <DetalleCompraTarjeta orden={r.ordenes} titulo={"Reintegro · " + (r.ordenes.oc_codigo || r.ordenes.codigo)}>
@@ -389,7 +392,7 @@ export function PanelReintegros({ tesoreria, canWrite, onClose, onPendientes, in
         </div>
       </form>}
     </div></DetalleCompraTarjeta></article>)}</div>}
-    {vista !== 'nuevo' && <PaginasCompras total={totalVisible} pagina={paginaActual} onChange={setPagina} />}
+    {vista !== 'nuevo' && vista !== 'impuestos' && <PaginasCompras total={totalVisible} pagina={paginaActual} onChange={setPagina} />}
     </div>
     {avisoRecibido && <Modal title="💬 Reintegro recibido · Compartir comprobante" onClose={() => setAvisoRecibido(null)}>
       <div className="compras-panel"><CompartirWhatsapp texto={avisoRecibido.texto} fotos={avisoRecibido.archivos} /></div>
