@@ -327,8 +327,8 @@ describe('construirColaPorHacer · Rediseño de Retenciones (Etapa 1)', () => {
     });
   });
 
-  describe('desglosarColaParaRegistro · paridad 1:1 con Por hacer e inclusión de servicios', () => {
-    it('incluye OC, compras directas, servicios directos y buzón sumando exactamente igual que colaPorHacer', () => {
+  describe('desglosarColaParaRegistro · paridad 1:1 con Por hacer y exclusión de CD/SD', () => {
+    it('incluye solo OC y buzón excluyendo compras directas y servicios directos con paridad 1:1', () => {
       const fcOc = mockFacturaOrigen('oc-1');
       const fcServ = mockFacturaOrigen('sd-1', {
         adjuntoId: 'adj-sd-1',
@@ -359,18 +359,19 @@ describe('construirColaPorHacer · Rediseño de Retenciones (Etapa 1)', () => {
 
       const { comprasYServicios, buzon } = desglosarColaParaRegistro(cola, directosExtra);
       expect(comprasYServicios.length + buzon.length).toBe(cola.length);
-      expect(comprasYServicios.map((x) => x.docKind).sort()).toEqual(['compra_directa', 'oc', 'servicio_directo']);
-      const serv = comprasYServicios.find((x) => x.docKind === 'servicio_directo');
-      expect(serv).toMatchObject({
-        etiquetaTipo: 'Servicio',
-        codigo: 'SD-001',
-        proveedorId: 'prov-sd',
-        adjuntoId: 'adj-sd-1',
+      expect(comprasYServicios.map((x) => x.docKind)).toEqual(['oc']);
+      expect(comprasYServicios[0]).toMatchObject({
+        docId: 'oc-1',
+        etiquetaTipo: 'OC',
       });
       expect(buzon).toHaveLength(1);
     });
 
-    it('propaga analistaRaw desde directosExtra (actorNombre o actor) al desglosar', () => {
+    it('propaga analistaRaw desde subidoPor en OC y excluye CD/SD incluso con directosExtra', () => {
+      const fcOc = mockFacturaOrigen('oc-ana', {
+        adjuntoId: 'adj-oc-ana',
+        subidoPor: 'comprasanalista9@gmail.com',
+      });
       const fcCompra = mockFacturaOrigen('cd-ana', {
         adjuntoId: 'adj-cd-ana',
         modulo: 'compra' as any,
@@ -390,7 +391,7 @@ describe('construirColaPorHacer · Rediseño de Retenciones (Etapa 1)', () => {
         empresaId: 'empresa-golden-touch',
         esGt: true,
         facturasBuzon: [],
-        facturasCompras: [fcCompra, fcServ],
+        facturasCompras: [fcOc, fcCompra, fcServ],
         pendientesOrdenes: [],
         directosExtra,
         registradas: registradasVacias,
@@ -398,8 +399,9 @@ describe('construirColaPorHacer · Rediseño de Retenciones (Etapa 1)', () => {
       });
 
       const { comprasYServicios } = desglosarColaParaRegistro(cola, directosExtra);
-      expect(comprasYServicios.find((x) => x.docId === 'cd-ana')?.analistaRaw).toBe('KELVIN PEÑA');
-      expect(comprasYServicios.find((x) => x.docId === 'sd-ana')?.analistaRaw).toBe('asistentecomprasgt2@gmail.com');
+      expect(comprasYServicios).toHaveLength(1);
+      expect(comprasYServicios[0].docId).toBe('oc-ana');
+      expect(comprasYServicios[0].analistaRaw).toBe('comprasanalista9@gmail.com');
     });
   });
 });

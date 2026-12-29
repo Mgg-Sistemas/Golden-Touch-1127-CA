@@ -155,7 +155,6 @@ export function construirColaPorHacer({
   facturasCompras,
   pendientesOrdenes,
   todasOrdenes,
-  directosExtra,
   soportesFisicos,
   registradas,
   practica,
@@ -226,7 +225,12 @@ export function construirColaPorHacer({
       // Debe tener archivo (f.path o adjuntoId)
       if (!fc.path && !fc.adjuntoId) continue;
 
-      if (fc.origen.tipo === 'oc') {
+      if (fc.origen.tipo !== 'oc') {
+        // Compras directas (CD) y Servicios directos (SD) no entran al flujo de retenciones.
+        continue;
+      }
+
+      {
         ordenesCubiertasPorArchivo.add(fc.origen.id);
 
         const ordenItemAsoc = ordenesMap.get(fc.origen.id);
@@ -285,40 +289,6 @@ export function construirColaPorHacer({
           soporteFisico: soporte,
           rawFacturaOrigen: fc,
           rawOrdenItem: ordenItemAsoc,
-        });
-      } else {
-        // compra_directa o servicio_directo
-        const extra = directosExtra?.get(fc.origen.id);
-        const cod = extra?.codigo || `${NOMBRE_ORIGEN[fc.origen.tipo]}`;
-        const provNombre = extra?.proveedorNombre || 'Proveedor compras directas';
-        const total = extra?.total ?? 0;
-        const moneda = extra?.moneda ?? 'USD';
-        const soporte = resolverSoporteFisicoClave(`compras-${fc.adjuntoId}`, fc.origen.id, soportesFisicos);
-
-        items.push({
-          id: `compras-${fc.adjuntoId}`,
-          origen: 'compras_archivo',
-          empresaId: 'empresa-golden-touch',
-          empresaNombre: 'Golden Touch',
-          codigo: cod,
-          tipoDocumento: 'Factura',
-          proveedorNombre: provNombre,
-          proveedorRif: extra?.proveedorRif || null,
-          fecha: fc.subidoEn?.slice(0, 10),
-          moneda,
-          total,
-          ivaMonto: null,
-          baseImponible: total,
-          archivoNombre: fc.nombre || 'Factura de compra',
-          archivoPath: fc.path,
-          archivoBucket: fc.bucket,
-          adjuntosCount: 1,
-          impuestosPendientes: impsBuzon.filter((k) => !registradas.get(fc.origen.id)?.has(k)),
-          retencionesCargadasCount: impsBuzon.filter((k) => registradas.get(fc.origen.id)?.has(k)).length,
-          totalImpuestosCount: impsBuzon.length,
-          soporteFisico: soporte,
-          rawFacturaOrigen: fc,
-          rawOrdenItem: undefined,
         });
       }
     }
@@ -399,13 +369,13 @@ export interface OrigenSeleccionableRegistro {
 }
 
 /**
- * Extrae desde la cola «Por hacer» las opciones seleccionables para el formulario
- * `+ Retener factura` (OC, Compras directas y Servicios directos) y los pendientes del Buzón Móvil,
- * garantizando conteo 1:1 entre la pestaña Por hacer y los selectores del formulario.
+ * Extrae desde la cola «Por hacer» las Órdenes de Compra (OC) seleccionables para el formulario
+ * `+ Retener factura` y los pendientes del Buzón Móvil, garantizando conteo 1:1 entre la pestaña
+ * Por hacer y los selectores del formulario.
  */
 export function desglosarColaParaRegistro(
   cola: ItemColaPorHacer[],
-  directosExtra?: Map<string, DatosDirectoExtra>,
+  _directosExtra?: Map<string, DatosDirectoExtra>,
 ): {
   comprasYServicios: OrigenSeleccionableRegistro[];
   buzon: FacturaBuzon[];
@@ -423,26 +393,21 @@ export function desglosarColaParaRegistro(
     const docKind: 'oc' | 'compra_directa' | 'servicio_directo' = rawFc
       ? rawFc.origen.tipo
       : 'oc';
+    if (docKind !== 'oc') continue;
     const docId = rawFc
       ? rawFc.origen.id
       : rawOrd?.orden.id ?? '';
     if (!docId) continue;
-    const extra = docKind !== 'oc' ? directosExtra?.get(docId) : undefined;
-    const etiquetaTipo = docKind === 'servicio_directo'
-      ? 'Servicio'
-      : docKind === 'compra_directa'
-        ? 'Compra directa'
-        : 'OC';
     comprasYServicios.push({
       id: item.id,
       docKind,
       docId,
       adjuntoId: rawFc?.adjuntoId ?? null,
       codigo: item.codigo,
-      etiquetaTipo,
-      proveedorId: rawOrd?.orden.proveedor_id ?? extra?.proveedorId ?? null,
+      etiquetaTipo: 'OC',
+      proveedorId: rawOrd?.orden.proveedor_id ?? null,
       proveedorNombre: item.proveedorNombre,
-      proveedorRif: item.proveedorRif ?? extra?.proveedorRif ?? null,
+      proveedorRif: item.proveedorRif ?? null,
       fecha: item.fecha ?? null,
       moneda: item.moneda,
       total: item.total,
@@ -451,9 +416,7 @@ export function desglosarColaParaRegistro(
       archivoBucket: item.archivoBucket ?? rawFc?.bucket ?? (rawOrd?.orden.factura_recepcion_path ? 'compras-oc' : null),
       archivoPath: item.archivoPath ?? rawFc?.path ?? rawOrd?.orden.factura_recepcion_path ?? null,
       impuestosPendientes: item.impuestosPendientes,
-      analistaRaw: docKind !== 'oc'
-        ? (extra?.actorNombre || extra?.actor || rawFc?.subidoPor || null)
-        : (rawFc?.subidoPor || null),
+      analistaRaw: rawFc?.subidoPor || null,
       analistaFecha: item.fecha ?? rawFc?.subidoEn ?? null,
       ordenItem: rawOrd,
       facturaOrigen: rawFc,
