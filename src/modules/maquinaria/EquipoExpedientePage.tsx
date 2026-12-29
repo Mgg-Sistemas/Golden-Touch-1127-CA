@@ -29,7 +29,7 @@ import { AlertasMantenimientoBanner, type EquipoConAviso } from './AlertasManten
 import {
   listOrdenesServicio, listEventosEstado, comprasDeEquipo, salidasDeOrdenes, fotosDeEquipos, fijarEncuadreFoto,
   lecturaVigenteEquipo, listLecturasEquipo, ultimoSurtidoEquipo,
-  avanzarOrdenServicio, solicitarSalidaDeOrden, solicitarCompraDeOrden,
+  avanzarOrdenServicio, solicitarSalidaDeOrden, solicitarCompraDeOrden, solicitarTrabajoDeOrden,
   listLavados, eliminarLavado, eliminarLectura,
   type LavadoEquipo,
   type OrdenServicio, type EventoEstado, type CompraEquipo, type FotoEquipo,
@@ -249,15 +249,15 @@ export function EquipoExpedientePage() {
     finally { setTrabajando(null); }
   }
 
-  async function pedir(o: OrdenServicio, que: 'salida' | 'compra') {
+  async function pedir(o: OrdenServicio, que: 'salida' | 'compra' | 'servicio') {
     if (!eq) return;
     if (que === 'compra' && o.repuestos.some((r) => !r.producto_id && r.a_comprar > 0)) { setPedirCompra(o); return; }
     setTrabajando(o.id);
     try {
       const codigo = que === 'salida'
         ? await solicitarSalidaDeOrden(o, eq.equipo, { email: actor, nombre: actorName })
-        : await solicitarCompraDeOrden(o);
-      toast(`${o.codigo}: ${que === 'salida' ? 'salida' : 'Solicitud de Servicio'} ${codigo} creada.`, 'success');
+        : que === 'compra' ? await solicitarCompraDeOrden(o) : await solicitarTrabajoDeOrden(o);
+      toast(`${o.codigo}: ${que === 'salida' ? 'salida' : que === 'compra' ? 'Solicitud de Pedido' : 'Solicitud de Servicio'} ${codigo} creada.`, 'success');
       await cargar();
     } catch (e) { toast(errMsg(e, 'No se pudo crear la solicitud'), 'error'); }
     finally { setTrabajando(null); }
@@ -690,7 +690,7 @@ function TabServicios({ ordenes, salidas, compras, perm, trabajando, puedeCrear,
   perm: { maquinaria: boolean; salidas: boolean; pedidos: boolean; admin: boolean }; trabajando: string | null; puedeCrear: boolean;
   onEditar: (o: OrdenServicio) => void; onBorrar: (o: OrdenServicio) => void;
   onNueva: () => void; onIniciar: (o: OrdenServicio) => void; onCerrar: (o: OrdenServicio, e: EstadoOrdenServicio) => void;
-  onPedir: (o: OrdenServicio, q: 'salida' | 'compra') => void; onPdf: (o: OrdenServicio) => void; onVerCompra: (compraId: string) => void;
+  onPedir: (o: OrdenServicio, q: 'salida' | 'compra' | 'servicio') => void; onPdf: (o: OrdenServicio) => void; onVerCompra: (compraId: string) => void;
 }) {
   const [fotosDe, setFotosDe] = useState<OrdenServicio | null>(null);
   const abiertas = ordenes.filter((o) => ordenAbierta(o.estado));
@@ -754,6 +754,9 @@ function TabServicios({ ordenes, salidas, compras, perm, trabajando, puedeCrear,
               {perm.maquinaria && sig.includes('en_proceso') &&<button className="btn btn-primary" disabled={ocupado} onClick={() => onIniciar(o)}>🔧 Iniciar trabajo</button>}
               {perm.maquinaria && sig.includes('realizada') && <button className="btn btn-success" disabled={ocupado} onClick={() => onCerrar(o, 'realizada')}>✅ Marcar realizada</button>}
               {faltaSalida(o) && perm.salidas && <button className="btn" disabled={ocupado} onClick={() => onPedir(o, 'salida')}>📦 Pedir salida de inventario</button>}
+              {!o.orden_compra_id && !faltaCompra(o) && ['abierta', 'repuestos'].includes(o.estado) && o.descripcion?.trim() && perm.maquinaria && (
+                <button type="button" className="btn" disabled={ocupado} onClick={() => onPedir(o, 'servicio')}>Enviar servicio a Compras</button>
+              )}
               {faltaCompra(o) && perm.maquinaria && <button className="btn" disabled={ocupado} onClick={() => onPedir(o, 'compra')}>🛒 Pedir compra</button>}
               {cmp && <button className="btn" onClick={() => onVerCompra(cmp.id)}>🛒 Ver compra</button>}
               <button className="btn" onClick={() => onPdf(o)}>📄 PDF de la orden</button>

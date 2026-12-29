@@ -232,13 +232,13 @@ export function OrdenServicioModal({
           catch (e) { pendientes.push(`la salida de inventario (${e instanceof Error ? e.message : 'error'})`); }
         } else pendientes.push('la salida de inventario (no tienes permiso de Salidas)');
       }
-      // Lo que falta entra a Pedidos → Servicios como Solicitud de Servicio, con los nombres
+      // Lo que falta entra a Compras como Solicitud de Pedido, con los nombres
       // generales: el analista les pone el producto del inventario al cotizar.
       if (faltaCompra(orden)) {
-        try { partes.push(`Solicitud de Servicio ${await solicitarCompraDeOrden(orden)}`); }
+        try { partes.push(`Solicitud de Pedido ${await solicitarCompraDeOrden(orden)}`); }
         catch (e) {
           // La orden ya quedó guardada: el aviso de abajo dice que la SS se genera desde la orden.
-          pendientes.push(`la Solicitud de Servicio (${e instanceof Error ? e.message : (e as { message?: string })?.message || 'error'})`);
+          pendientes.push(`la Solicitud de Pedido (${e instanceof Error ? e.message : (e as { message?: string })?.message || 'error'})`);
         }
       }
       notify(`🔧 ${partes.join(' · ')} — ${equipo.equipo}`, 'success', {
@@ -389,7 +389,7 @@ export function OrdenServicioModal({
                   </div>
                 </button>
               ))}
-              {!resultados.length && <p className="muted" style={{ fontSize: '.82rem', margin: 0 }}>No está en el inventario. Agrégala con su nombre general: entra a Compras en la Solicitud de Servicio y el analista le pone el producto al cotizar.</p>}
+              {!resultados.length && <p className="muted" style={{ fontSize: '.82rem', margin: 0 }}>No está en el inventario. Agrégala con su nombre general: entra a Compras en la Solicitud de Pedido y el analista le pone el producto al cotizar.</p>}
             </div>
             {sugeridos ? (
               <div className="aviso warning sm"><span className="aviso-icono">🔎</span><div style={{ display: 'grid', gap: '.4rem', minWidth: 0 }}>
@@ -464,9 +464,9 @@ export function OrdenServicioModal({
                 {efecto.salen > 0 && <p>{puedeSalidas ? 'Va a Salidas «por aprobar»: descuenta stock cuando se ejecute.' : '⚠️ No tienes permiso de Salidas: quedará por solicitar.'}</p>}
               </div></div>
               <div className="flo-flow-node"><span className="ico">🛒</span><div>
-                <strong>{efecto.compran ? 'Solicitud de Servicio' : 'Sin compras'}</strong>
+                <strong>{efecto.compran ? 'Solicitud de Pedido' : 'Sin compras'}</strong>
                 {efecto.compran ? <ul className="flo-mini">{decididas.filter((l) => l.a_comprar > 0).map((l, i) => <li key={i}>{fmtNum(l.a_comprar)} {l.unidad} · {l.nombre}{l.producto_id ? null : <em> · nombre general</em>}</li>)}</ul> : <p>Todo está en inventario.</p>}
-                {efecto.compran > 0 && <p>Entra a Pedidos → 🔧 Servicios como Solicitud de Servicio (SS): Compras la cotiza y pasa a Control de Servicio cuando el Gerente General la aprueba.</p>}
+                {efecto.compran > 0 && <p>Entra a Compras como Solicitud de Pedido (SP) para cotizar los repuestos.</p>}
                 {efecto.nuevos > 0 && <p>🏷️ {efecto.nuevos === 1 ? 'La pieza con nombre general la identifica' : `Las ${efecto.nuevos} piezas con nombre general las identifica`} el analista de compras al cotizar (producto del inventario o uno nuevo).</p>}
               </div></div>
             </div>

@@ -41,6 +41,7 @@ import {
   listLavadosTodos,
   lecturasVigentesPorEquipo,
   solicitarCompraDeOrden,
+  solicitarTrabajoDeOrden,
   fotosDeEquipos,
   type OrdenServicio,
   type LavadoEquipo,
@@ -437,22 +438,20 @@ export function MaquinariaMovilView() {
         })),
       });
 
-      // 2. Si hay piezas/repuestos, entran a Compras como SOLICITUD DE SERVICIO (SS-…) con sus
-      //    nombres generales: el analista les pone el producto del inventario al cotizar.
+      // El trabajo también va a Compras cuando la solicitud no tiene piezas por cotizar.
+      const tipoSolicitud = piezasSeleccionadas.length > 0 ? 'Solicitud de Pedido' : 'Solicitud de Servicio';
       let spCodigo: string | null = null;
-      if (piezasSeleccionadas.length > 0) {
-        try {
-          spCodigo = await solicitarCompraDeOrden(res);
-        } catch (errCompras) {
-          // Igual que en la PC (OrdenServicioModal): la orden ya quedó guardada; si no se pudo
-          // abrir la Solicitud de Servicio, se avisa que queda pendiente (se genera desde la orden).
-          const motivo = errCompras instanceof Error ? errCompras.message : (errCompras as { message?: string })?.message || 'error';
-          notify(`🔧 ${res.codigo} creada — ${equipoActual.equipo}`, 'warning', {
+      try {
+        spCodigo = piezasSeleccionadas.length > 0
+          ? await solicitarCompraDeOrden(res)
+          : await solicitarTrabajoDeOrden(res);
+      } catch (errCompras) {
+        const motivo = errCompras instanceof Error ? errCompras.message : (errCompras as { message?: string })?.message || 'error';
+        notify(`🔧 ${res.codigo} creada — ${equipoActual.equipo}`, 'warning', {
             link: `#/app/maquinaria/equipo/${equipoActual.id}?tab=servicios`,
-            detail: `Queda por pedir la Solicitud de Servicio (${motivo})`,
+            detail: `Queda por pedir la ${tipoSolicitud} (${motivo})`,
           });
-          toast(`Queda por pedir la Solicitud de Servicio (${motivo}). Se puede generar después desde la orden.`, 'warning');
-        }
+        toast(`Queda por pedir la ${tipoSolicitud} (${motivo}). Se puede generar después desde la orden.`, 'warning');
       }
 
       // 2b. Si se adjuntaron fotos de soporte, subirlas tanto a la orden como a la bitácora
@@ -480,7 +479,7 @@ export function MaquinariaMovilView() {
           kilometraje: kmServicio ? Number(kmServicio) : null,
           trabajo: descripcionServicio.trim(),
           fotos: fotosBitacora.length ? fotosBitacora : undefined,
-          observacion: `Orden de servicio ${res.codigo}${spCodigo ? ` · Solicitud de Servicio ${spCodigo}` : ''}. Piezas solicitadas con nombres generales: Compras les pone el producto del inventario al cotizar.`,
+          observacion: `Orden de servicio ${res.codigo}${spCodigo ? ` · ${tipoSolicitud} ${spCodigo}` : ''}. Piezas solicitadas con nombres generales: Compras les pone el producto del inventario al cotizar.`,
           mecanico: responsableServicio.trim() || actorName,
         }, actor, actorName);
       } catch (errBit) {
@@ -496,7 +495,7 @@ export function MaquinariaMovilView() {
 
       // 5. Mensaje formateado para WhatsApp
       const txt = textoServicioWhatsapp({
-        codigo: `${res.codigo}${spCodigo ? ` (Solicitud de Servicio ${spCodigo})` : ''}`,
+        codigo: `${res.codigo}${spCodigo ? ` (${tipoSolicitud} ${spCodigo})` : ''}`,
         equipo: equipoActual.equipo,
         tipoEquipo: equipoActual.tipo,
         marca: equipoActual.marca,
@@ -516,7 +515,7 @@ export function MaquinariaMovilView() {
         })),
       });
 
-      toast(`Orden ${res.codigo} creada ${spCodigo ? `· Solicitud de Servicio ${spCodigo}` : ''}`, 'success');
+      toast(`Orden ${res.codigo} creada ${spCodigo ? `· ${tipoSolicitud} ${spCodigo}` : ''}`, 'success');
       mostrarWhatsapp(txt, fotosPreparadas.length ? fotosPreparadas : [...fotosServicio]);
       setDescripcionServicio('');
       setPiezasSeleccionadas([]);

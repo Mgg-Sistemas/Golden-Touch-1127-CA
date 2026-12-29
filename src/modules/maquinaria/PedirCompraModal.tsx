@@ -29,7 +29,7 @@ export function datosWhatsappPedirCompra(
 }
 
 /**
- * «🛒 Pedir compra»: los repuestos entran a Compras como SOLICITUD DE SERVICIO (SS-…, Pedidos →
+ * «🛒 Pedir compra»: los repuestos entran a Compras como SOLICITUD DE PEDIDO (SP-…, Pedidos →
  * 🔧 Servicios) con su nombre general (30/10/2026). Maquinaria NO da de alta productos: el
  * analista de compras, al cargar la cotización, le pone a cada pieza el producto del inventario
  * o crea uno nuevo con el nombre que corresponde.
@@ -57,7 +57,7 @@ export function PedirCompraModal({ orden, equipo, onClose, onDone }: {
     setSaving(true);
     try {
       const codigo = await solicitarCompraDeOrden(orden);
-      toast(`${orden.codigo}: Solicitud de Servicio ${codigo} enviada a Compras.`, 'success');
+      toast(`${orden.codigo}: Solicitud de Pedido ${codigo} enviada a Compras.`, 'success');
       setWhatsappTexto(textoCompraRepuestosWhatsapp(datosWhatsappPedirCompra(orden, nombreEquipo, codigo)));
       onDone();
     } catch (e) {
@@ -72,7 +72,7 @@ export function PedirCompraModal({ orden, equipo, onClose, onDone }: {
         <div style={{ display: 'grid', gap: '.75rem' }}>
           <div className="aviso success sm">
             <span className="aviso-icono">✅</span>
-            <div>Solicitud de Servicio enviada a Compras. Comparte el reporte con el grupo o comprador por WhatsApp:</div>
+            <div>Solicitud de Pedido enviada a Compras. Comparte el reporte con el grupo o comprador por WhatsApp:</div>
           </div>
           <CompartirWhatsapp texto={whatsappTexto} />
         </div>
@@ -85,14 +85,14 @@ export function PedirCompraModal({ orden, equipo, onClose, onDone }: {
       footer={<>
         <button className="btn btn-ghost" onClick={onClose} disabled={saving}>Cancelar</button>
         <button className="btn btn-primary" onClick={() => void pedir()} disabled={saving || !porComprar.length}>
-          {saving ? 'Enviando…' : '🔧 Enviar Solicitud de Servicio'}
+          {saving ? 'Enviando…' : '🔧 Enviar Solicitud de Pedido'}
         </button>
       </>}>
       <div className="flo" style={{ display: 'grid', gap: '.75rem' }}>
         <div className="aviso info sm">
           <span className="aviso-icono">💡</span>
           <div>
-            Las piezas entran a <strong>Compras (Pedidos → 🔧 Servicios)</strong> como <strong>Solicitud de Servicio</strong> con
+            Las piezas entran a <strong>Compras → Solicitud de Pedido</strong> como <strong>Solicitud de Pedido</strong> con
             el nombre general que indicaste. El analista de compras, al cargar la cotización, le pone a cada una
             el producto del inventario (o crea uno nuevo con el nombre que corresponde).
           </div>

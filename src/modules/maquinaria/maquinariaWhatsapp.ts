@@ -179,11 +179,11 @@ export function textoAveriaEstadoWhatsapp(d: DatosAveriaEstadoWhatsapp): string 
   return lineas.join('\n');
 }
 
-/* ── 4. Repuestos pedidos a Compras (Solicitud de Servicio SS-…, 30/10/2026) ── */
+/* ── 4. Repuestos pedidos a Compras (Solicitud de Pedido SP-…, 30/10/2026) ── */
 
 export interface DatosCompraRepuestosWhatsapp {
   ordenServicio?: string | null;
-  /** Código de la Solicitud de Servicio (SS-…) que se abrió en Pedidos → Servicios. */
+  /** Código de la Solicitud de Pedido (SP-…) que se abrió en Compras. */
   solicitudServicio?: string | null;
   equipo: string;
   piezas: Array<{ nombre: string; cantidad: number; unidad?: string | null }>;
@@ -197,7 +197,7 @@ export function textoCompraRepuestosWhatsapp(d: DatosCompraRepuestosWhatsapp): s
     sinSelector(`🛒 *GOLDEN TOUCH 1127 CA*`),
     sinSelector(`🔧 *SOLICITUD DE SERVICIO · REPUESTOS*`),
     d.ordenServicio ? `*Orden de Servicio:* ${d.ordenServicio}` : '',
-    d.solicitudServicio ? `*Solicitud de Servicio:* ${d.solicitudServicio}` : '',
+    d.solicitudServicio ? `*${d.solicitudServicio.startsWith('SS-') ? 'Solicitud de Servicio' : 'Solicitud de Pedido'}:* ${d.solicitudServicio}` : '',
     `*Fecha:* ${fechaStr}`,
     '',
     sinSelector(`🚜 *EQUIPO DESTINO:* ${d.equipo}`),

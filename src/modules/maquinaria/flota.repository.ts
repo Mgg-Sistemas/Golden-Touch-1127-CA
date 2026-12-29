@@ -228,13 +228,19 @@ export async function solicitarSalidaDeOrden(o: OrdenServicio, equipoNombre: str
 }
 
 /**
- * Pide la compra de lo que falta: la base crea la SOLICITUD DE SERVICIO (SS-…, Pedidos →
- * 🔧 Servicios, «pendiente») con los nombres generales de las piezas; el analista les pone el
- * producto del inventario al cotizar. Basta el permiso de Maquinaria. Devuelve el código SS.
+ * Pide la compra de lo que falta: la base crea la SOLICITUD DE PEDIDO (SP-…, Compras →
+ * Solicitud de Pedido, «pendiente») con los nombres generales de las piezas; el analista les pone el
+ * producto del inventario al cotizar. Basta el permiso de Maquinaria. Devuelve el código SP.
  * `p_nuevas` va vacío: la base ya no crea productos (30/10/2026).
  */
 export async function solicitarCompraDeOrden(o: Pick<OrdenServicio, 'id'>): Promise<string> {
   const { data, error } = await supabase.rpc('maquinaria_pedir_compra_orden', { p_id: o.id, p_nuevas: [] });
+  if (error) throw error;
+  return (data as { codigo: string }).codigo;
+}
+
+export async function solicitarTrabajoDeOrden(o: Pick<OrdenServicio, 'id'>): Promise<string> {
+  const { data, error } = await supabase.rpc('maquinaria_pedir_trabajo_orden', { p_id: o.id });
   if (error) throw error;
   return (data as { codigo: string }).codigo;
 }
