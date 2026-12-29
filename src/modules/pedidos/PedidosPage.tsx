@@ -1564,6 +1564,7 @@ export function PedidosPage() {
       )}
       {modal.kind === 'metodo-pago' && (
         <MetodoPagoModal
+          key={modal.orden.id}
           orden={modal.orden}
           proveedores={proveedores}
           onClose={() => setModal({ kind: 'none' })}
@@ -2183,6 +2184,7 @@ function MetodoPagoModal({
   // Retenciones por tipo (03/11/2026): IVA, ISLR, ISAE, IGTF con % o monto. No tocan el total
   // de la OC: neto a pagar = total − retenciones (ver retencionesCompras.ts).
   const islrCatalogo = useMemo(() => islrCatalogoParaPago(orden), [orden]);
+  const islrSoloLectura = islrCatalogo.estado === 'tasa_plana' || islrCatalogo.estado === 'no_aplica';
   const islrEditado = useRef(false);
   const datosIslrOrden = orden as Orden & CamposRetencionesCompras;
   const [retUi, setRetUi] = useState<RetencionesUi>(() => {
@@ -2203,7 +2205,10 @@ function MetodoPagoModal({
     return out;
   });
   function setRetTipo(t: TipoRetencion, patch: Partial<RetencionesUi[TipoRetencion]>) {
-    if (t === 'islr') islrEditado.current = true;
+    if (t === 'islr') {
+      if (islrSoloLectura) return;
+      islrEditado.current = true;
+    }
     setRetUi((u) => ({ ...u, [t]: { ...u[t], ...patch } }));
   }
   // OC por factura: con IVA (suma al total) o sin IVA. El % arranca en 16 (general) pero
@@ -2641,7 +2646,7 @@ function MetodoPagoModal({
               <p className="muted" style={{ margin: '0 0 .5rem', fontSize: '.78rem' }}>
                 ISLR del catálogo · {pctTexto(islrCatalogo.porcentaje)} sobre la base de los servicios
                 {islrCatalogo.codigos.length > 0 && <> · SENIAT {islrCatalogo.codigos.join(', ')}</>}
-                {Number(datosIslrOrden.retencion_islr_monto) > 0 && '. Se precargó el importe registrado.'}
+                {Number(datosIslrOrden.retencion_islr_monto) > 0 ? '. Se conservó el importe registrado.' : '. Cálculo automático.'}
               </p>
             )}
             {islrCatalogo.estado === 'no_aplica' && (
@@ -2715,23 +2720,26 @@ function MetodoPagoModal({
                     const u = retUi[t];
                     const base = t === 'islr' ? baseIslr : t === 'iva' ? ivaMonto : t === 'igtf' ? igtfMonto : baseRetencion;
                     const l = retenciones[t];
+                    const soloLectura = t === 'islr' && islrSoloLectura;
                     return (
                       <div key={t} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', alignItems: 'center', gap: '.5rem', padding: '.35rem 0', borderTop: '1px dashed var(--border)', opacity: u.activa ? 1 : 0.7 }}>
                         <label style={{ display: 'flex', alignItems: 'center', gap: '.45rem', cursor: 'pointer', fontSize: '.86rem', minWidth: 0 }}>
-                          <input type="checkbox" checked={u.activa} onChange={(e) => setRetTipo(t, { activa: e.target.checked })} />
+                          <input type="checkbox" checked={u.activa} disabled={soloLectura} onChange={(e) => setRetTipo(t, { activa: e.target.checked })} />
                           <span><strong>{info.etiqueta}</strong> <span className="muted" style={{ fontSize: '.76rem' }}>· % {info.sobre} ({fmtVista(base)})</span></span>
                         </label>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '.3rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                           <input className="input mono" type="number" min={0} max={100} step="any"
                             value={u.manual ? String(l.pct) : u.pct}
+                            readOnly={soloLectura}
                             onChange={(e) => setRetTipo(t, { pct: e.target.value, manual: false, activa: true })}
                             title={t === 'islr' ? 'Porcentaje del ISLR' : `Porcentaje (${info.pctDefault}% sugerido)`}
                             style={{ width: 62, textAlign: 'right', padding: '.15rem .3rem', height: 'auto' }} />
                           <span>%</span>
                           <input className="input mono" type="number" min={0} step="any"
                             value={u.manual ? u.monto : (l.monto > 0 ? String(l.monto) : '')}
+                            readOnly={soloLectura}
                             onChange={(e) => setRetTipo(t, { monto: e.target.value, manual: true, activa: true })}
-                            title="Monto retenido (editable a mano)" placeholder="0,00"
+                            title={soloLectura ? 'Monto retenido del ISLR' : 'Monto retenido (editable a mano)'} placeholder="0,00"
                             style={{ width: 96, textAlign: 'right', padding: '.15rem .3rem', height: 'auto' }} />
                           <span>{simboloMoneda}</span>
                           {vistaMoneda === 'Bs' && tasaBcv && tasaBcv > 0 && l.monto > 0 && monedaOrden !== 'Bs' && (

@@ -8,7 +8,7 @@ export const SUJETOS_ISLR_SERVICIO = [
   'Persona jurídica domiciliada',
 ] as const;
 
-type SeleccionIslr = Pick<ItemOrden, 'islr_codigo' | 'islr_sujeto' | 'islr_concepto'>;
+export type SeleccionIslr = Pick<ItemOrden, 'islr_codigo' | 'islr_sujeto' | 'islr_concepto'>;
 
 export interface ReglaIslrServicio {
   concepto: string;
@@ -39,4 +39,8 @@ export function resolverIslrServicio(item: SeleccionIslr): ReglaIslrServicio | n
 export function tasaIslrServicio(regla: ReglaIslrServicio): string {
   if (regla.tasa == null) return 'No aplica';
   return typeof regla.tasa === 'number' ? regla.tasa.toLocaleString('es-VE') + ' %' : regla.tasa;
+}
+
+export function camposIslrServicio(regla: ReglaIslrServicio): SeleccionIslr {
+  return { islr_sujeto: regla.sujeto, islr_concepto: regla.clave, islr_codigo: regla.codigo };
 }

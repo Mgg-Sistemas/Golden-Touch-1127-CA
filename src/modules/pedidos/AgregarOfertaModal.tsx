@@ -1,5 +1,6 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { reglasIslrServicio, resolverIslrServicio, SUJETOS_ISLR_SERVICIO, tasaIslrServicio } from '@/modules/retenciones/seleccionIslrServicioGt';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { camposIslrServicio, resolverIslrServicio, tasaIslrServicio, type SeleccionIslr } from '@/modules/retenciones/seleccionIslrServicioGt';
+import { SelectorIslrServicioGt } from '@/modules/retenciones/SelectorIslrServicioGt';
 import { ivaDesdePorcentaje, porcentajeDesdeIva } from './impuestosOc';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -65,6 +66,7 @@ interface FormItem extends ItemOrden {
   /** Id estable de la fila (clave de React): NO depende del sku ni del índice, para
    *  que agregar/quitar variantes no remonte ni revuelva las demás filas. */
   uid: string;
+  islrBloqueado: boolean;
   precio: number;          // Equivalente en $ a BCV (unitario); SIEMPRE el precio canónico
   precio_usd: number;      // Pago en USD efectivo (unitario, en $)
   precio_eur: number;      // Precio escrito por el proveedor si cotizó en € (vista original)
@@ -72,35 +74,12 @@ interface FormItem extends ItemOrden {
   modelo: string;          // Modelo ofertado
 }
 
-type ClasificacionIslr = Pick<ItemOrden, 'islr_codigo' | 'islr_sujeto' | 'islr_concepto'>;
-
-function IslrRenglonOferta({ item, onChange }: { item: FormItem; onChange: (patch: ClasificacionIslr) => void }) {
-  const id = useId();
+function IslrRenglonOferta({ item, onChange }: { item: FormItem; onChange: (patch: SeleccionIslr) => void }) {
   const regla = resolverIslrServicio(item);
-  const reglas = useMemo(() => item.islr_sujeto == null ? [] : reglasIslrServicio(item.islr_sujeto), [item.islr_sujeto]);
-  const opciones = useMemo(() => reglas.map((fila) => ({
-    value: fila.clave, label: fila.concepto,
-    hint: ['Art. ' + fila.articulo, fila.codigo, tasaIslrServicio(fila)].filter(Boolean).join(' · '),
-  })), [reglas]);
   return (
     <details style={{ marginTop: '.25rem', fontSize: '.8rem' }}>
       <summary style={{ cursor: 'pointer' }}>ISLR · {regla ? tasaIslrServicio(regla) + ' · Art. ' + regla.articulo : 'Sin clasificar'}</summary>
-      <div style={{ display: 'grid', gap: '.35rem', marginTop: '.35rem', minWidth: '13rem' }}>
-        <label className="label" htmlFor={id + '-sujeto'}>Tipo de proveedor</label>
-        <select id={id + '-sujeto'} className="select" value={item.islr_sujeto ?? ''} onChange={(e) => {
-          onChange({ islr_sujeto: e.target.value === '' ? null : Number(e.target.value), islr_concepto: null, islr_codigo: null });
-        }}>
-          <option value="">Selecciona un tipo de proveedor</option>
-          {SUJETOS_ISLR_SERVICIO.map((sujeto, i) => <option key={sujeto} value={i}>{sujeto}</option>)}
-        </select>
-        <label className="label" htmlFor={id + '-concepto'}>Concepto de ISLR</label>
-        <SearchSelect id={id + '-concepto'} options={opciones} value={item.islr_concepto ?? ''}
-          disabled={item.islr_sujeto == null} placeholder="Busca concepto o código SENIAT…" pageSize={12}
-          onChange={(clave) => {
-            const fila = reglas.find((opcion) => opcion.clave === clave);
-            onChange({ islr_concepto: fila?.clave ?? null, islr_codigo: fila?.codigo ?? null });
-          }} />
-      </div>
+      <SelectorIslrServicioGt seleccion={item} onChange={item.islrBloqueado ? undefined : onChange} />
     </details>
   );
 }
@@ -277,15 +256,21 @@ export function AgregarOfertaModal({
     (ofertaEditar
       ? ofertaEditar.items
       : orden.items.filter((i) => i.comprar !== false)
-    ).map((i) => ({
-      ...i, uid: nuevoUid(),
-      precio: editando ? Number(i.precio) || 0 : 0,
-      precio_usd: editando ? Number((i as ItemOrden).precio_usd) || 0 : 0,
-      precio_eur: editando ? Number((i as ItemOrden).precio_eur) || 0 : 0,
-      marca: (i as ItemOrden).marca ?? '',
-      modelo: (i as ItemOrden).modelo ?? '',
-      exento: !!(i as ItemOrden).exento,
-    })),
+    ).map((i) => {
+      const original = orden.items.find((solicitado) => solicitado.sku === i.sku);
+      const reglaGuardada = resolverIslrServicio(i) ?? (original ? resolverIslrServicio(original) : null);
+      return {
+        ...i, uid: nuevoUid(),
+        ...(reglaGuardada ? camposIslrServicio(reglaGuardada) : {}),
+        islrBloqueado: reglaGuardada !== null,
+        precio: editando ? Number(i.precio) || 0 : 0,
+        precio_usd: editando ? Number((i as ItemOrden).precio_usd) || 0 : 0,
+        precio_eur: editando ? Number((i as ItemOrden).precio_eur) || 0 : 0,
+        marca: (i as ItemOrden).marca ?? '',
+        modelo: (i as ItemOrden).modelo ?? '',
+        exento: !!(i as ItemOrden).exento,
+      };
+    }),
   );
   /* «Se guarda en inventario como» (03/11/2026, de MGG). Con el flujo nuevo de Compras
      (interruptor compras_revision_almacen) y en solicitudes de productos, cada renglón dice
@@ -620,7 +605,7 @@ export function AgregarOfertaModal({
   const diferencia = tieneUsd ? precioTotal - totalUsd : 0;
   const ahorroPct = tieneUsd && precioTotal > 0 ? (diferencia / precioTotal) * 100 : 0;
 
-  function updateItem(idx: number, patch: Partial<Pick<FormItem, 'cantidad' | 'precio' | 'precio_usd' | 'precio_eur' | 'marca' | 'modelo' | 'exento' | 'unidad' | keyof ClasificacionIslr>>) {
+  function updateItem(idx: number, patch: Partial<Pick<FormItem, 'cantidad' | 'precio' | 'precio_usd' | 'precio_eur' | 'marca' | 'modelo' | 'exento' | 'unidad' | keyof SeleccionIslr>>) {
     setItems((prev) => prev.map((it, k) => {
       if (k !== idx) return it;
       const next = { ...it, ...patch };
@@ -823,7 +808,7 @@ export function AgregarOfertaModal({
       //    Si el proveedor cotizó SOLO en $ (Bs en blanco), usamos ese valor en $ como
       //    el precio canónico del ítem (ambos están en $), para que el ranking, la OC y
       //    la recepción a inventario tengan un costo válido.
-      let itemsGuardar: ConSkuOrden<ItemOrden>[] = items.map((i) => {
+      let itemsGuardar: ConSkuOrden<ItemOrden>[] = items.map(({ islrBloqueado: _islrBloqueado, ...i }) => {
         const soloUsd = (!i.precio || i.precio <= 0) && i.precio_usd > 0;
         return {
           ...i,
