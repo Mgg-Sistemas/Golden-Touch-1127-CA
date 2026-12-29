@@ -98,7 +98,6 @@ import {
   reabrirEleccionOferta,
   METODOS_PAGO,
   labelMetodoPago,
-  resumenPendientesPorPagar,
   type PrecioHistorico,
 } from './pedidos.repository';
 import type { RecepcionRenglon } from './pedidos.repository';
@@ -401,9 +400,6 @@ export function PedidosPage() {
   const [analistaOferta, setAnalistaOferta] = useState<Map<string, string>>(new Map());
   // Alertas de Cocina: "hay que restablecer el mercado" (tarjeta para Compras).
   const [alertasMercado, setAlertasMercado] = useState<AlertaMercado[]>([]);
-  // Contador liviano de pendientes por pagar (para el badge del botón, en vivo).
-  // El botón «Pendientes por pagar» está oculto (29/10/2026): se sigue cargando el conteo para cuando vuelva.
-  const [, setPendPagar] = useState<{ porPagar: number; credito: number }>({ porPagar: 0, credito: 0 });
   // Modal del reporte «Pendientes por pagar» (PDF · Excel · WhatsApp viven ahí adentro).
   const [pendientesPagarOpen, setPendientesPagarOpen] = useState(false);
   // Modal del reporte «Compras por estado» (las tres salidas viven ahí adentro).
@@ -415,47 +411,43 @@ export function PedidosPage() {
   const refresh = useCallback(async () => {
     try {
       setError(null);
-      // Un corte momentáneo de red (o un timeout de la base) no debe dejar el tablero
-      // en rojo: se reintenta una vez antes de mostrar el error.
-      let datos: [Orden[], Proveedor[], Producto[], Usuario[]];
-      for (let intento = 0; ; intento++) {
-        try {
-          datos = await Promise.all([
-            listOrdenes(),
-            listProveedores(),
-            listProductosActivos(),
-            listUsuarios().catch(() => [] as Usuario[]),
-          ]);
-          break;
-        } catch (e) {
-          if (intento >= 1) throw e;
-          await new Promise((r) => setTimeout(r, 2500));
-        }
-      }
-      const [os, pvsAll, pds, usrs] = datos;
-      setOrdenes(os);
-      // Los activos salen de la misma lista (mismo orden por razón social): antes se
-      // pedían los proveedores dos veces en cada recarga.
-      setProveedores(pvsAll.filter((p) => p.estado === 'activo'));
-      setProveedoresAll(pvsAll);
-      setProductos(pds);
-      setUsuarios(usrs);
+      const filas = await listOrdenes().catch(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        return listOrdenes();
+      });
+      setOrdenes(filas);
     } catch (e) {
-      // Los errores de Supabase son objetos planos (no `Error`): antes caían siempre al texto genérico.
       setError(mensajeError(e, 'Error al cargar pedidos'));
     }
   }, []);
 
-  // Realtime multiusuario: las órdenes/compras se reflejan al instante entre usuarios.
-  useRealtime(['ordenes', 'productos', 'maquinaria_ordenes_servicio'], () => { void refresh(); });
-
-  // Badge "Pendientes por pagar": contador liviano que se actualiza en vivo cada vez
-  // que cambia una OC, compra/servicio directo o una cuenta por pagar (p. ej. al pagar).
-  const cargarPendPagar = useCallback(async () => {
-    try { setPendPagar(await resumenPendientesPorPagar()); } catch { /* best-effort */ }
+  const cargarProductos = useCallback(async () => {
+    try { setProductos(await listProductosActivos()); }
+    catch { /* Se conserva el catálogo anterior. */ }
   }, []);
-  useEffect(() => { void cargarPendPagar(); }, [cargarPendPagar]);
-  useRealtime(['ordenes', 'compras_directas', 'servicios_directos', 'cuentas_por_pagar'], () => { void cargarPendPagar(); });
+
+  const cargarProveedores = useCallback(async () => {
+    try {
+      const lista = await listProveedores();
+      setProveedores(lista.filter((p) => p.estado === 'activo'));
+      setProveedoresAll(lista);
+    } catch { /* Se conserva el catálogo anterior. */ }
+  }, []);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    void cargarProductos();
+    void cargarProveedores();
+    let vigente = true;
+    void listUsuarios().then((lista) => { if (vigente) setUsuarios(lista); }).catch(() => undefined);
+    return () => { vigente = false; };
+  }, [cargarProductos, cargarProveedores, user?.id]);
+
+  useRealtime(['productos'], () => { void cargarProductos(); });
+  useRealtime(['proveedores'], () => { void cargarProveedores(); });
+
+  // Realtime multiusuario: las órdenes/compras se reflejan al instante entre usuarios.
+  useRealtime(['ordenes', 'maquinaria_ordenes_servicio'], () => { void refresh(); });
 
   // No leídos del chat por orden (para el chip 💬). Se recalcula al cambiar las
   // órdenes y en vivo cuando entra/se lee un mensaje.
@@ -488,16 +480,13 @@ export function PedidosPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    (async () => {
-      const [u] = await Promise.all([getCurrentUsuario()]);
-      if (cancelled) return;
-      setUsuario(u);
-      await refresh();
+    void getCurrentUsuario().then((actual) => {
+      if (!cancelled) setUsuario(actual);
+    }).catch(() => undefined);
+    void refresh().finally(() => {
       if (!cancelled) setLoading(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
+    });
+    return () => { cancelled = true; };
   }, [refresh, user?.id]);
 
   // Abrir el detalle de una orden desde el buscador global (?detalle=ID).
