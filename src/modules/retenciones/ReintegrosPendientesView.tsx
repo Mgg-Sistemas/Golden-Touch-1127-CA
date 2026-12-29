@@ -19,7 +19,7 @@ import { useRealtime } from '@/shared/lib/useRealtime';
 import { getImagenOrdenSignedUrl } from '@/modules/pedidos/pedidos.repository';
 import { previewArchivo } from '@/shared/lib/reportePreview';
 import { CobrarReintegroRetencion } from './CobrarReintegroRetencion';
-import { listarReintegrosRetenciones, sincronizarReintegrosRetenciones, TABLA_REINTEGROS_RETENCIONES } from './reintegrosRetenciones.repository';
+import { listarReintegrosFiscalesDesdeCompras, listarReintegrosRetenciones, sincronizarReintegrosRetenciones, TABLA_REINTEGROS_RETENCIONES } from './reintegrosRetenciones.repository';
 import { esReintegroPendienteConSaldo, type EstadoReintegro, type ReintegroRetencion } from './reintegrosRetenciones';
 export { leerReintegrosLocales, leerReintegrosManuales, guardarReintegrosManuales, registrarReintegroManual } from './reintegrosLocales';
 export type { ReintegroManual, ReintegroPersistido } from './reintegrosLocales';
@@ -52,6 +52,7 @@ export interface ReintegrosPendientesViewProps {
   tesoreria?: boolean;
   puedeRegistrarRecepcion?: boolean;
   todasEmpresas?: boolean;
+  desdeCompras?: boolean;
   estadoInicial?: EstadoReintegro | 'todas';
 }
 
@@ -71,6 +72,7 @@ export async function cargarResumenReintegrosPendientes(): Promise<ReintegroPend
 export function ReintegrosPendientesView({
   empresaId,
   empresaNombre,
+  desdeCompras = false,
   canWrite, tesoreria = false, puedeRegistrarRecepcion = false, todasEmpresas = false, estadoInicial = 'esperando_reintegro',
 }: ReintegrosPendientesViewProps) {
   const [cargando, setCargando] = useState(true);
@@ -91,16 +93,16 @@ export function ReintegrosPendientesView({
   const cargarDatos = useCallback(async (migrar = false) => {
     setCargando(true); setErrorCarga('');
     try {
-      if (migrar && canWrite && !tesoreria) {
+      if (migrar && canWrite && !tesoreria && !desdeCompras) {
         try { await sincronizarReintegrosRetenciones(); }
         catch (e) { setErrorCarga(`No se completó la migración. Los originales locales se conservan: ${e instanceof Error ? e.message : 'revisa la conexión y los permisos.'}`); }
       }
-      const registros = await listarReintegrosRetenciones(todasEmpresas ? null : empresaId || 'empresa-golden-touch');
+      const registros = desdeCompras ? await listarReintegrosFiscalesDesdeCompras() : await listarReintegrosRetenciones(todasEmpresas ? null : empresaId || 'empresa-golden-touch');
       setFilas(registros.filter((r) => r.estado !== 'esperando_reintegro' || esReintegroPendienteConSaldo(r))
         .map((r) => ({ ...r, diasEspera: calcularDiasEspera(r.fechaEmision) })));
     } catch (e) { setErrorCarga(e instanceof Error ? e.message : 'No se pudieron leer los reintegros de la base.'); }
     finally { setCargando(false); }
-  }, [empresaId, todasEmpresas, canWrite, tesoreria]);
+  }, [empresaId, todasEmpresas, canWrite, tesoreria, desdeCompras]);
   useEffect(() => { void cargarDatos(true); }, [cargarDatos]);
   useRealtime([TABLA_REINTEGROS_RETENCIONES], () => { void cargarDatos(); }, { pollMs: 30000 });
 
@@ -416,7 +418,12 @@ export function ReintegrosPendientesView({
                   <tr key={item.id} style={{ borderBottom: '1px solid var(--border)', background: !esPendiente ? 'rgba(34, 197, 94, 0.02)' : 'transparent' }}>
                     <td style={{ padding: '.55rem .75rem', verticalAlign: 'middle' }}>
                       <div className="mono font-semibold" style={{ color: 'var(--text)' }}>
-                        {item.codigoOc || 'S/N'}
+                        {item.ordenId && item.codigoOc
+                          ? <a href={'#/app/pedidos?detalle=' + encodeURIComponent(item.ordenId)}
+                              target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>
+                              {item.codigoOc}
+                            </a>
+                          : item.codigoOc || 'S/N'}
                       </div>
                       {item.numeroComprobante && (
                         <div style={{ fontSize: '.72rem', color: '#94a3b8' }}>
