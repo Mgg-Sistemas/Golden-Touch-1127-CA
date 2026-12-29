@@ -1,3 +1,4 @@
+import { islrCatalogoParaPago } from '@/modules/pedidos/islrCatalogoPago';
 import { TablaIslrModal } from './TablaIslrModal';
 import { CargaFilas } from '@/shared/ui/CargaModulo';
 import { CompartirWhatsapp } from '@/shared/ui/CompartirWhatsapp';
@@ -1330,7 +1331,8 @@ function impuestosPendientesDeOrden(
   };
 
   if (retiene('iva') && !o.retencion_iva_path && !ya?.has('iva')) out.push('iva');
-  if (retiene('islr') && !o.retencion_islr_path && !ya?.has('islr')) out.push('islr');
+  const islr = islrCatalogoParaPago(o).estado;
+  if (retiene('islr') && islr !== 'sin_servicios' && islr !== 'no_aplica' && !o.retencion_islr_path && !ya?.has('islr')) out.push('islr');
   if (retiene('municipal') && !o.retencion_municipal_path && !ya?.has('municipal')) out.push('municipal');
 
   // Un impuesto deshabilitado en Parámetros no pide retención.

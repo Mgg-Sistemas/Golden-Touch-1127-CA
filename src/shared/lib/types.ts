@@ -1290,6 +1290,10 @@ export interface ItemOrden {
   es_servicio?: boolean;
   /** SERVICIOS: categoría del servicio (RECARGA / MANTENIMIENTO / OTRO…). */
   categoria_servicio?: string | null;
+  /** Concepto fiscal elegido por renglón al solicitar el servicio. */
+  islr_concepto?: string | null;
+  islr_codigo?: string | null;
+  islr_sujeto?: number | null;
   /** SERVICIOS: equipo de Control de Maquinaria casado al servicio (cuando es MANTENIMIENTO). */
   equipo_id?: string | null;
   equipo_nombre?: string | null;

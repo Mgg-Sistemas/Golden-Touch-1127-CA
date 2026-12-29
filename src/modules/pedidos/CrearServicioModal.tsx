@@ -1,5 +1,5 @@
 import { CATEGORIA_SERVICIOS_TECNOLOGICOS, OPCIONES_SERVICIOS_TECNOLOGICOS, esCategoriaTecnologica, esTipoTecnologico, ERROR_TIPO_TECNOLOGICO } from './serviciosTecnologicos';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { SearchSelect, SearchCreateSelect } from '@/shared/ui/SearchSelect';
 import { toast } from '@/shared/ui/Toast';
@@ -17,6 +17,7 @@ import {
 import { listEquipos, type MaquinariaEquipo } from '@/modules/maquinaria/maquinariaEquipos.repository';
 import { TIPOS_MANTENIMIENTO } from '@/modules/maquinaria/maquinariaMant.repository';
 import { listProductos } from '@/modules/inventario/inventario.repository';
+import { reglasIslrServicio, resolverIslrServicio, SUJETOS_ISLR_SERVICIO, tasaIslrServicio } from '@/modules/retenciones/seleccionIslrServicioGt';
 import type { Producto } from '@/shared/lib/types';
 
 /**
@@ -63,6 +64,15 @@ export function CrearServicioModal({
   // Builder del ítem de servicio.
   const [categoria, setCategoria] = useState<string>(CATEGORIAS_SERVICIO[0]);
   const [servicio, setServicio] = useState('');
+  const [islrSujeto, setIslrSujeto] = useState<number | null>(null);
+  const [islrConcepto, setIslrConcepto] = useState('');
+  const idFiscal = useId();
+  const reglasIslr = useMemo(() => islrSujeto == null ? [] : reglasIslrServicio(islrSujeto), [islrSujeto]);
+  const reglaIslr = reglasIslr.find((regla) => regla.clave === islrConcepto);
+  const opcionesIslr = useMemo(() => reglasIslr.map((regla) => ({
+    value: regla.clave, label: regla.concepto,
+    hint: ['Art. ' + regla.articulo, regla.codigo, tasaIslrServicio(regla)].filter(Boolean).join(' · '),
+  })), [reglasIslr]);
   const [equipoId, setEquipoId] = useState('');
   const [tipoFiltro, setTipoFiltro] = useState('');   // filtro del selector de equipo por tipo (VEHÍCULO, MOTO…)
   const [electro, setElectro] = useState('');   // electrodoméstico (mantenimiento de electrodomésticos)
@@ -129,6 +139,7 @@ export function CrearServicioModal({
     const nom = servicio.trim();
     if (esCategoriaTecnologica(categoria) && !esTipoTecnologico(nom)) { toast(ERROR_TIPO_TECNOLOGICO, 'error'); return null; }
     if (!nom) { toast('Elige o escribe el servicio', 'error'); return null; }
+    if (!reglaIslr) { toast('Selecciona el tipo de proveedor previsto y el concepto de ISLR del servicio', 'error'); return null; }
     const gas = esRecargaGas(categoria, nom);
     const etq = etiquetasRecarga(categoria, nom);
     // En recargas la cantidad la dan los recipientes (bombonas/cisternas), no hay campo Cantidad.
@@ -161,6 +172,7 @@ export function CrearServicioModal({
       sku, nombre: nombreItem, cantidad: cant, precio: 0, comprar: true,
       unidad: medida.trim() || undefined,
       es_servicio: true, categoria_servicio: categoria,
+      islr_codigo: reglaIslr.codigo, islr_sujeto: reglaIslr.sujeto, islr_concepto: reglaIslr.clave,
       equipo_id: esMantenimiento ? equipoId : null,
       equipo_nombre: equipoNombre,
       bombonas: gas && bombonas ? Number(bombonas) : null,
@@ -176,7 +188,7 @@ export function CrearServicioModal({
     if (!it) return false;
     setItems((prev) => [...prev, it]);
     // Reset del builder (conserva la categoría para cargar varios del mismo tipo).
-    setServicio(''); setEquipoId(''); setElectro(''); setInsumoId(''); setSinInsumo(false); setCantidad('1'); setMedida(''); setBombonas(''); setKg('');
+    setServicio(''); setIslrConcepto(''); setEquipoId(''); setElectro(''); setInsumoId(''); setSinInsumo(false); setCantidad('1'); setMedida(''); setBombonas(''); setKg('');
     return true;
   }
 
@@ -278,7 +290,7 @@ export function CrearServicioModal({
             <div>
               <label className="label">Categoría</label>
               <select className="select" value={categoria}
-                onChange={(e) => { setCategoria(e.target.value); setServicio(''); setEquipoId(''); setElectro(''); }}>
+                onChange={(e) => { setCategoria(e.target.value); setServicio(''); setIslrConcepto(''); setEquipoId(''); setElectro(''); }}>
                 {categoriaOpts.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
@@ -290,6 +302,24 @@ export function CrearServicioModal({
                 : <SearchCreateSelect options={serviciosCat} value={servicio} onChange={setServicio}
                 placeholder={esMantenimiento ? 'Elige el tipo (caucho, repuesto, aceite, pintura…)' : 'Elige o escribe un servicio…'}
                 emptyText="Sin servicios en esta categoría" />}
+            </div>
+          </div>
+          <div className="form-grid">
+            <div>
+              <label className="label" htmlFor={idFiscal + '-sujeto'}>Tipo de proveedor previsto</label>
+              <select id={idFiscal + '-sujeto'} className="select" value={islrSujeto ?? ''}
+                onChange={(e) => { setIslrSujeto(e.target.value === '' ? null : Number(e.target.value)); setIslrConcepto(''); }}>
+                <option value="">Selecciona un tipo de proveedor</option>
+                {SUJETOS_ISLR_SERVICIO.map((sujeto, i) => <option key={sujeto} value={i}>{sujeto}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor={idFiscal + '-concepto'}>Concepto de ISLR</label>
+              <SearchSelect id={idFiscal + '-concepto'} options={opcionesIslr} value={islrConcepto} onChange={setIslrConcepto}
+                disabled={islrSujeto == null} placeholder="Busca por concepto o código SENIAT…" pageSize={12} />
+              {reglaIslr && <small className="muted" aria-live="polite">
+                {tasaIslrServicio(reglaIslr)}{reglaIslr.codigo && ' · Código SENIAT ' + reglaIslr.codigo}
+              </small>}
             </div>
           </div>
           {esMantenimiento && (
@@ -395,12 +425,16 @@ export function CrearServicioModal({
         {items.length > 0 && (
           <div className="table-wrap">
             <table className="table" style={{ fontSize: '.85rem' }}>
-              <thead><tr><th>Servicio</th><th>Categoría</th><th>Equipo</th><th>Insumo</th><th style={{ textAlign: 'right' }}>Cant.</th><th style={{ textAlign: 'right' }}>Bomb./Cist.</th><th style={{ textAlign: 'right' }}>KG/Lts</th><th>Medida</th><th></th></tr></thead>
+              <thead><tr><th>Servicio</th><th>Categoría</th><th>ISLR</th><th>Equipo</th><th>Insumo</th><th style={{ textAlign: 'right' }}>Cant.</th><th style={{ textAlign: 'right' }}>Bomb./Cist.</th><th style={{ textAlign: 'right' }}>KG/Lts</th><th>Medida</th><th></th></tr></thead>
               <tbody>
                 {items.map((it, i) => (
                   <tr key={it.sku}>
                     <td>{it.nombre}</td>
                     <td>{it.categoria_servicio || '—'}</td>
+                    <td>{(() => {
+                      const regla = resolverIslrServicio(it);
+                      return regla ? tasaIslrServicio(regla) + ' · Art. ' + regla.articulo : '—';
+                    })()}</td>
                     <td>{it.equipo_nombre || <span className="muted">—</span>}</td>
                     <td>{it.insumo_nombre || <span className="muted">—</span>}</td>
                     <td style={{ textAlign: 'right' }}>{it.cantidad}</td>

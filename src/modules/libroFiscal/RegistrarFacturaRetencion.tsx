@@ -1,3 +1,6 @@
+import { islrCatalogoParaPago } from '@/modules/pedidos/islrCatalogoPago';
+import { clasificacionesIslrDeOrden } from './semillasRetencion';
+import { baseIslrDeServicios } from '@/modules/retenciones/baseIslrServicios';
 import { TablaIslrModal } from '@/modules/retenciones/TablaIslrModal';
 import tablaIslr from '@/modules/retenciones/tablaIslrDecreto1808.json';
 /* ============================================================
@@ -134,6 +137,8 @@ export interface SemillaFactura {
   /** Base imponible sugerida (total sin IVA ni IGTF). */
   baseImponible?: number | null;
   baseIslrServicio?: number | null;
+  clasificacionesIslr?: ReturnType<typeof clasificacionesIslrDeOrden>;
+  precargarIslr?: boolean;
   /** Impuesto con el que arranca la primera línea (si se entra desde un botón de «Por realizar»). */
   tipoInicial?: TipoImpuesto;
   /** R10: retener después sobre esta factura ya registrada (desde «Facturas registradas»). */
@@ -232,6 +237,9 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
 
   const [direccion, setDireccion] = useState<DireccionRetencion>(OFRECER_DIRECCION ? (s.direccion ?? 'practicada') : 'practicada');
   const verProveedores = usePermissions().can('proveedores');
+  const [clasificacionesIslr, setClasificacionesIslr] = useState(s.clasificacionesIslr ?? []);
+  const [precargarIslr, setPrecargarIslr] = useState(s.precargarIslr ?? false);
+  const [baseIslrServicio, setBaseIslrServicio] = useState(s.baseIslrServicio);
   const [proveedorId, setProveedorId] = useState(s.contraparteId ?? '');
   const [contraparte, setContraparte] = useState(s.contraparteNombre ?? '');
   const [rif, setRif] = useState(s.contraparteRif ?? '');
@@ -506,6 +514,8 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
     tipo: TipoImpuesto,
     sujeto: SujetoRetenido,
     actividades: ActividadContraparte[] = actividadesProveedor,
+    selecciones = clasificacionesIslr,
+    puedePrecargar = precargarIslr,
   ): string {
     if (tipo === 'municipal') {
       const porActividad = conceptoIdParaActividadProveedor(cs, tipo, actividades);
@@ -518,7 +528,16 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
       if (generico) return generico.id;
     }
     if (tipo === 'islr') {
-      if (s.baseIslrServicio != null && s.baseIslrServicio > 0) {
+      if (selecciones.length) {
+        const seleccion = selecciones[0];
+        const indice = ['pn_no_residente', 'pn_residente', 'pj_no_domiciliada', 'pj_domiciliada'].indexOf(sujeto);
+        const regla = seleccion.concepto;
+        if (!puedePrecargar || selecciones.length !== 1 || seleccion.sujeto !== indice || !regla.codigo || typeof regla.tasa !== 'number') return '';
+        return candidatos.find((c) => c.codigo?.padStart(3, '0') === regla.codigo &&
+          c.porcentaje === regla.tasa && c.basePct === regla.base &&
+          c.aplicaSustraendo === (sujeto === 'pn_residente' && regla.sustraendoPnr === true))?.id ?? '';
+      }
+      if (baseIslrServicio != null && baseIslrServicio > 0) {
         const indice = ['pn_no_residente', 'pn_residente', 'pj_no_domiciliada', 'pj_domiciliada'].indexOf(sujeto);
         const referencia = tablaIslr.conceptos.find((fila) => fila.articulo === '9.11')?.sujetos[indice];
         const concepto = candidatos.find((c) => c.porcentaje === referencia?.tasa &&
@@ -570,13 +589,19 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
     const tipoSugerido: TipoImpuesto = prefPend
       ?? (puedePracticarEmpresa('islr', config) ? 'islr' : (puedePracticarEmpresa('municipal', config) ? 'municipal' : 'iva'));
     const sujetoSugerido = sugerirSujetoPorRif(provInfo.rif)?.sujeto ?? 'pj_domiciliada';
-    const conceptoSugerido = sugerirConceptoParaLinea(conceptos, tipoSugerido, sujetoSugerido);
+    const clasificaciones = clasificacionesIslrDeOrden(o);
+    const baseServicio = o ? baseIslrDeServicios(o, baseCalc) : null;
+    const precargar = o ? islrCatalogoParaPago(o).estado === 'tasa_plana' : false;
+    setClasificacionesIslr(clasificaciones);
+    setPrecargarIslr(precargar);
+    setBaseIslrServicio(baseServicio);
+    const conceptoSugerido = sugerirConceptoParaLinea(conceptos, tipoSugerido, sujetoSugerido, actividadesProveedor, clasificaciones, precargar);
 
     setLineas([nuevaLinea({
       tipo: tipoSugerido,
       sujeto: sujetoSugerido,
       conceptoId: conceptoSugerido,
-      baseStr: numeroATexto(baseCalc),
+      baseStr: numeroATexto((tipoSugerido === 'islr' ? baseServicio : null) ?? baseCalc),
       ivaStr: numeroATexto(ivaItem),
     })]);
 
@@ -1050,7 +1075,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
       if (cambioBase) {
         const bActual = nDec(l.baseStr);
         const eraAuto = !l.baseStr.trim() || bActual === 0 || Math.abs(bActual - prev.base) < 0.01;
-        if (eraAuto && baseNetaGravable > 0) nextBase = l.tipo === 'islr' && s.baseIslrServicio != null ? numeroATexto(s.baseIslrServicio) : sigBaseStr;
+        if (eraAuto && baseNetaGravable > 0) nextBase = l.tipo === 'islr' && baseIslrServicio != null ? numeroATexto(baseIslrServicio) : sigBaseStr;
       }
       if (l.tipo === 'iva' && cambioIva) {
         const iActual = nDec(l.ivaStr);
@@ -1059,7 +1084,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
       }
       return nextBase === l.baseStr && nextIva === l.ivaStr ? l : { ...l, baseStr: nextBase, ivaStr: nextIva };
     }));
-  }, [baseNetaGravable, ivaFacturaNum, s.baseIslrServicio]);
+  }, [baseNetaGravable, ivaFacturaNum, baseIslrServicio]);
 
   // Gobernanza estricta de Parámetros: en retenciones practicadas, los impuestos no autorizados se purgan con aviso explícito
   useEffect(() => {
@@ -1811,6 +1836,15 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
         </>
       )}>
       {dialogo}
+      {clasificacionesIslr.length > 0 && <section className="card" style={{ marginBottom: '.75rem' }}>
+        <strong>ISLR indicado en Compras</strong>
+        <ul>{clasificacionesIslr.map(({ sujeto, concepto }) => <li key={sujeto + ':' + concepto.articulo + ':' + concepto.concepto}>
+          {concepto.concepto} · {concepto.articulo}{concepto.codigo ? ' · SENIAT ' + concepto.codigo : ''} · {
+            typeof concepto.tasa === 'number' ? concepto.tasa + ' %' : concepto.tasa ?? 'No aplica'
+          }
+        </li>)}</ul>
+        {(!precargarIslr || clasificacionesIslr.length > 1) && <p className="muted">Revisa la base y el concepto de cada renglón antes de emitir la retención.</p>}
+      </section>}
       {error && <div className="card" style={{ borderColor: 'var(--danger)', marginBottom: '.75rem' }}><strong>Error:</strong> {error}</div>}
 
       {/* ── Cintillo de Empresa Receptora Responsable ── */}

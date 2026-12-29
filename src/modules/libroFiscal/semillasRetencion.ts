@@ -1,4 +1,6 @@
 import { baseIslrDeServicios } from '@/modules/retenciones/baseIslrServicios';
+import { islrCatalogoParaPago } from '@/modules/pedidos/islrCatalogoPago';
+import { resolverIslrServicio } from '@/modules/retenciones/seleccionIslrServicioGt';
 /* ============================================================
    Golden Touch · Retenciones · Semillas del registro
    Un único lugar donde se arma la semilla del modal. Antes estaba repetido
@@ -12,6 +14,25 @@ import type { ImpuestoPendiente } from '@/modules/retenciones/colaPorHacer';
 import type { FacturaDeOrigen } from './documentosOrigen.repository';
 import type { SemillaFactura } from './RegistrarFacturaRetencion';
 import type { SemillaRetencion } from './LibroFiscal';
+import type { Orden } from '@/shared/lib/types';
+
+export function clasificacionesIslrDeOrden(orden: Pick<Orden, 'items'> | null | undefined) {
+  const referencias = new Map<string, { sujeto: number; concepto: NonNullable<ReturnType<typeof resolverIslrServicio>> }>();
+  for (const renglon of orden?.items ?? []) {
+    if (renglon.comprar === false || renglon.islr_sujeto == null) continue;
+    const concepto = resolverIslrServicio(renglon);
+    if (concepto) {
+      referencias.set(renglon.islr_sujeto + ':' + concepto.articulo + ':' + concepto.concepto,
+        { sujeto: renglon.islr_sujeto, concepto });
+    }
+  }
+  return [...referencias.values()];
+}
+
+function baseIslrDeOrden(orden: Orden) {
+  return baseIslrDeServicios(orden, Math.max(0, orden.total - (orden.iva_monto ?? 0) - (orden.igtf_monto ?? 0)));
+}
+
 
 /** Factura del Buzón Móvil: se registra bajo la empresa de la factura. */
 export function semillaFacturaDesdeBuzon(fac: FacturaBuzon, contraparteId: string | null = null): SemillaFactura {
@@ -49,7 +70,9 @@ export function semillaFacturaDesdeOrdenArchivo(f: FacturaDeOrigen, item: Retenc
     moneda: o?.total_moneda === 'Bs' ? 'Bs' : 'USD',
     facturaTotal: o?.total ?? null,
     baseImponible: o ? Math.max(0, o.total - (o.iva_monto ?? 0) - (o.igtf_monto ?? 0)) : null,
-    baseIslrServicio: o ? baseIslrDeServicios(o, Math.max(0, o.total - (o.iva_monto ?? 0) - (o.igtf_monto ?? 0))) : null,
+    baseIslrServicio: o ? baseIslrDeOrden(o) : null,
+    clasificacionesIslr: clasificacionesIslrDeOrden(o),
+    precargarIslr: o ? islrCatalogoParaPago(o).estado === 'tasa_plana' : false,
     iva: o?.iva_monto ?? 0,
   };
 }
@@ -66,7 +89,9 @@ export function semillaFacturaDesdeOrden(item: RetencionItem): SemillaFactura {
     moneda: o?.total_moneda === 'Bs' ? 'Bs' : 'USD',
     facturaTotal: o?.total ?? null,
     baseImponible: o ? Math.max(0, o.total - (o.iva_monto ?? 0) - (o.igtf_monto ?? 0)) : null,
-    baseIslrServicio: o ? baseIslrDeServicios(o, Math.max(0, o.total - (o.iva_monto ?? 0) - (o.igtf_monto ?? 0))) : null,
+    baseIslrServicio: o ? baseIslrDeOrden(o) : null,
+    clasificacionesIslr: clasificacionesIslrDeOrden(o),
+    precargarIslr: o ? islrCatalogoParaPago(o).estado === 'tasa_plana' : false,
     iva: o?.iva_monto ?? 0,
     adjunto: o?.factura_recepcion_path ? {
       nombre: o.factura_recepcion_nombre || 'factura_recepcion',

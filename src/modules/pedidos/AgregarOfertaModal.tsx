@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { reglasIslrServicio, resolverIslrServicio, SUJETOS_ISLR_SERVICIO, tasaIslrServicio } from '@/modules/retenciones/seleccionIslrServicioGt';
 import { ivaDesdePorcentaje, porcentajeDesdeIva } from './impuestosOc';
 import { Modal } from '@/shared/ui/Modal';
 import { toast } from '@/shared/ui/Toast';
@@ -69,6 +70,39 @@ interface FormItem extends ItemOrden {
   precio_eur: number;      // Precio escrito por el proveedor si cotizó en € (vista original)
   marca: string;           // Marca ofertada para este producto (variante)
   modelo: string;          // Modelo ofertado
+}
+
+type ClasificacionIslr = Pick<ItemOrden, 'islr_codigo' | 'islr_sujeto' | 'islr_concepto'>;
+
+function IslrRenglonOferta({ item, onChange }: { item: FormItem; onChange: (patch: ClasificacionIslr) => void }) {
+  const id = useId();
+  const regla = resolverIslrServicio(item);
+  const reglas = useMemo(() => item.islr_sujeto == null ? [] : reglasIslrServicio(item.islr_sujeto), [item.islr_sujeto]);
+  const opciones = useMemo(() => reglas.map((fila) => ({
+    value: fila.clave, label: fila.concepto,
+    hint: ['Art. ' + fila.articulo, fila.codigo, tasaIslrServicio(fila)].filter(Boolean).join(' · '),
+  })), [reglas]);
+  return (
+    <details style={{ marginTop: '.25rem', fontSize: '.8rem' }}>
+      <summary style={{ cursor: 'pointer' }}>ISLR · {regla ? tasaIslrServicio(regla) + ' · Art. ' + regla.articulo : 'Sin clasificar'}</summary>
+      <div style={{ display: 'grid', gap: '.35rem', marginTop: '.35rem', minWidth: '13rem' }}>
+        <label className="label" htmlFor={id + '-sujeto'}>Tipo de proveedor</label>
+        <select id={id + '-sujeto'} className="select" value={item.islr_sujeto ?? ''} onChange={(e) => {
+          onChange({ islr_sujeto: e.target.value === '' ? null : Number(e.target.value), islr_concepto: null, islr_codigo: null });
+        }}>
+          <option value="">Selecciona un tipo de proveedor</option>
+          {SUJETOS_ISLR_SERVICIO.map((sujeto, i) => <option key={sujeto} value={i}>{sujeto}</option>)}
+        </select>
+        <label className="label" htmlFor={id + '-concepto'}>Concepto de ISLR</label>
+        <SearchSelect id={id + '-concepto'} options={opciones} value={item.islr_concepto ?? ''}
+          disabled={item.islr_sujeto == null} placeholder="Busca concepto o código SENIAT…" pageSize={12}
+          onChange={(clave) => {
+            const fila = reglas.find((opcion) => opcion.clave === clave);
+            onChange({ islr_concepto: fila?.clave ?? null, islr_codigo: fila?.codigo ?? null });
+          }} />
+      </div>
+    </details>
+  );
 }
 
 let _ofertaUidSeq = 0;
@@ -586,7 +620,7 @@ export function AgregarOfertaModal({
   const diferencia = tieneUsd ? precioTotal - totalUsd : 0;
   const ahorroPct = tieneUsd && precioTotal > 0 ? (diferencia / precioTotal) * 100 : 0;
 
-  function updateItem(idx: number, patch: Partial<Pick<FormItem, 'cantidad' | 'precio' | 'precio_usd' | 'precio_eur' | 'marca' | 'modelo' | 'exento' | 'unidad'>>) {
+  function updateItem(idx: number, patch: Partial<Pick<FormItem, 'cantidad' | 'precio' | 'precio_usd' | 'precio_eur' | 'marca' | 'modelo' | 'exento' | 'unidad' | keyof ClasificacionIslr>>) {
     setItems((prev) => prev.map((it, k) => {
       if (k !== idx) return it;
       const next = { ...it, ...patch };
@@ -1222,6 +1256,9 @@ export function AgregarOfertaModal({
                         <div className="muted" style={{ fontSize: '.72rem' }}>
                           {[it.categoria_servicio && `🗂 ${it.categoria_servicio}`, it.equipo_nombre && `🚜 ${it.equipo_nombre}`].filter(Boolean).join(' · ')}
                         </div>
+                      )}
+                      {(it.es_servicio === true || (it.es_servicio !== false && orden.tipo === 'servicio' && !esPiezaMaquinaria(it) && !it.productoId)) && (
+                        <IslrRenglonOferta item={it} onChange={(patch) => updateItem(idx, patch)} />
                       )}
                       {!esVariante && (it.bombonas || it.kg_recarga) && (() => {
                         const agua = esRecargaAgua(it.categoria_servicio, it.nombre);

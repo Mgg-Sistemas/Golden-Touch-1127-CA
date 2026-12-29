@@ -1,4 +1,5 @@
 import { TablaIslrModal } from '@/modules/retenciones/TablaIslrModal';
+import { islrCatalogoParaPago } from './islrCatalogoPago';
 import { baseIslrDeServicios, tieneServiciosIslr } from '@/modules/retenciones/baseIslrServicios';
 import { CargaEnLinea, CargaFilas, CargaModulo } from '@/shared/ui/CargaModulo';
 import { SelectorRetiroMotorizado, type RetiroMotorizado } from './retiroMotorizado';
@@ -2181,7 +2182,19 @@ function MetodoPagoModal({
   const [retencionMomento, setRetencionMomento] = useState<RetencionMomento | null>(orden.retencion_momento ?? null);
   // Retenciones por tipo (03/11/2026): IVA, ISLR, ISAE, IGTF con % o monto. No tocan el total
   // de la OC: neto a pagar = total − retenciones (ver retencionesCompras.ts).
-  const [retUi, setRetUi] = useState<RetencionesUi>(() => uiInicialRetenciones(orden as Orden & CamposRetencionesCompras));
+  const islrCatalogo = useMemo(() => islrCatalogoParaPago(orden), [orden]);
+  const islrEditado = useRef(false);
+  const datosIslrOrden = orden as Orden & CamposRetencionesCompras;
+  const [retUi, setRetUi] = useState<RetencionesUi>(() => {
+    const inicial = uiInicialRetenciones(datosIslrOrden);
+    if (inicial.islr.activa) return inicial;
+    if (islrCatalogo.estado === 'tasa_plana') {
+      inicial.islr = { activa: islrCatalogo.porcentaje > 0, pct: String(islrCatalogo.porcentaje), monto: '', manual: false };
+    } else {
+      inicial.islr.pct = '';
+    }
+    return inicial;
+  });
   // 08/11/2026: en qué moneda se paga cada impuesto ($ por defecto). Los que van en Bs
   // salen SOLO en Tesorería («Pago de impuestos en Bs»), no en el mensaje de WhatsApp.
   const [impMoneda, setImpMoneda] = useState<Record<ImpuestoPago, MonedaImpuesto>>(() => {
@@ -2190,6 +2203,7 @@ function MetodoPagoModal({
     return out;
   });
   function setRetTipo(t: TipoRetencion, patch: Partial<RetencionesUi[TipoRetencion]>) {
+    if (t === 'islr') islrEditado.current = true;
     setRetUi((u) => ({ ...u, [t]: { ...u[t], ...patch } }));
   }
   // OC por factura: con IVA (suma al total) o sin IVA. El % arranca en 16 (general) pero
@@ -2294,6 +2308,10 @@ function MetodoPagoModal({
   const baseRetencion = baseGravada > 0 ? baseGravada : (exentoOrden > 0 ? 0 : baseNum);
   const baseIslr = baseIslrDeServicios(orden, Math.max(0, baseNum - descuentoMonto - (ivaIncluido ? ivaMonto : 0)));
   const retenciones = calcularRetencionesCompras(retUi, { baseImponible: baseRetencion, baseIslr, iva: ivaMonto, igtf: igtfMonto });
+  const islrPctGuardado = Number(datosIslrOrden.retencion_islr_pct);
+  if (!islrEditado.current && retUi.islr.manual && retenciones.islr.monto > 0 && islrPctGuardado > 0) {
+    retenciones.islr.pct = islrPctGuardado;
+  }
   const retTotal = usaRetenciones ? retenciones.total : 0;
   const netoCompras = netoAPagarCompras(totalFinal, retTotal);
   // Lo que paga Tesorería: el neto si se retiene ANTES; el total si es DESPUÉS.
@@ -2619,6 +2637,21 @@ function MetodoPagoModal({
           <div style={{ marginTop: '.6rem', borderTop: '1px dashed var(--border)', paddingTop: '.6rem' }}>
             {/* 01/11/2026: la retención es opcional; se puede mandar a pagar sin marcar nada. */}
             <div className="muted" style={{ fontSize: '.74rem', marginBottom: '.4rem' }}>Retención{momentoActivo && <> · ¿cuándo se retiene? (opcional)</>}</div>
+            {islrCatalogo.estado === 'tasa_plana' && (
+              <p className="muted" style={{ margin: '0 0 .5rem', fontSize: '.78rem' }}>
+                ISLR del catálogo · {pctTexto(islrCatalogo.porcentaje)} sobre la base de los servicios
+                {islrCatalogo.codigos.length > 0 && <> · SENIAT {islrCatalogo.codigos.join(', ')}</>}
+                {Number(datosIslrOrden.retencion_islr_monto) > 0 && '. Se precargó el importe registrado.'}
+              </p>
+            )}
+            {islrCatalogo.estado === 'no_aplica' && (
+              <p className="muted" style={{ margin: '0 0 .5rem', fontSize: '.78rem' }}>ISLR del catálogo · No aplica a los servicios seleccionados.</p>
+            )}
+            {islrCatalogo.estado === 'revisar' && (
+              <p className="badge warning" style={{ display: 'block', margin: '0 0 .5rem' }}>
+                ISLR · {islrCatalogo.motivo} Confirma el cálculo en Retenciones.
+              </p>
+            )}
             {momentoActivo ? (
             <div style={{ display: 'grid', gap: '.35rem' }}>
               <label style={{ display: 'flex', alignItems: 'flex-start', gap: '.5rem', cursor: 'pointer', fontSize: '.86rem' }}>
@@ -2692,7 +2725,7 @@ function MetodoPagoModal({
                           <input className="input mono" type="number" min={0} max={100} step="any"
                             value={u.manual ? String(l.pct) : u.pct}
                             onChange={(e) => setRetTipo(t, { pct: e.target.value, manual: false, activa: true })}
-                            title={`Porcentaje (${info.pctDefault}% sugerido)`}
+                            title={t === 'islr' ? 'Porcentaje del ISLR' : `Porcentaje (${info.pctDefault}% sugerido)`}
                             style={{ width: 62, textAlign: 'right', padding: '.15rem .3rem', height: 'auto' }} />
                           <span>%</span>
                           <input className="input mono" type="number" min={0} step="any"
