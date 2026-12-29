@@ -1,5 +1,5 @@
 import { TablaIslrModal } from '@/modules/retenciones/TablaIslrModal';
-import { baseIslrDeServicios, tieneServiciosIslr } from '@/modules/retenciones/baseIslrServicios';
+import { baseIslrDeServicios, errorIslrObligatorio, tieneServiciosIslr } from '@/modules/retenciones/baseIslrServicios';
 import { CargaEnLinea, CargaFilas, CargaModulo } from '@/shared/ui/CargaModulo';
 import { SelectorRetiroMotorizado, type RetiroMotorizado } from './retiroMotorizado';
 import { Quien } from '@/shared/ui/Quien';
@@ -2172,7 +2172,7 @@ function MetodoPagoModal({
   const esContraEntrega = orden.condiciones_pago === 'contra_entrega';
   const [notaEntrega, setNotaEntrega] = useState(false);
   // Soporte: Nota de entrega → directo a Tesorería. Factura → además pasa por Retenciones.
-  const [comprobanteTipo, setComprobanteTipo] = useState<'nota_entrega' | 'factura'>(orden.comprobante_tipo ?? 'nota_entrega');
+  const [comprobanteTipo, setComprobanteTipo] = useState<'nota_entrega' | 'factura'>(() => tieneServiciosIslr(orden) ? 'factura' : (orden.comprobante_tipo ?? 'nota_entrega'));
   const [retencionModo, setRetencionModo] = useState<'se_paga_despues' | 'completo_reembolso'>(orden.retencion_modo ?? 'se_paga_despues');
   // Nuevo flujo (interruptor compras_retencion_momento): con factura se marca si se retiene
   // ANTES de pagar (va primero a Retenciones; Tesorería paga el neto → el monto BAJA) o
@@ -2181,7 +2181,8 @@ function MetodoPagoModal({
   // antes): la pregunta vieja «Se paga después / completo y se reembolsa» salía como una
   // segunda retención. Como la retención es opcional, no frena a las pendientes.
   const momentoDesde = useInterruptorDesde(INTERRUPTOR_RETENCION_MOMENTO);
-  const momentoActivo = !!momentoDesde;
+  const islrObligatorio = tieneServiciosIslr(orden);
+  const momentoActivo = !!momentoDesde || islrObligatorio;
   const [retencionMomento, setRetencionMomento] = useState<RetencionMomento | null>(orden.retencion_momento ?? null);
   // Retenciones por tipo (03/11/2026): IVA, ISLR, ISAE, IGTF con % o monto. No tocan el total
   // de la OC: neto a pagar = total − retenciones (ver retencionesCompras.ts).
@@ -2380,6 +2381,12 @@ function MetodoPagoModal({
     if (esMultipago && hayMontos && !repartoOk) {
       setError(`El reparto por moneda (${mm(sumMontos)}) debe sumar lo que se paga (${mm(aPagarCompras)}).`); return;
     }
+    const errIslr = errorIslrObligatorio(orden, {
+      factura: comprobanteTipo === 'factura',
+      momento: retencionMomento,
+      montoIslr: retenciones.islr.monto,
+    });
+    if (errIslr) { setError(errIslr); return; }
     if (usaRetenciones) {
       const errRet = errorRetencionesCompras(totalFinal, retTotal);
       if (errRet) { setError(errRet); return; }
@@ -2622,7 +2629,7 @@ function MetodoPagoModal({
         {comprobanteTipo === 'factura' && (
           <div style={{ marginTop: '.6rem', borderTop: '1px dashed var(--border)', paddingTop: '.6rem' }}>
             {/* 01/11/2026: la retención es opcional; se puede mandar a pagar sin marcar nada. */}
-            <div className="muted" style={{ fontSize: '.74rem', marginBottom: '.4rem' }}>Retención{momentoActivo && <> · ¿cuándo se retiene? (opcional)</>}</div>
+            <div className="muted" style={{ fontSize: '.74rem', marginBottom: '.4rem' }}>Retención{momentoActivo && <> · ¿cuándo se retiene? {islrObligatorio ? '(ISLR obligatorio)' : '(opcional)'}</>}</div>
             {momentoActivo ? (
             <div style={{ display: 'grid', gap: '.35rem' }}>
               <label style={{ display: 'flex', alignItems: 'flex-start', gap: '.5rem', cursor: 'pointer', fontSize: '.86rem' }}>
