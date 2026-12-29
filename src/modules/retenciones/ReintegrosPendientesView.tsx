@@ -1,4 +1,4 @@
-import { VerAvisoReintegroProveedor } from './AvisoReintegroProveedor';
+import { estadoAvisoReintegro, RegistrarAvisoReintegroProveedor, VerAvisoReintegroProveedor } from './AvisoReintegroProveedor';
 import { MensajeCobroReintegroModal } from './MensajeCobroReintegroModal';
 /* ============================================================
    Golden Touch · Retenciones · Devoluciones Pendientes (Reintegros Post-Pago)
@@ -50,7 +50,7 @@ export interface ReintegrosPendientesViewProps {
   canWrite: boolean;
   actorName?: string | null;
   tesoreria?: boolean;
-  puedeRegistrarIngreso?: boolean;
+  puedeRegistrarRecepcion?: boolean;
   todasEmpresas?: boolean;
   estadoInicial?: EstadoReintegro | 'todas';
 }
@@ -71,7 +71,7 @@ export async function cargarResumenReintegrosPendientes(): Promise<ReintegroPend
 export function ReintegrosPendientesView({
   empresaId,
   empresaNombre,
-  canWrite, tesoreria = false, puedeRegistrarIngreso = tesoreria && canWrite, todasEmpresas = false, estadoInicial = 'esperando_reintegro',
+  canWrite, tesoreria = false, puedeRegistrarRecepcion = false, todasEmpresas = false, estadoInicial = 'esperando_reintegro',
 }: ReintegrosPendientesViewProps) {
   const [cargando, setCargando] = useState(true);
   const [filas, setFilas] = useState<ReintegroItemFila[]>([]);
@@ -83,6 +83,7 @@ export function ReintegrosPendientesView({
   // Modal para registrar reintegro
   const [detalleId, setDetalleId] = useState<string | null>(null);
   const detalleItem = filas.find((r) => r.id === detalleId) ?? null;
+  const [recepcionItem, setRecepcionItem] = useState<ReintegroItemFila | null>(null);
   const [modalItem, setModalItem] = useState<ReintegroItemFila | null>(null);
   const [cobroItem, setCobroItem] = useState<ReintegroItemFila | null>(null);
   const [errorCarga, setErrorCarga] = useState('');
@@ -478,19 +479,19 @@ export function ReintegrosPendientesView({
                     <td style={{ padding: '.55rem .75rem', textAlign: 'center', verticalAlign: 'middle' }}>
                       {esPendiente ? (
                         <span style={{ fontSize: '.74rem', color: '#f59e0b', background: 'rgba(245, 158, 11, 0.1)', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
-                          {item.avisoCompras ? 'Por confirmar' : 'Esperando'}
+                          {estadoAvisoReintegro(item.avisoCompras)}
                         </span>
                       ) : item.estado === 'por_verificar' ? <span className="badge warning">Histórico por verificar</span> : (
                         <div>
                           <span style={{ fontSize: '.74rem', color: '#22c55e', background: 'rgba(34, 197, 94, 0.1)', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
                             Reintegrado
                           </span>
-                          {item.referencia && (
+                          {tesoreria && item.referencia && (
                             <div style={{ fontSize: '.68rem', color: '#94a3b8', marginTop: '.2rem' }}>
                               Ref: <span className="mono">{item.referencia}</span>
                             </div>
                           )}
-                          {item.fechaReintegro && <small className="muted">Ingreso: {item.fechaReintegro}{item.cuenta ? ` · Cuenta: ${item.cuenta}` : ''}</small>}
+                          {item.fechaReintegro && <small className="muted">Ingreso: {item.fechaReintegro}{tesoreria && item.cuenta ? ` · Cuenta: ${item.cuenta}` : ''}</small>}
                         </div>
                       )}
                       {item.avisoCompras && <VerAvisoReintegroProveedor aviso={item.avisoCompras} />}
@@ -498,7 +499,12 @@ export function ReintegrosPendientesView({
 
                     <td style={{ padding: '.55rem .75rem', textAlign: 'right', verticalAlign: 'middle' }}>
                       <div style={{ display: 'flex', gap: '.35rem', justifyContent: 'flex-end', alignItems: 'center', flexWrap: esPendiente ? 'nowrap' : 'wrap' }}>
-                        {puedeRegistrarIngreso && item.estado !== 'reintegrado' && (
+                        {puedeRegistrarRecepcion && esPendiente && (!item.avisoCompras || item.avisoCompras.recibido === false) && (
+                          <button type="button" className="btn btn-xs btn-primary" onClick={() => setRecepcionItem(item)}>
+                            Registrar recepción
+                          </button>
+                        )}
+                        {tesoreria && canWrite && item.estado !== 'reintegrado' && (
                           <button
                             type="button"
                             className="btn btn-xs btn-primary"
@@ -519,7 +525,7 @@ export function ReintegrosPendientesView({
                             {item.soportes?.length ? 'Ver soporte ' + (indice + 1) : 'Ver comprobante'}
                           </button>
                         ))}
-                        {esPendiente && !item.avisoCompras && <button
+                        {esPendiente && (!item.avisoCompras || item.avisoCompras.recibido === false) && <button
                           type="button"
                           className="btn btn-xs btn-ghost"
                           style={{ minHeight: 28, padding: '3px 9px', whiteSpace: 'nowrap' }}
@@ -549,8 +555,8 @@ export function ReintegrosPendientesView({
           <dt>Emisión</dt><dd>{detalleItem.fechaEmision || '—'}</dd>
           <dt>Importe por recuperar</dt><dd>{bs(detalleItem.montoBs)}</dd>
           <dt>Fecha del ingreso</dt><dd>{detalleItem.fechaReintegro || 'Todavía sin ingreso confirmado'}</dd>
-          <dt>Cuenta</dt><dd>{detalleItem.cuenta || detalleItem.cuentaBanco || '—'}</dd>
-          <dt>Referencia</dt><dd>{detalleItem.referencia || '—'}</dd>
+          {tesoreria && <><dt>Cuenta</dt><dd>{detalleItem.cuenta || detalleItem.cuentaBanco || '—'}</dd>
+          <dt>Referencia</dt><dd>{detalleItem.referencia || '—'}</dd></>}
           <dt>Nota</dt><dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{detalleItem.nota || '—'}</dd>
         </dl>
         <p className="muted">Esta consulta está disponible en Retenciones. Tesorería registra y confirma la recepción del dinero; consultar este detalle no registra un ingreso.</p>
@@ -566,6 +572,11 @@ export function ReintegrosPendientesView({
           diasEspera: cobroItem.diasEspera,
         }}
         onClose={() => setCobroItem(null)}
+      />}
+      {recepcionItem && <RegistrarAvisoReintegroProveedor
+        id={recepcionItem.id} proveedor={recepcionItem.proveedor} monto={bs(recepcionItem.montoBs)}
+        onClose={() => setRecepcionItem(null)}
+        onSaved={() => { setRecepcionItem(null); void cargarDatos(); }}
       />}
       {modalItem && <CobrarReintegroRetencion item={modalItem} onClose={() => setModalItem(null)} onSaved={() => cargarDatos()} />}
     </div>

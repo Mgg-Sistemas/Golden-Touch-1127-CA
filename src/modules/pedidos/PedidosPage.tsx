@@ -1292,7 +1292,7 @@ export function PedidosPage() {
       {/* Modal: reporte «Compras por estado» (PDF/Imprimir · Excel · WhatsApp) */}
       {reporteComprasOpen && <ReporteComprasModal onClose={() => setReporteComprasOpen(false)} />}
       {tablaIslrServiciosOpen && <TablaIslrModal onClose={() => setTablaIslrServiciosOpen(false)} />}
-      {reporteReintegrosOpen && (canManageProcurement || can('compras', 'lectura')) && <ReporteReintegrosCompras onClose={() => setReporteReintegrosOpen(false)} />}
+      {reporteReintegrosOpen && (canManageProcurement || can('compras', 'lectura')) && <ReporteReintegrosCompras puedeRegistrar={canManageProcurement} onClose={() => setReporteReintegrosOpen(false)} />}
       {reporteMoldeableOpen && <ExportarComprasModal onClose={() => setReporteMoldeableOpen(false)} onCierreDiario={() => { setReporteMoldeableOpen(false); setCierreDiarioOpen(true); }} />}
       {/* Modal: «Cierre diario» (resumen por período · PDF/Imprimir · Excel · WhatsApp) */}
       {cierreDiarioOpen && <CierreDiarioModal onClose={() => setCierreDiarioOpen(false)} />}

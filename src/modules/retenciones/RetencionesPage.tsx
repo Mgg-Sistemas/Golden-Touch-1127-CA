@@ -735,7 +735,7 @@ export function RetencionesPage() {
           empresaId={empresaId}
           empresaNombre={empresaActual?.nombre}
           canWrite={canWrite}
-          puedeRegistrarIngreso={can('tesoreria', 'escritura')}
+          puedeRegistrarRecepcion={canWrite && empresaId === 'empresa-golden-touch'}
           actorName={actorName}
         />
       )}
