@@ -464,7 +464,7 @@ export function TesoreriaPage({ movil = false }: { movil?: boolean }) {
       )}
 
       {vista === 'tasas' && <TasasView />}
-      <ReintegrosRetencionesAcceso canWrite={canWrite} />
+      <ReintegrosRetencionesAcceso canWrite={canWrite} soloValidados />
 
       {!movil && vista === 'tesoreria' && (
       <>
