@@ -16,8 +16,10 @@ export function ReintegrosRetencionesAcceso({ canWrite = false, conciliacion = f
     let pendientesFiscales = supabase.from(TABLA_REINTEGROS_RETENCIONES)
       .select('id', { count: 'exact', head: true }).eq('estado', 'pendiente').gt('monto_bs', 0);
     if (soloValidados) {
-      pendientesFiscales = pendientesFiscales.not('aviso_compras', 'is', null)
-        .or('aviso_compras->>recibido.eq.true,aviso_compras->>recibido.is.null');
+      pendientesFiscales = pendientesFiscales.or([
+        'and(aviso_compras.not.is.null,or(aviso_compras->>recibido.eq.true,aviso_compras->>recibido.is.null))',
+        'and(documento_id.not.is.null,orden_id.is.null,or(datos->>codigoOc.is.null,datos->>codigoOc.eq.""))',
+      ].join(','));
     }
     const [retenciones, compras] = await Promise.all([
       pendientesFiscales,
@@ -35,7 +37,7 @@ export function ReintegrosRetencionesAcceso({ canWrite = false, conciliacion = f
   const cerrar = () => { setAbierto(false); void cargarPendientes(); };
 
   return <>
-    <button type="button" className="btn btn-ghost" title={soloValidados ? "Reintegros validados pendientes de confirmación en Tesorería" : undefined} onClick={() => {
+    <button type="button" className="btn btn-ghost" title={soloValidados ? "Reintegros pendientes visibles en Tesorería" : undefined} onClick={() => {
       setVista(!soloValidados && !pendientesRetenciones && pendientesCompras ? 'compras' : 'retenciones');
       setAbierto(true);
     }}>
