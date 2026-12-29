@@ -495,14 +495,34 @@ export function PedidosPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
     const id = searchParams.get('detalle');
-    if (!id || !ordenes.length) return;
-    if (ordenes.some((o) => o.id === id)) {
-      setModal({ kind: 'detail', ordenId: id });
+    if (!id || loading) return;
+    const limpiar = () => {
       const next = new URLSearchParams(searchParams);
       next.delete('detalle');
       setSearchParams(next, { replace: true });
+    };
+    if (ordenes.some((o) => o.id === id)) {
+      setModal({ kind: 'detail', ordenId: id });
+      limpiar();
+      return;
     }
-  }, [ordenes, searchParams, setSearchParams]);
+    let vigente = true;
+    void getOrdenById(id).then((orden) => {
+      if (!vigente) return;
+      if (orden) {
+        setOrdenes((previas) => previas.some((o) => o.id === id) ? previas : [...previas, orden]);
+        setModal({ kind: 'detail', ordenId: id });
+      } else {
+        toast('La orden no está disponible.', 'warning');
+      }
+      limpiar();
+    }).catch(() => {
+      if (!vigente) return;
+      toast('No se pudo abrir la orden.', 'error');
+      limpiar();
+    });
+    return () => { vigente = false; };
+  }, [loading, ordenes, searchParams, setSearchParams]);
 
   // Pre-filtrar por estado desde la URL (?estado=pendiente), p. ej. al venir de la
   // tarjeta "Órdenes pendientes" del Dashboard. Pasa a vista Lista y aplica el filtro.
