@@ -85,11 +85,12 @@ describe('construirColaPorHacer · Rediseño de Retenciones (Etapa 1)', () => {
   describe('Regla estricta: Sin archivo adjunto no hay retención', () => {
     it('excluye órdenes que no tienen archivo de factura adjunto', () => {
       const sinArchivo: RetencionItem = {
-        orden: mockOrden('oc-sin-archivo', { factura_recepcion_path: null }),
+        orden: mockOrden('oc-sin-archivo', { tipo: 'servicio', factura_recepcion_path: null }),
         proveedorNombre: 'Proveedor Sin Archivo',
       };
       const conArchivo: RetencionItem = {
         orden: mockOrden('oc-con-archivo', {
+          tipo: 'servicio',
           factura_recepcion_path: 'oc-con-archivo/factura-recepcion-f.pdf',
           factura_recepcion_nombre: 'f.pdf',
         }),

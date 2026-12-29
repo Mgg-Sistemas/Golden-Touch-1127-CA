@@ -287,7 +287,7 @@ export function textoOrdenPagar(
   o: Orden, proveedor: Proveedor | null, personas?: Map<string, string>, tasaUsd?: number | null,
   /** 04/11/2026: las cotizaciones de la solicitud, como en el aviso de aprobación. */
   cotizaciones?: { ofertas: OfertaProveedor[]; nombreProveedor: (proveedorId: string) => string | null | undefined },
-  opts?: { version?: VersionWhatsappPagar; solicitudCodigo?: string | null },
+  opts?: { version?: VersionWhatsappPagar; solicitudCodigo?: string | null; islrFiscalBs?: number },
 ): string {
   const L: string[] = [];
   const version: VersionWhatsappPagar = opts?.version ?? 'larga';
@@ -367,7 +367,7 @@ export function textoOrdenPagar(
   const ret = leerRetencionesCompras(o as Orden & CamposRetencionesCompras);
   if (ret && !esCredito) {
     for (const r of lineasRetencion(ret)) {
-      L.push(`🔻 *Retención ${r.corta}${r.pct > 0 ? ` (${pctTexto(r.pct)})` : ''}:* −${monto(r.monto, moneda)}${conBs(r.monto)}`);
+      L.push(`🔻 *Retención ${r.corta}${r.pct > 0 ? ` (${pctTexto(r.pct)})` : ''}:* −${monto(r.monto, moneda)}${r.tipo === 'islr' && opts?.islrFiscalBs != null && !soloDivisa && moneda !== 'Bs' ? ' · Bs ' + num(opts.islrFiscalBs) : conBs(r.monto)}`);
     }
     if (ret.momento === 'antes_de_pagar') {
       const neto = netoAPagarCompras(totalOrden, ret.total);

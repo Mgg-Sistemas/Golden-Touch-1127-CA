@@ -1,3 +1,4 @@
+import { baseIslrDeServicios } from '@/modules/retenciones/baseIslrServicios';
 import { useEffect, useRef, useState } from 'react';
 import { ivaDesdePorcentaje, porcentajeDesdeIva } from './impuestosOc';
 import { Modal } from '@/shared/ui/Modal';
@@ -155,7 +156,9 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
   }
 
   const totalNuevo = Math.max(0, r2(baseNueva + ivaSuma + igtfMonto));
+  const baseIslr = baseIslrDeServicios({ tipo: o.tipo, items }, baseNueva);
   const retenciones = calcularRetencionesCompras(retUi, {
+    baseIslr,
     baseImponible: baseNueva,
     iva: ivaMonto,
     igtf: igtfMonto,
@@ -375,7 +378,7 @@ export function EditarPreciosOcModal({ orden: o, actor, onClose, onSaved }: {
           {retencionMomento && (
             <div style={{ marginTop: '.35rem', border: '1px solid var(--border)', borderRadius: 8, padding: '.5rem .65rem', background: 'var(--bg-2)' }}>
               <div style={{ fontWeight: 700, fontSize: '.84rem', marginBottom: '.3rem' }}>¿Qué se retiene?</div>
-              {TIPOS_RETENCION.map((t) => {
+              {TIPOS_RETENCION.filter((t) => t !== 'islr' || baseIslr > 0).map((t) => {
                 const info = RETENCION_INFO[t];
                 const u = retUi[t];
                 const base = t === 'iva' ? ivaMonto : t === 'igtf' ? igtfMonto : baseNueva;

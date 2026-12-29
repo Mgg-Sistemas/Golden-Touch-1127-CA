@@ -1,3 +1,5 @@
+import { TablaIslrModal } from '@/modules/retenciones/TablaIslrModal';
+import { baseIslrDeServicios, tieneServiciosIslr } from '@/modules/retenciones/baseIslrServicios';
 import { CargaEnLinea, CargaFilas, CargaModulo } from '@/shared/ui/CargaModulo';
 import { SelectorRetiroMotorizado, type RetiroMotorizado } from './retiroMotorizado';
 import { Quien } from '@/shared/ui/Quien';
@@ -2141,6 +2143,7 @@ function MetodoPagoModal({
       : [{ metodo: 'divisas_efectivo', moneda: monedaPorMetodo('divisas_efectivo'), monto: 0 }],
   );
   const [saving, setSaving] = useState(false);
+  const [tablaIslrPago, setTablaIslrPago] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // 04/11/2026 · Segmento DELIVERY: quién entrega la OC una vez pagada (solo productos).
   // Los servicios no se entregan y la contra entrega ya llegó (se recibió antes de pagar).
@@ -2289,7 +2292,8 @@ function MetodoPagoModal({
   // factura; ISLR/ISAE → base gravada neta (sin IVA ni exentos); IGTF → IGTF de la orden.
   const usaRetenciones = momentoActivo && comprobanteTipo === 'factura' && !!retencionMomento;
   const baseRetencion = baseGravada > 0 ? baseGravada : (exentoOrden > 0 ? 0 : baseNum);
-  const retenciones = calcularRetencionesCompras(retUi, { baseImponible: baseRetencion, iva: ivaMonto, igtf: igtfMonto });
+  const baseIslr = baseIslrDeServicios(orden, Math.max(0, baseNum - descuentoMonto));
+  const retenciones = calcularRetencionesCompras(retUi, { baseImponible: baseRetencion, baseIslr, iva: ivaMonto, igtf: igtfMonto });
   const retTotal = usaRetenciones ? retenciones.total : 0;
   const netoCompras = netoAPagarCompras(totalFinal, retTotal);
   // Lo que paga Tesorería: el neto si se retiene ANTES; el total si es DESPUÉS.
@@ -2672,7 +2676,8 @@ function MetodoPagoModal({
                       </div>
                     )}
                   </div>
-                  {TIPOS_RETENCION.map((t) => {
+                  {baseIslr > 0 && <button type="button" className="btn btn-xs btn-ghost" onClick={() => setTablaIslrPago(true)}>Consultar tabla ISLR</button>}
+                {TIPOS_RETENCION.filter((t) => t !== 'islr' || baseIslr > 0).map((t) => {
                     const info = RETENCION_INFO[t];
                     const u = retUi[t];
                     const base = t === 'iva' ? ivaMonto : t === 'igtf' ? igtfMonto : baseRetencion;
@@ -2917,7 +2922,8 @@ function MetodoPagoModal({
       <small className="muted" style={{ display: 'block', marginTop: '.4rem' }}>
         Si el método es <strong>en efectivo</strong> (divisas o Bs), en Tesorería <strong>no se exigirá comprobante</strong>.
       </small>
-    </Modal>
+      {tablaIslrPago && <TablaIslrModal valorUt={0} onClose={() => setTablaIslrPago(false)} />}
+</Modal>
   );
 }
 
@@ -4223,6 +4229,16 @@ function OrdenDetailModal({
         <div className="k">Código</div>
         <div className="v mono">{o.codigo}</div>
       </div>
+      {canManageProcurement && tieneServiciosIslr(o) && o.oc_codigo && (
+        <div className="detail-row">
+          <div className="k">Retención de ISLR</div>
+          <div className="v">
+            <Link className="btn btn-sm btn-ghost" to="/app/retenciones" state={{ ordenIslr: o.id, retenciones: { vista: 'pendientes' } }}>
+              Consultar ISLR del servicio
+            </Link>
+          </div>
+        </div>
+      )}
       <div className="detail-row">
         <div className="k">Estado</div>
         <div className="v">

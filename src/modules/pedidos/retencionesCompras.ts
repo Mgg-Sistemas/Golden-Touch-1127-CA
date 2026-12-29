@@ -41,11 +41,13 @@ const clampPct = (n: number): number => Math.max(0, Math.min(100, r2(n)));
 export interface BasesRetencion {
   /** Base imponible: subtotal SIN IVA ni IGTF. */
   baseImponible: number;
+  baseIslr?: number;
   iva: number;
   igtf: number;
 }
 
 export function baseDeRetencion(tipo: TipoRetencion, b: BasesRetencion): number {
+  if (tipo === 'islr' && b.baseIslr !== undefined) return Math.max(0, r2(b.baseIslr));
   if (tipo === 'iva') return Math.max(0, r2(b.iva));
   if (tipo === 'igtf') return Math.max(0, r2(b.igtf));
   return Math.max(0, r2(b.baseImponible));
@@ -89,7 +91,7 @@ export function resolverRetencionTipo(ui: RetencionTipoUi, base: number): Retenc
 
 export function calcularRetencionesCompras(ui: RetencionesUi, bases: BasesRetencion): RetencionesCompras {
   const out = retencionesVacias();
-  for (const t of TIPOS_RETENCION) out[t] = resolverRetencionTipo(ui[t], baseDeRetencion(t, bases));
+  for (const t of TIPOS_RETENCION) out[t] = t === 'islr' && bases.baseIslr === 0 ? { ...CERO } : resolverRetencionTipo(ui[t], baseDeRetencion(t, bases));
   out.total = r2(TIPOS_RETENCION.reduce((a, t) => a + out[t].monto, 0));
   return out;
 }

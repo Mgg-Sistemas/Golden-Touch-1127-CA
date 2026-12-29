@@ -1,3 +1,4 @@
+import { leerIslrFiscalParaPago, type IslrFiscalParaPago } from '@/modules/retenciones/islrFiscalParaPago';
 /* ============================================================
    Golden Touch · Pedidos · Mensaje de pago o solicitud para WhatsApp
 
@@ -109,6 +110,23 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
     }
   }, [orden.id, modo, orden.estado, orden.oc_codigo]);
 
+  const [islrFiscal, setIslrFiscal] = useState<IslrFiscalParaPago | null>(null);
+  const [cargandoIslr, setCargandoIslr] = useState(modo === 'pagar');
+  const [errorIslr, setErrorIslr] = useState(false);
+  const tasaPago = resolverTasaOrdenPagar(orden, ofertas, tasaUsd).tasa;
+  useEffect(() => {
+    if (modo !== 'pagar') return;
+    let vivo = true;
+    setCargandoIslr(true);
+    setIslrFiscal(null);
+    setErrorIslr(false);
+    void leerIslrFiscalParaPago(orden.id, orden.pago_en_divisa ? 'USD' : orden.total_moneda || 'USD', tasaPago)
+      .then((fiscal) => { if (vivo) setIslrFiscal(fiscal); })
+      .catch(() => { if (vivo) setErrorIslr(true); })
+      .finally(() => { if (vivo) setCargandoIslr(false); });
+    return () => { vivo = false; };
+  }, [modo, orden.id, orden.pago_en_divisa, orden.total_moneda, tasaPago]);
+
   const mostrarVersiones = modo !== 'solicitud';
   const texto = useMemo(() => {
     if (modo === 'solicitud') {
@@ -143,11 +161,12 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
       });
     }
 
-    return textoOrdenPagar(orden, proveedor, personas, tasaEfectiva, {
+    const ordenMensaje = islrFiscal ? { ...orden, retencion_islr_pct: islrFiscal.porcentaje, retencion_islr_monto: islrFiscal.montoMoneda } : orden.retencion_aplicada ? { ...orden, retencion_islr_pct: null } : orden;
+    return textoOrdenPagar(ordenMensaje, proveedor, personas, tasaEfectiva, {
       ofertas,
       nombreProveedor: (id) => proveedorMap?.get(id)?.razon_social ?? (id === proveedor?.id ? proveedor?.razon_social : null),
-    }, { version: versionPagar, solicitudCodigo: solicitudPadreCodigo || orden.codigo });
-  }, [modo, revision, subTipo, versionPagar, solicitudPadreCodigo, orden, proveedor, personas, tasaUsd, ofertas, proveedorMap]);
+    }, { version: versionPagar, solicitudCodigo: solicitudPadreCodigo || orden.codigo, islrFiscalBs: islrFiscal?.montoBs });
+  }, [modo, revision, subTipo, versionPagar, solicitudPadreCodigo, orden, proveedor, personas, tasaUsd, ofertas, proveedorMap, islrFiscal]);
 
   return (
     <Modal
@@ -205,7 +224,8 @@ export function OrdenPagarWhatsappModal({ orden, proveedor, modo = 'pagar', pers
         </div>
       )}
 
-      <CompartirWhatsapp texto={texto} />
+      {modo === 'pagar' && cargandoIslr ? <p role="status">Consultando el comprobante fiscal…</p>
+        : <>{errorIslr && modo === 'pagar' && <p role="alert">No se pudo cotejar el ISLR con el comprobante fiscal.</p>}<CompartirWhatsapp texto={texto} /></>}
     </Modal>
   );
 }
