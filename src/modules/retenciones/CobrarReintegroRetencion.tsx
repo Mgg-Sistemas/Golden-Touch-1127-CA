@@ -1,3 +1,4 @@
+import { VerAvisoReintegroProveedor } from './AvisoReintegroProveedor';
 import { SoportesReintegro } from './SoportesReintegro';
 import { useEffect, useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
@@ -17,11 +18,11 @@ export function CobrarReintegroRetencion({ item, onClose, onSaved }: { item: Rei
   const [caja, setCaja] = useState('');
   const [cuentas, setCuentas] = useState<string[]>([]);
   const [cuenta, setCuenta] = useState('');
-  const [referencia, setReferencia] = useState('');
+  const [referencia, setReferencia] = useState(item.avisoCompras?.referencia ?? '');
   const moneda = historico ? item.moneda : 'Bs';
   const esperado = historico && moneda === 'USD' ? item.montoUsd ?? 0 : item.montoBs;
   const [monto, setMonto] = useState(numeroATexto(esperado));
-  const [fecha, setFecha] = useState(hoyVE());
+  const [fecha, setFecha] = useState(item.avisoCompras?.fecha ?? hoyVE());
   const [archivos, setArchivos] = useState<File[]>([]);
   const [subidos] = useState(() => new Map<File, string>());
   const [ingresos, setIngresos] = useState<IngresoParaVincular[]>([]);
@@ -87,6 +88,7 @@ export function CobrarReintegroRetencion({ item, onClose, onSaved }: { item: Rei
     finally { setSaving(false); }
   }
   return <Modal title={historico ? 'Cotejar reintegro histórico' : 'Reintegro por proveedor'} onClose={() => { if (!saving) onClose(); }}>
+      {item.avisoCompras && <VerAvisoReintegroProveedor aviso={item.avisoCompras} />}
     <p>{item.proveedor} · {esperado.toLocaleString('es-VE', { minimumFractionDigits: 2 })} {moneda}</p>
       {!historico && !(esperado > 0) && <p role="alert">Monto retenido en Bs por verificar. Revisa la retención de origen antes de acreditar el ingreso.</p>}
     {error && <p role="alert" style={{ color: 'var(--danger)' }}>{error}</p>}

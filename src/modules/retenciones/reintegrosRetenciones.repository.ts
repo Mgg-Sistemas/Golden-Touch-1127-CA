@@ -1,3 +1,4 @@
+import type { AvisoReintegroProveedor } from './AvisoReintegroProveedor';
 import type { SoporteReintegro } from './reintegrosRetenciones';
 import { supabase } from '@/shared/lib/supabase';
 import { todasLasFilas } from '@/shared/lib/todasLasFilas';
@@ -9,7 +10,7 @@ import { claveReintegro, empresaReintegro, ordenDeReintegro, respaldoLocales, ty
 export const TABLA_REINTEGROS_RETENCIONES = 'retencion_reintegros';
 type Fila = { id: string; empresa_id: string; clave_origen: string; orden_id: string | null; documento_id: string | null; datos: ReintegroRetencion; estado: string;
   monto: number; moneda: string; monto_bs: number; monto_usd: number | null; movimiento_id: string | null;
-  caja_id: string | null; cuenta: string | null; referencia: string | null; comprobante_path: string | null; soportes?: SoporteReintegro[]; fecha_reintegro: string | null };
+  caja_id: string | null; cuenta: string | null; referencia: string | null; comprobante_path: string | null; soportes?: SoporteReintegro[]; aviso_compras?: AvisoReintegroProveedor | null; fecha_reintegro: string | null };
 
 function desdeFila(r: Fila): ReintegroRetencion {
   return { ...r.datos, id: r.id, empresaId: r.empresa_id, clave: r.clave_origen,
@@ -17,7 +18,7 @@ function desdeFila(r: Fila): ReintegroRetencion {
     estado: r.estado === 'recibido' ? 'reintegrado' : r.estado === 'historico_por_verificar' ? 'por_verificar' : 'esperando_reintegro',
     montoBs: Number(r.monto_bs), montoUsd: r.monto_usd == null ? null : Number(r.monto_usd), moneda: r.moneda,
     movimientoId: r.movimiento_id, cajaId: r.caja_id, cuenta: r.cuenta, referencia: r.referencia ?? r.datos.referencia,
-    comprobantePath: r.comprobante_path, soportes: r.soportes ?? [], fechaReintegro: r.fecha_reintegro ?? r.datos.fechaReintegro };
+    comprobantePath: r.comprobante_path, soportes: r.soportes ?? [], avisoCompras: r.aviso_compras, fechaReintegro: r.fecha_reintegro ?? r.datos.fechaReintegro };
 }
 
 export async function listarReintegrosRetenciones(empresaId?: string | null): Promise<ReintegroRetencion[]> {
