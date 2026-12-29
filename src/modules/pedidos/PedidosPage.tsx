@@ -404,6 +404,7 @@ export function PedidosPage() {
   const [pendientesPagarOpen, setPendientesPagarOpen] = useState(false);
   // Modal del reporte «Compras por estado» (las tres salidas viven ahí adentro).
   const [reporteComprasOpen, setReporteComprasOpen] = useState(false);
+  const [tablaIslrServiciosOpen, setTablaIslrServiciosOpen] = useState(false);
   const [reporteReintegrosOpen, setReporteReintegrosOpen] = useState(false);
   const [reporteMoldeableOpen, setReporteMoldeableOpen] = useState(false);
   const [cierreDiarioOpen, setCierreDiarioOpen] = useState(false);
@@ -884,6 +885,11 @@ export function PedidosPage() {
           </p>
         </div>
         <div className="actions compras-acciones-cabecera" style={esMovil ? { display: 'flex', flexWrap: 'wrap', gap: '.4rem', width: '100%', alignItems: 'center' } : undefined}>
+          {(canManageProcurement || can('compras', 'lectura')) && (scope === 'servicios' || scope === 'servicio_directo') && (
+            <button type="button" className="btn btn-ghost" onClick={() => setTablaIslrServiciosOpen(true)}>
+              Tabla ISLR
+            </button>
+          )}
           {canVerCompras && <ReintegrosProveedor verImpuestos={canManageProcurement || can('compras', 'lectura')} canWrite={canManageProcurement} ocultarBoton abrirTrigger={abrirReintegrosKey} onCount={setReintegrosCount} />}
           {canVerCompras && <ExcedentesRecepcion ocultarBoton abrirTrigger={abrirExcedentesKey} onCount={setExcedentesCount} />}
           {canVerCompras && <PendientesCotizar ocultarBoton abrirTrigger={abrirCotizarPendKey} onCount={setCotizarPendCount} />}
@@ -1284,6 +1290,7 @@ export function PedidosPage() {
 
       {/* Modal: reporte «Compras por estado» (PDF/Imprimir · Excel · WhatsApp) */}
       {reporteComprasOpen && <ReporteComprasModal onClose={() => setReporteComprasOpen(false)} />}
+      {tablaIslrServiciosOpen && <TablaIslrModal valorUt={0} onClose={() => setTablaIslrServiciosOpen(false)} />}
       {reporteReintegrosOpen && (canManageProcurement || can('compras', 'lectura')) && <ReporteReintegrosCompras onClose={() => setReporteReintegrosOpen(false)} />}
       {reporteMoldeableOpen && <ExportarComprasModal onClose={() => setReporteMoldeableOpen(false)} onCierreDiario={() => { setReporteMoldeableOpen(false); setCierreDiarioOpen(true); }} />}
       {/* Modal: «Cierre diario» (resumen por período · PDF/Imprimir · Excel · WhatsApp) */}
