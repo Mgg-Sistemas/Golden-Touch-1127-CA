@@ -80,7 +80,7 @@ export function ReintegrosPendientesView({
 }: ReintegrosPendientesViewProps) {
   const [cargando, setCargando] = useState(true);
   const [filas, setFilas] = useState<ReintegroItemFila[]>([]);
-  const [verPorConfirmar, setVerPorConfirmar] = useState(soloValidados);
+  const [verPorConfirmar, setVerPorConfirmar] = useState(false);
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState<EstadoReintegro | 'todas'>(estadoInicial);
   const [desde, setDesde] = useState('');
@@ -129,8 +129,11 @@ export function ReintegrosPendientesView({
         return false;
       }
 
-      if (verPorConfirmar && filtroEstado === 'esperando_reintegro'
-        && (!f.avisoCompras || f.avisoCompras.recibido === false)) return false;
+      if (soloValidados && f.estado === 'esperando_reintegro') {
+        const validado = f.avisoCompras && f.avisoCompras.recibido !== false;
+        const documentoSinOrden = f.documentoId && !f.ordenId && !f.codigoOc?.trim();
+        if (!validado && (verPorConfirmar || !documentoSinOrden)) return false;
+      }
 
       if (desde && f.fechaEmision && f.fechaEmision < desde) return false;
       if (hasta && f.fechaEmision && f.fechaEmision > hasta) return false;
@@ -148,7 +151,7 @@ export function ReintegrosPendientesView({
 
       return true;
     });
-  }, [filas, esGt, todasEmpresas, empresaId, filtroEstado, desde, hasta, busqueda, verPorConfirmar]);
+  }, [filas, esGt, todasEmpresas, empresaId, filtroEstado, desde, hasta, busqueda, soloValidados, verPorConfirmar]);
 
   // Indicadores de resumen
   const kpis = useMemo(() => {
@@ -410,7 +413,7 @@ export function ReintegrosPendientesView({
       {/* ── Tabla de Reintegros ── */}
       {soloValidados && filtroEstado === 'esperando_reintegro' && <button type="button" className="btn btn-ghost"
         style={{ marginBottom: '.75rem' }} onClick={() => setVerPorConfirmar((actual) => !actual)}>
-        {verPorConfirmar ? 'Ver todos los pendientes' : 'Ver solo validados'}
+        {verPorConfirmar ? 'Incluir pendientes S/N' : 'Ver solo validados'}
       </button>}
 
       {filtroEstado === 'reintegrado' && !cargando && <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '.75rem' }}>
