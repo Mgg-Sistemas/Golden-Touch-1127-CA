@@ -94,6 +94,31 @@ describe('el equivalente en bolívares', () => {
     expect(lineaEquivalenteBs({ moneda: 'USD', montoBs: 365, tasa: 36.5 })).toContain('Bs 365,00');
   });
 
+  it('valoresDeColumnas convierte importes en USD a Bs cuando hay tasa BCV y separa concepto_codigo de actividad_codigo', () => {
+    const fila = valoresDeColumnas(retencion({
+      tipo: 'islr',
+      moneda: 'USD',
+      tasa: 948.46,
+      baseImponible: 100,
+      porcentaje: 2,
+      montoRetenido: 2,
+      conceptoId: '055:pj_domiciliada',
+      contraparteActividadCodigo: '3.3.21',
+    }));
+    expect(fila.base).toContain('Bs');
+    expect(fila.monto).toContain('Bs');
+    expect(fila.monto).toContain('1.896,92');
+    expect(fila.concepto_codigo).toBe('055');
+    expect(fila.actividad_codigo).toBe('3.3.21');
+
+    const conUuid = valoresDeColumnas(retencion({
+      tipo: 'islr',
+      conceptoId: '12345678-1234-1234-1234-1234567890ab',
+      conceptoCodigo: null,
+    }));
+    expect(conUuid.concepto_codigo).toBe('—');
+  });
+
   it('en Bs, o sin equivalente, no agrega nada', () => {
     expect(lineaEquivalenteBs({ moneda: 'Bs', montoBs: 120, tasa: null })).toBeNull();
     expect(lineaEquivalenteBs({ moneda: 'USD', montoBs: null, tasa: null })).toBeNull();
@@ -365,6 +390,24 @@ describe('conceptoFiscalPdf · concepto tributario legal en comprobante (Decreto
     const fila = valoresDeColumnas(r);
     expect(fila.exento).toBe('Bs 250,00');
     expect(fila.sin_derecho).toBe('Bs 250,00');
+  });
+
+  it('cuando fechaEntrega es null, estampa la fecha de emisión del comprobante como FECHA DE ENTREGA', async () => {
+    const { anexarPaginasComprobantePdf } = await import('./comprobanteRetencionPdf');
+    const r = retencion({
+      tipo: 'iva',
+      fecha: '2026-12-15',
+      fechaEntrega: null,
+      facturaFecha: '2026-12-10',
+    });
+    const doc = await anexarPaginasComprobantePdf(r, empresa, null, {
+      modoEjemplar: 'original',
+      incluirLogo: false,
+      incluirQr: false,
+    });
+    const pdfRaw = doc.output();
+    const ocurrencias = pdfRaw.match(/15\/12\/2026/g) ?? [];
+    expect(ocurrencias.length).toBeGreaterThanOrEqual(2);
   });
 });
 

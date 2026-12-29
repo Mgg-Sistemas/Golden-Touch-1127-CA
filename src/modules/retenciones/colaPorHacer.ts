@@ -391,6 +391,8 @@ export interface OrigenSeleccionableRegistro {
   archivoBucket: string | null;
   archivoPath: string | null;
   impuestosPendientes: ImpuestoPendiente[];
+  analistaRaw?: string | null;
+  analistaFecha?: string | null;
   ordenItem?: RetencionItem;
   facturaOrigen?: FacturaDeOrigen;
 }
@@ -448,6 +450,10 @@ export function desglosarColaParaRegistro(
       archivoBucket: item.archivoBucket ?? rawFc?.bucket ?? (rawOrd?.orden.factura_recepcion_path ? 'compras-oc' : null),
       archivoPath: item.archivoPath ?? rawFc?.path ?? rawOrd?.orden.factura_recepcion_path ?? null,
       impuestosPendientes: item.impuestosPendientes,
+      analistaRaw: docKind !== 'oc'
+        ? (extra?.actorNombre || extra?.actor || rawFc?.subidoPor || null)
+        : (rawFc?.subidoPor || null),
+      analistaFecha: item.fecha ?? rawFc?.subidoEn ?? null,
       ordenItem: rawOrd,
       facturaOrigen: rawFc,
     });

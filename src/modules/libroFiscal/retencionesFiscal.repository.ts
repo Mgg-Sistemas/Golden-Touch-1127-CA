@@ -423,6 +423,8 @@ export interface RetencionPracticada {
   contraparteSujeto: SujetoRetenido | null;
   contraparteDireccion?: string | null;
   contraparteEmail?: string | null;
+  /** Código de actividad económica (CIIU / Ordenanza) del sujeto retenido (ISAE). */
+  contraparteActividadCodigo?: string | null;
   facturaNumero: string | null;
   facturaControl: string | null;
   facturaFecha: string | null;
@@ -450,6 +452,7 @@ export interface RetencionPracticada {
   /** N° de licencia municipal o RIM del sujeto retenido (ISAE). */
   licenciaSujeto?: string | null;
   conceptoId: string | null;
+  conceptoCodigo?: string | null;
   conceptoNombre: string | null;
   moneda: string;
   tasa: number | null;
@@ -513,6 +516,7 @@ export function aRetencion(r: Record<string, unknown>): RetencionPracticada {
     contraparteSujeto: sujeto,
     contraparteDireccion: texto(r.direccion ?? r.proveedor_direccion ?? r.contraparte_direccion),
     contraparteEmail: texto(r.email ?? r.proveedor_email ?? r.contraparte_email),
+    contraparteActividadCodigo: texto(r.contraparte_actividad_codigo ?? r.actividad_codigo ?? doc?.contraparte_actividad_codigo ?? doc?.actividad_codigo),
     facturaNumero: texto(r.factura_nro ?? doc?.factura_nro),
     facturaControl: texto(r.factura_control ?? doc?.factura_control),
     facturaFecha: fechaFactura,
@@ -531,6 +535,7 @@ export function aRetencion(r: Record<string, unknown>): RetencionPracticada {
     numeroOrigen: r.numero_origen === 'sistema' || r.numero_origen === 'dado' ? r.numero_origen : null,
     operacionNumero: r.operacion_numero == null ? null : n(r.operacion_numero),
     conceptoId: r.concepto_codigo ? `${r.concepto_codigo}${(r.sujeto ?? doc?.sujeto) ? `:${r.sujeto ?? doc?.sujeto}` : ''}` : null,
+    conceptoCodigo: texto(r.concepto_codigo ?? doc?.concepto_codigo),
     conceptoNombre: texto(r.concepto),
     moneda: String(r.moneda ?? doc?.moneda ?? 'Bs'), tasa: (r.tasa ?? doc?.tasa) == null ? null : n(r.tasa ?? doc?.tasa),
     baseImponible: n(r.base),
