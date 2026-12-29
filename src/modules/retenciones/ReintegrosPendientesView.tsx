@@ -80,6 +80,7 @@ export function ReintegrosPendientesView({
 }: ReintegrosPendientesViewProps) {
   const [cargando, setCargando] = useState(true);
   const [filas, setFilas] = useState<ReintegroItemFila[]>([]);
+  const [verPorConfirmar, setVerPorConfirmar] = useState(soloValidados);
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState<EstadoReintegro | 'todas'>(estadoInicial);
   const [desde, setDesde] = useState('');
@@ -102,12 +103,11 @@ export function ReintegrosPendientesView({
         catch (e) { setErrorCarga(`No se completó la migración. Los originales locales se conservan: ${e instanceof Error ? e.message : 'revisa la conexión y los permisos.'}`); }
       }
       const registros = desdeCompras ? await listarReintegrosFiscalesDesdeCompras() : await listarReintegrosRetenciones(todasEmpresas ? null : empresaId || 'empresa-golden-touch');
-      setFilas(registros.filter((r) => r.estado !== 'esperando_reintegro' || (esReintegroPendienteConSaldo(r)
-        && (!soloValidados || (r.avisoCompras && r.avisoCompras.recibido !== false))))
+      setFilas(registros.filter((r) => r.estado !== 'esperando_reintegro' || esReintegroPendienteConSaldo(r))
         .map((r) => ({ ...r, diasEspera: calcularDiasEspera(r.fechaEmision) })));
     } catch (e) { setErrorCarga(e instanceof Error ? e.message : 'No se pudieron leer los reintegros de la base.'); }
     finally { setCargando(false); }
-  }, [empresaId, todasEmpresas, canWrite, tesoreria, desdeCompras, soloValidados]);
+  }, [empresaId, todasEmpresas, canWrite, tesoreria, desdeCompras]);
   useEffect(() => { void cargarDatos(true); }, [cargarDatos]);
   useRealtime([TABLA_REINTEGROS_RETENCIONES], () => { void cargarDatos(); }, { pollMs: 30000 });
 
@@ -129,6 +129,9 @@ export function ReintegrosPendientesView({
         return false;
       }
 
+      if (verPorConfirmar && filtroEstado === 'esperando_reintegro'
+        && (!f.avisoCompras || f.avisoCompras.recibido === false)) return false;
+
       if (desde && f.fechaEmision && f.fechaEmision < desde) return false;
       if (hasta && f.fechaEmision && f.fechaEmision > hasta) return false;
 
@@ -145,7 +148,7 @@ export function ReintegrosPendientesView({
 
       return true;
     });
-  }, [filas, esGt, todasEmpresas, empresaId, filtroEstado, desde, hasta, busqueda]);
+  }, [filas, esGt, todasEmpresas, empresaId, filtroEstado, desde, hasta, busqueda, verPorConfirmar]);
 
   // Indicadores de resumen
   const kpis = useMemo(() => {
@@ -320,7 +323,8 @@ export function ReintegrosPendientesView({
               className={filtroEstado === 'esperando_reintegro' ? 'active' : ''}
               onClick={() => setFiltroEstado('esperando_reintegro')}
             >
-              Pendientes ({kpis.pendientesCount})
+              {soloValidados && verPorConfirmar ? 'Por confirmar' : 'Pendientes'} ({soloValidados && verPorConfirmar
+                ? filas.filter((fila) => fila.estado === 'esperando_reintegro' && fila.avisoCompras && fila.avisoCompras.recibido !== false).length : kpis.pendientesCount})
             </button>
             <button
               type="button"
@@ -404,6 +408,11 @@ export function ReintegrosPendientesView({
       </div>
 
       {/* ── Tabla de Reintegros ── */}
+      {soloValidados && filtroEstado === 'esperando_reintegro' && <button type="button" className="btn btn-ghost"
+        style={{ marginBottom: '.75rem' }} onClick={() => setVerPorConfirmar((actual) => !actual)}>
+        {verPorConfirmar ? 'Ver todos los pendientes' : 'Ver solo validados'}
+      </button>}
+
       {filtroEstado === 'reintegrado' && !cargando && <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '.75rem' }}>
         <button type="button" className="btn btn-primary" onClick={() => void exportarHistorico()} disabled={exportandoHistorico || !!errorCarga}>
           {exportandoHistorico ? 'Generando PDF…' : 'PDF del histórico'}
@@ -511,7 +520,7 @@ export function ReintegrosPendientesView({
                             borderRadius: '999px',
                             display: 'inline-flex',
                             whiteSpace: 'nowrap',
-                            color: badgeColor, whiteSpace: 'nowrap',
+                            color: badgeColor,
                             background: badgeBg,
                             border: `1px solid ${badgeColor}`,
                           }}
