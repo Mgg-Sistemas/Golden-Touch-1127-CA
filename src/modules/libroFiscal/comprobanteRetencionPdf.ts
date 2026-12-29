@@ -92,10 +92,33 @@ export async function direccionFiscalSujeto(r: RetencionPracticada): Promise<str
 }
 
 /** El equivalente en bolívares, cuando la retención está en otra moneda (así se declara). */
-export function lineaEquivalenteBs(r: Pick<RetencionPracticada, 'moneda' | 'montoBs' | 'tasa'>): string | null {
+export function lineaEquivalenteBs(r: Pick<RetencionPracticada, 'moneda' | 'montoBs' | 'tasa'> & Partial<Pick<RetencionPracticada, 'baseImponible' | 'montoRetenido'>>): string | null {
   if (r.moneda === 'Bs' || !r.montoBs) return null;
   const tasa = r.tasa ? ` (tasa ${r.tasa.toLocaleString('es-VE', { maximumFractionDigits: 4 })})` : '';
-  return `Equivalente en bolívares: ${montoPdf(r.montoBs, 'Bs')}${tasa}`;
+  const refOrig = r.baseImponible != null && r.montoRetenido != null
+    ? ` · Ref. ${r.moneda}: Base ${montoPdf(r.baseImponible, r.moneda)} · Retenido ${montoPdf(r.montoRetenido, r.moneda)}`
+    : '';
+  return `Equivalente en bolívares: ${montoPdf(r.montoBs, 'Bs')}${tasa}${refOrig}`;
+}
+
+/** Factor para expresar el comprobante fiscal siempre en Bs cuando el origen viene en divisas con tasa BCV. */
+function factorABs(r: Pick<RetencionPracticada, 'moneda' | 'tasa'>): { factor: number; monedaSalida: string } {
+  const tieneTasa = r.moneda !== 'Bs' && Number(r.tasa) > 0;
+  return {
+    factor: tieneTasa ? Number(r.tasa) : 1,
+    monedaSalida: tieneTasa ? 'Bs' : r.moneda,
+  };
+}
+
+/** Código tributario de concepto ISLR (Decreto 1.808, p. ej. «055»), separado del código municipal ISAE. */
+export function codigoConceptoFiscalPdf(r: Pick<RetencionPracticada, 'conceptoCodigo' | 'conceptoId'>): string {
+  const raw = (r.conceptoCodigo ?? '').trim();
+  if (raw) return raw;
+  const id = (r.conceptoId ?? '').trim();
+  if (!id) return '—';
+  const prefijo = id.split(':')[0]?.trim() ?? '';
+  if (!prefijo || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(prefijo)) return '—';
+  return prefijo;
 }
 
 /** Los 8 dígitos del secuencial (Art. 18.1): AAAAMMSSSSSSSS → SSSSSSSS. */
@@ -153,6 +176,7 @@ export function valoresDeColumnas(r: RetencionPracticada): Record<string, string
       : r.tipo === 'islr' ? null : (r.baseImponible + r.impuesto + exentoMonto);
 
   const causadoMonto = obtenerImpuestoCausado(r);
+  const { factor, monedaSalida } = factorABs(r);
 
   return {
     operacion: op,
@@ -164,18 +188,19 @@ export function valoresDeColumnas(r: RetencionPracticada): Record<string, string
     // Código de operación de compra general del ejemplar; no es el tipo de documento del TXT.
     clase: '01-reg',
     afectada: r.facturaAfectadaNro || '—',
-    total_factura: totFactura == null ? '—' : montoPdf(totFactura * signo, r.moneda),
-    sin_derecho: montoPdf(sinDerechoMonto * signo, r.moneda),
-    exento: montoPdf(exentoMonto * signo, r.moneda),
+    total_factura: totFactura == null ? '—' : montoPdf(totFactura * factor * signo, monedaSalida),
+    sin_derecho: montoPdf(sinDerechoMonto * factor * signo, monedaSalida),
+    exento: montoPdf(exentoMonto * factor * signo, monedaSalida),
+    concepto_codigo: codigoConceptoFiscalPdf(r),
     concepto: conceptoFiscalPdf(r),
-    actividad_codigo: (r as RetencionPracticada & { conceptoCodigo?: string | null }).conceptoCodigo ?? (r.conceptoId ? r.conceptoId.split(':').pop() : null) ?? '—',
-    base: montoPdf(r.baseImponible * signo, r.moneda),
+    actividad_codigo: r.contraparteActividadCodigo || '—',
+    base: montoPdf(r.baseImponible * factor * signo, monedaSalida),
     alicuota: r.alicuota ? `${r.alicuota}%` : '—',
-    iva: montoPdf(causadoMonto * signo, r.moneda),
-    causado: montoPdf(causadoMonto * signo, r.moneda),
-    sustraendo: r.sustraendo ? montoPdf(r.sustraendo * signo, r.moneda) : '0,00',
+    iva: montoPdf(causadoMonto * factor * signo, monedaSalida),
+    causado: montoPdf(causadoMonto * factor * signo, monedaSalida),
+    sustraendo: r.sustraendo ? montoPdf(r.sustraendo * factor * signo, monedaSalida) : '0,00',
     pct: `${r.porcentaje}%`,
-    monto: montoPdf(r.montoRetenido * signo, r.moneda),
+    monto: montoPdf(r.montoRetenido * factor * signo, monedaSalida),
   };
 }
 
@@ -483,9 +508,18 @@ export async function generarDocComprobanteRetencionPdf(
       : r.tipo === 'islr' ? null : (r.baseImponible + r.impuesto + exentoMonto);
 
   let licenciaSujeto = r.licenciaSujeto ?? null;
-  if (!licenciaSujeto && perfilesProv && perfilesProv.length > 0) {
-    const pVig = perfilesProv.find((p: any) => p.licencia_numero?.trim());
-    if (pVig?.licencia_numero) licenciaSujeto = pVig.licencia_numero.trim();
+  let contraparteActividadCodigo = r.contraparteActividadCodigo ?? null;
+  if (perfilesProv && perfilesProv.length > 0) {
+    type PerfilMin = { licencia_numero?: string | null; actividad_codigo?: string | null };
+    const listaPerfiles = perfilesProv as PerfilMin[];
+    if (!licenciaSujeto) {
+      const pVig = listaPerfiles.find((p) => p.licencia_numero?.trim());
+      if (pVig?.licencia_numero) licenciaSujeto = pVig.licencia_numero.trim();
+    }
+    if (!contraparteActividadCodigo) {
+      const pAct = listaPerfiles.find((p) => p.actividad_codigo?.trim());
+      if (pAct?.actividad_codigo) contraparteActividadCodigo = pAct.actividad_codigo.trim();
+    }
   }
 
   const licenciaAgente = config.licenciaMunicipal?.trim() || null;
@@ -494,6 +528,7 @@ export async function generarDocComprobanteRetencionPdf(
     ...r,
     contraparteDireccion: direccionSujeto,
     contraparteEmail: emailSujeto,
+    contraparteActividadCodigo,
     tipoDocumento: (tipoDocumento as any),
     facturaAfectadaNro,
     facturaTotal,
@@ -632,8 +667,8 @@ export async function generarDocComprobanteRetencionPdf(
   doc.text(textoPdf(f.rotulos.fecha_entrega || 'FECHA DE ENTREGA'), colDivX + 6, boxY + 47.5);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
-  // Fecha Recibido / Entrega es opcional: sin dato, el espacio queda en blanco.
-  doc.text(r.fechaEntrega ? textoPdf(fechaPdf(r.fechaEntrega)) : '', colDivX + 6, boxY + 56.5);
+  // Si no hay fecha de entrega explícita, coincide con la fecha de emisión del comprobante.
+  doc.text(textoPdf(fechaPdf(r.fechaEntrega || r.fecha || r.facturaFecha || r.createdAt)), colDivX + 6, boxY + 56.5);
 
   y = Math.max(boxY + boxH, tieneLogo ? restoY + logoH : 0) + 8;
 
@@ -862,19 +897,20 @@ export async function generarDocComprobanteRetencionPdf(
 
   const signoTabla = rEnriquecida.tipoDocumento === 'nota_credito' ? -1 : 1;
   const causadoTotales = obtenerImpuestoCausado(rEnriquecida);
+  const { factor: factorTot, monedaSalida: monedaTot } = factorABs(rEnriquecida);
   const filaTotales = f.columnas.map((c, i) => {
     if (c.campo === 'total_factura') {
       const exentoTot = montoExentoColumna(rEnriquecida);
       const total = rEnriquecida.facturaTotal ?? (rEnriquecida.impuesto > 0 ? (rEnriquecida.baseImponible + rEnriquecida.impuesto + exentoTot) : (r.tipo === 'islr' ? null : r.baseImponible + r.impuesto + exentoTot));
-      return total == null ? '—' : montoPdf(total * signoTabla, r.moneda);
+      return total == null ? '—' : montoPdf(total * factorTot * signoTabla, monedaTot);
     }
-    if (c.campo === 'sin_derecho') return montoPdf(montoSinDerechoColumna(rEnriquecida) * signoTabla, r.moneda);
-    if (c.campo === 'exento') return montoPdf(montoExentoColumna(rEnriquecida) * signoTabla, r.moneda);
-    if (c.campo === 'base') return montoPdf(r.baseImponible * signoTabla, r.moneda);
-    if (c.campo === 'iva') return montoPdf(causadoTotales * signoTabla, r.moneda);
-    if (c.campo === 'causado') return montoPdf(causadoTotales * signoTabla, r.moneda);
-    if (c.campo === 'sustraendo') return r.sustraendo ? montoPdf(r.sustraendo * signoTabla, r.moneda) : '0,00';
-    if (c.campo === 'monto') return montoPdf(r.montoRetenido * signoTabla, r.moneda);
+    if (c.campo === 'sin_derecho') return montoPdf(montoSinDerechoColumna(rEnriquecida) * factorTot * signoTabla, monedaTot);
+    if (c.campo === 'exento') return montoPdf(montoExentoColumna(rEnriquecida) * factorTot * signoTabla, monedaTot);
+    if (c.campo === 'base') return montoPdf(r.baseImponible * factorTot * signoTabla, monedaTot);
+    if (c.campo === 'iva') return montoPdf(causadoTotales * factorTot * signoTabla, monedaTot);
+    if (c.campo === 'causado') return montoPdf(causadoTotales * factorTot * signoTabla, monedaTot);
+    if (c.campo === 'sustraendo') return r.sustraendo ? montoPdf(r.sustraendo * factorTot * signoTabla, monedaTot) : '0,00';
+    if (c.campo === 'monto') return montoPdf(r.montoRetenido * factorTot * signoTabla, monedaTot);
     if (i === idxRotuloTotal) return f.rotulos.total || 'TOTALES:';
     return '';
   });
@@ -888,7 +924,7 @@ export async function generarDocComprobanteRetencionPdf(
   const estilosCols: Record<number, { halign?: 'right' | 'left' | 'center'; cellWidth?: number; minCellWidth?: number }> = {};
   f.columnas.forEach((c, i) => {
     const baseStyle: { halign?: 'right' | 'left' | 'center'; cellWidth?: number; minCellWidth?: number } = {
-      ...(COLUMNAS_NUMERICAS.has(c.campo) ? { halign: 'right' as const } : c.campo === 'operacion' || c.campo === 'fecha' ? { halign: 'center' as const } : { halign: 'left' as const }),
+      ...(COLUMNAS_NUMERICAS.has(c.campo) ? { halign: 'right' as const } : c.campo === 'operacion' || c.campo === 'fecha' || c.campo === 'actividad_codigo' || c.campo === 'concepto_codigo' ? { halign: 'center' as const } : { halign: 'left' as const }),
     };
     if (c.ancho) {
       baseStyle.cellWidth = c.ancho;
@@ -937,11 +973,11 @@ export async function generarDocComprobanteRetencionPdf(
       if (!col) return;
       const esNumerica = COLUMNAS_NUMERICAS.has(col.campo);
       if (data.section === 'head') {
-        data.cell.styles.halign = esNumerica ? 'right' : (col.campo === 'operacion' || col.campo === 'fecha' ? 'center' : 'left');
+        data.cell.styles.halign = esNumerica ? 'right' : (col.campo === 'operacion' || col.campo === 'fecha' || col.campo === 'actividad_codigo' || col.campo === 'concepto_codigo' ? 'center' : 'left');
       } else if (data.section === 'foot') {
         data.cell.styles.halign = 'right';
       } else {
-        data.cell.styles.halign = esNumerica ? 'right' : (col.campo === 'operacion' || col.campo === 'fecha' ? 'center' : 'left');
+        data.cell.styles.halign = esNumerica ? 'right' : (col.campo === 'operacion' || col.campo === 'fecha' || col.campo === 'actividad_codigo' || col.campo === 'concepto_codigo' ? 'center' : 'left');
       }
     },
     margin: { left: M, right: M },
