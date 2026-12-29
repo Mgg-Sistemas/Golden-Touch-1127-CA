@@ -471,7 +471,7 @@ export function ReintegrosPendientesView({
                             borderRadius: '999px',
                             display: 'inline-flex',
                             whiteSpace: 'nowrap',
-                            color: badgeColor,
+                            color: badgeColor, whiteSpace: 'nowrap',
                             background: badgeBg,
                             border: `1px solid ${badgeColor}`,
                           }}
