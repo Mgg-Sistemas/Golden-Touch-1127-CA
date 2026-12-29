@@ -706,6 +706,13 @@ function TabServicios({ ordenes, salidas, compras, perm, trabajando, puedeCrear,
         const urg = URGENCIAS.find((u) => u.id === o.urgencia);
         const sal = o.solicitud_salida_id ? salidas.get(o.solicitud_salida_id) : null;
         const cmp = o.orden_compra_id ? compras.find((c) => c.id === o.orden_compra_id) : null;
+        const detalleServicio = o.detalle_servicio_compras ?? [];
+        const descripcionOriginal = o.descripcion?.trim();
+        const finalidadServicio = o.finalidad_servicio_compras?.trim();
+        const notasServicio = o.notas_servicio_compras?.trim();
+        const finalidadDistinta = finalidadServicio && finalidadServicio !== descripcionOriginal;
+        const notasDistintas = notasServicio && notasServicio !== descripcionOriginal && notasServicio !== finalidadServicio;
+        const esServicioCompras = cmp?.tipo === 'servicio';
         const sig = siguientesEstadosOrden(o.estado);
         const ocupado = trabajando === o.id;
         return (
@@ -739,8 +746,25 @@ function TabServicios({ ordenes, salidas, compras, perm, trabajando, puedeCrear,
             {(sal || cmp) && (
               <div className="muted" style={{ fontSize: '.78rem' }}>
                 {sal && <>📦 Salida <strong>{sal.codigo}</strong>: {ESTADO_SALIDA[sal.estado] ?? sal.estado}. </>}
-                {cmp && <>🛒 Compra <strong>{cmp.oc_codigo || cmp.codigo}</strong>: {statusBadge(cmp.estado).label}.</>}
+                {cmp && <>🛒 {esServicioCompras ? 'Servicio de Compras' : 'Compra'} <strong>{cmp.oc_codigo || cmp.codigo}</strong>: {statusBadge(cmp.estado).label}.</>}
               </div>
+            )}
+            {(finalidadDistinta || notasDistintas || detalleServicio.length > 0) && (
+              <section aria-label="Detalle del servicio en Compras" style={{ display: 'grid', gap: '.35rem', fontSize: '.86rem' }}>
+                <strong>Detalle del servicio en Compras</strong>
+                {finalidadDistinta && <span>Finalidad: {finalidadServicio}</span>}
+                {notasDistintas && <span>Notas: {notasServicio}</span>}
+                {detalleServicio.length > 0 && (
+                  <ul className="flo-parts">
+                    {detalleServicio.map(({ parte, descripcion, cantidad, unidad }, index) => (
+                      <li key={index}>
+                        <span><strong>{parte}</strong>{parte && descripcion ? ' · ' : ''}{descripcion}</span>
+                        {cantidad != null && <strong className="mono">{fmtNum(cantidad)} {unidad}</strong>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             )}
             {(faltaSalida(o) || faltaCompra(o)) && (
               <div className="aviso warning sm"><span className="aviso-icono">⚠️</span><div>
@@ -758,7 +782,7 @@ function TabServicios({ ordenes, salidas, compras, perm, trabajando, puedeCrear,
                 <button type="button" className="btn" disabled={ocupado} onClick={() => onPedir(o, 'servicio')}>Enviar servicio a Compras</button>
               )}
               {faltaCompra(o) && perm.maquinaria && <button className="btn" disabled={ocupado} onClick={() => onPedir(o, 'compra')}>🛒 Pedir compra</button>}
-              {cmp && <button className="btn" onClick={() => onVerCompra(cmp.id)}>🛒 Ver compra</button>}
+              {cmp && <button className="btn" onClick={() => onVerCompra(cmp.id)}>🛒 {esServicioCompras ? 'Ver servicio de Compras' : 'Ver compra'}</button>}
               <button className="btn" onClick={() => onPdf(o)}>📄 PDF de la orden</button>
               {perm.maquinaria && <button className="btn btn-ghost" disabled={ocupado} onClick={() => onEditar(o)}>✎ Editar</button>}
               {perm.maquinaria && sig.includes('anulada') && <button className="btn btn-ghost" disabled={ocupado} onClick={() => onCerrar(o, 'anulada')}>⛔ Anular</button>}
