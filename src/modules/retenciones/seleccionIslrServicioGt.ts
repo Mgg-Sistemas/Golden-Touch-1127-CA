@@ -16,7 +16,7 @@ export interface ReglaIslrServicio {
   clave: string;
   sujeto: number;
   codigo: string | null;
-  base: number | null;
+  base: number | string | null;
   tasa: number | string | null;
   sustraendoPnr: boolean;
 }

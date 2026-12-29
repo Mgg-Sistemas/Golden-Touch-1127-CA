@@ -48,7 +48,7 @@ export function SelectorIslrServicioGt({ seleccion, onChange, sujetoPrevisto = f
     {regla && (
       <div className="muted" aria-live="polite">
         {!onChange && <div>{regla.concepto} · Art. {regla.articulo} · {SUJETOS_ISLR_SERVICIO[regla.sujeto]}</div>}
-        <div>Código SENIAT {regla.codigo ?? '—'} · Base {regla.base == null ? '—' : regla.base.toLocaleString('es-VE') + ' %'} · Tasa {tasaIslrServicio(regla)}</div>
+        <div>Código SENIAT {regla.codigo ?? '—'} · Base {typeof regla.base === 'number' ? regla.base.toLocaleString('es-VE') + ' %' : (regla.base ?? '—')} · Tasa {tasaIslrServicio(regla)}</div>
       </div>
     )}
   </div>;
