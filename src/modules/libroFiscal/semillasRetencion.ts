@@ -1,4 +1,4 @@
-import { baseIslrDeServicios } from '@/modules/retenciones/baseIslrServicios';
+import { baseIslrDeServicios, tieneServiciosIslr } from '@/modules/retenciones/baseIslrServicios';
 import { islrCatalogoParaPago } from '@/modules/pedidos/islrCatalogoPago';
 import { resolverIslrServicio } from '@/modules/retenciones/seleccionIslrServicioGt';
 /* ============================================================
@@ -71,6 +71,7 @@ export function semillaFacturaDesdeOrdenArchivo(f: FacturaDeOrigen, item: Retenc
     facturaTotal: o?.total ?? null,
     baseImponible: o ? Math.max(0, o.total - (o.iva_monto ?? 0) - (o.igtf_monto ?? 0)) : null,
     baseIslrServicio: o ? baseIslrDeOrden(o) : null,
+    sinServiciosIslr: o ? !tieneServiciosIslr(o) : undefined,
     clasificacionesIslr: clasificacionesIslrDeOrden(o),
     precargarIslr: o ? islrCatalogoParaPago(o).estado === 'tasa_plana' : false,
     iva: o?.iva_monto ?? 0,
@@ -90,6 +91,7 @@ export function semillaFacturaDesdeOrden(item: RetencionItem): SemillaFactura {
     facturaTotal: o?.total ?? null,
     baseImponible: o ? Math.max(0, o.total - (o.iva_monto ?? 0) - (o.igtf_monto ?? 0)) : null,
     baseIslrServicio: o ? baseIslrDeOrden(o) : null,
+    sinServiciosIslr: o ? !tieneServiciosIslr(o) : undefined,
     clasificacionesIslr: clasificacionesIslrDeOrden(o),
     precargarIslr: o ? islrCatalogoParaPago(o).estado === 'tasa_plana' : false,
     iva: o?.iva_monto ?? 0,

@@ -1,7 +1,7 @@
 import { empresaReintegro } from '@/modules/retenciones/reintegrosRetenciones';
 import { islrCatalogoParaPago } from '@/modules/pedidos/islrCatalogoPago';
 import { clasificacionesIslrDeOrden } from './semillasRetencion';
-import { baseIslrDeServicios } from '@/modules/retenciones/baseIslrServicios';
+import { baseIslrDeServicios, tieneServiciosIslr } from '@/modules/retenciones/baseIslrServicios';
 import { TablaIslrModal } from '@/modules/retenciones/TablaIslrModal';
 import tablaIslr from '@/modules/retenciones/tablaIslrDecreto1808.json';
 /* ============================================================
@@ -145,6 +145,7 @@ export interface SemillaFactura {
   /** Base imponible sugerida (total sin IVA ni IGTF). */
   baseImponible?: number | null;
   baseIslrServicio?: number | null;
+  sinServiciosIslr?: boolean;
   clasificacionesIslr?: ReturnType<typeof clasificacionesIslrDeOrden>;
   precargarIslr?: boolean;
   /** Impuesto con el que arranca la primera línea (si se entra desde un botón de «Por realizar»). */
@@ -249,6 +250,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
   const [clasificacionesIslr, setClasificacionesIslr] = useState(s.clasificacionesIslr ?? []);
   const [precargarIslr, setPrecargarIslr] = useState(s.precargarIslr ?? false);
   const [baseIslrServicio, setBaseIslrServicio] = useState(s.baseIslrServicio);
+  const [sinServiciosIslr, setSinServiciosIslr] = useState(s.sinServiciosIslr ?? (s.docKind === 'compra_directa'));
   const [proveedorId, setProveedorId] = useState(s.contraparteId ?? '');
   const [proveedorElegidoManualmente, setProveedorElegidoManualmente] = useState(Boolean(s.contraparteId));
   const [contraparte, setContraparte] = useState(s.contraparteNombre ?? '');
@@ -407,6 +409,8 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
 
   const esGtRegistro = !empresaFicha;
   const usaTablaIslrGt = empresaReintegro(empresaId) === 'empresa-golden-touch';
+  const islrExcluido = usaTablaIslrGt && direccion === 'practicada' && sinServiciosIslr;
+  const permiteTipoOrigen = (tipo: TipoImpuesto) => tipo !== 'islr' || !islrExcluido;
   const [mapaPersonas, setMapaPersonas] = useState<Map<string, string>>(() => crearMapaPersonasCompras());
 
   useEffect(() => {
@@ -614,9 +618,13 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
     setFacturaTotal(numeroATexto(totalItem));
     setIvaFacturaStr(numeroATexto(ivaItem));
 
-    const prefPend = item.impuestosPendientes.find((t) => puedePracticarEmpresa(t, config));
-    const tipoSugerido: TipoImpuesto = prefPend
-      ?? (puedePracticarEmpresa('islr', config) ? 'islr' : (puedePracticarEmpresa('municipal', config) ? 'municipal' : 'iva'));
+    const sinServicios = o ? !tieneServiciosIslr(o) : item.docKind === 'compra_directa';
+    const excluyeIslr = usaTablaIslrGt && direccion === 'practicada' && sinServicios;
+    const candidatos: TipoImpuesto[] = ['islr', 'municipal', 'iva', 'regional', 'igtf'];
+    const puedeRetenerOrigen = (tipo: TipoImpuesto) =>
+      (!excluyeIslr || tipo !== 'islr') && puedePracticarEmpresa(tipo, config);
+    const tipoSugerido = item.impuestosPendientes.find(puedeRetenerOrigen)
+      ?? candidatos.find(puedeRetenerOrigen);
     const sujetoSugerido = sugerirSujetoPorRif(provInfo.rif)?.sujeto ?? 'pj_domiciliada';
     const clasificaciones = clasificacionesIslrDeOrden(o);
     const baseServicio = o ? baseIslrDeServicios(o, baseCalc) : null;
@@ -624,6 +632,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
     setClasificacionesIslr(clasificaciones);
     setPrecargarIslr(precargar);
     setBaseIslrServicio(baseServicio);
+    setSinServiciosIslr(sinServicios);
 
     const refOrd = direccion === 'practicada' ? leerReferenciaOrden(o, null) : null;
     if (refOrd?.modalidadSugerida) {
@@ -634,7 +643,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
       ? Array.from(new Set(
         refOrd.impuestos
           .map((imp) => imp.tipo)
-          .filter((t) => puedePracticarEmpresa(t, config) && tiposDeLinea(impuestosActivos, fichasImpuesto, direccion, t).some((x) => x.key === t)),
+          .filter((t) => puedeRetenerOrigen(t) && tiposDeLinea(impuestosActivos, fichasImpuesto, direccion, t).some((x) => x.key === t)),
       ))
       : [];
 
@@ -643,7 +652,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
         const conceptoLinea = t === 'islr'
           ? sugerirConceptoParaLinea(conceptos, 'islr', sujetoSugerido, actividadesProveedor, clasificaciones, precargar)
           : sugerirConceptoParaLinea(conceptos, t, sujetoSugerido);
-        const baseLinea = t === 'islr' && baseServicio != null && baseServicio > 0 ? baseServicio : baseCalc;
+        const baseLinea = (t === 'islr' ? baseServicio : null) ?? baseCalc;
         return nuevaLinea({
           tipo: t,
           sujeto: sujetoSugerido,
@@ -652,7 +661,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
           ivaStr: numeroATexto(ivaItem),
         });
       }));
-    } else {
+    } else if (tipoSugerido) {
       const conceptoSugerido = sugerirConceptoParaLinea(conceptos, tipoSugerido, sujetoSugerido, actividadesProveedor, clasificaciones, precargar);
 
       setLineas([nuevaLinea({
@@ -662,6 +671,8 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
         baseStr: numeroATexto((tipoSugerido === 'islr' ? baseServicio : null) ?? baseCalc),
         ivaStr: numeroATexto(ivaItem),
       })]);
+    } else {
+      setLineas([]);
     }
 
     if (item.archivoPath) {
@@ -709,6 +720,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
     setClasificacionesIslr([]);
     setPrecargarIslr(false);
     setBaseIslrServicio(null);
+    setSinServiciosIslr(false);
     const tipoBase: TipoImpuesto = puedePracticarEmpresa('islr', config)
       ? 'islr'
       : (puedePracticarEmpresa('municipal', config) ? 'municipal' : 'iva');
@@ -914,7 +926,8 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
   };
 
   const [lineas, setLineas] = useState<LineaUI[]>(() => {
-    const tipoDef = s.tipoInicial ?? (OFRECER_DIRECCION && s.direccion === 'recibida' ? 'iva' : 'islr');
+    const sugerido = s.tipoInicial ?? (OFRECER_DIRECCION && s.direccion === 'recibida' ? 'iva' : 'islr');
+    const tipoDef = !permiteTipoOrigen(sugerido) ? 'municipal' : sugerido;
     return [nuevaLinea({
       tipo: tipoDef, baseStr: numeroATexto((tipoDef === 'islr' ? s.baseIslrServicio : null) ?? s.baseImponible ?? 0), ivaStr: numeroATexto(s.iva ?? 0),
     })];
@@ -1085,6 +1098,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
   }
 
   function toggleImpuesto(tipo: TipoImpuesto) {
+    if (!permiteTipoOrigen(tipo)) return;
     marcarSucio();
     const existe = lineas.find((l) => l.tipo === tipo);
     if (existe) {
@@ -1105,7 +1119,8 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
     }
     const sujetoVal = sugerirSujetoPorRif(rif)?.sujeto ?? 'pj_domiciliada';
     const conceptoDef = sugerirConceptoParaLinea(conceptos, tipo, sujetoVal);
-    const baseSugerida = (tipo === 'islr' || tipo === 'municipal' || tipo === 'regional') && baseNetaGravable > 0
+    const baseSugerida = tipo === 'islr' && baseIslrServicio != null ? numeroATexto(baseIslrServicio)
+      : (tipo === 'islr' || tipo === 'municipal' || tipo === 'regional') && baseNetaGravable > 0
       ? numeroATexto(baseNetaGravable)
       : tipo === 'iva' && ivaFacturaNum > 0
         ? numeroATexto(baseNetaGravable)
@@ -1436,6 +1451,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
     if (moneda !== 'Bs' && !(tasa > 0)) return 'Indica la tasa para llevar los montos a bolívares.';
     if (sinDocumento && !nota.trim()) return 'Sin documento del sistema: indica en la nota de la factura de dónde viene.';
     if (!lineas.length) return 'Agrega al menos una línea de impuesto.';
+    if (lineas.some((l) => !permiteTipoOrigen(l.tipo))) return 'Esta orden contiene solo productos. Quita la línea de ISLR.';
     // Exigencia obligatoria: Sin archivo físico de factura (PDF o imagen) no hay retención
     const tieneSoporte = Boolean(soporteActivo || s.adjuntoId);
     const errorArchivo = validarArchivoFacturaObligatorio(tieneSoporte, archivoFactura);
@@ -3315,7 +3331,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
             <span style={{ fontSize: '.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>Tributos a retener:</span>
             {soloImpuestosActivos(TIPOS_IMPUESTO, impuestosActivos ?? null)
               .filter((t) => admiteDireccion(fichasImpuesto?.get(t.key), direccion))
-              .filter((t) => direccion === 'recibida' || puedePracticarEmpresa(t.key, config))
+              .filter((t) => permiteTipoOrigen(t.key) && (direccion === 'recibida' || puedePracticarEmpresa(t.key, config)))
               .map((t) => {
                 const activo = lineas.some((l) => l.tipo === t.key);
                 const etq = t.key === 'islr'
@@ -3427,7 +3443,8 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
                         return;
                       }
                       const baseActual = nDec(l.baseStr);
-                      const baseAjustada = (nuevoTipo === 'islr' || nuevoTipo === 'municipal')
+                      const baseAjustada = nuevoTipo === 'islr' && baseIslrServicio != null ? numeroATexto(baseIslrServicio)
+                        : (nuevoTipo === 'islr' || nuevoTipo === 'municipal')
                         && (baseActual === totalFacturaNum || baseActual === 0)
                         && baseNetaGravable > 0
                         ? numeroATexto(baseNetaGravable)
@@ -3437,7 +3454,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
                       setLinea(l.id, { tipo: nuevoTipo, baseStr: baseAjustada, conceptoId: conceptoAjustado });
                     }}
                   >
-                    {tiposDeLinea(impuestosActivos, fichasImpuesto, direccion, l.tipo).map((t) => {
+                    {tiposDeLinea(impuestosActivos, fichasImpuesto, direccion, l.tipo).filter((t) => permiteTipoOrigen(t.key)).map((t) => {
                       const ocupadoPorOtra = lineas.some((otra) => otra.id !== l.id && otra.tipo === t.key);
                       return (
                         <option key={t.key} value={t.key} disabled={ocupadoPorOtra}>
@@ -3453,7 +3470,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
                     <select className="select" value={l.sujeto} onChange={(e) => {
                       const nuevoSujeto = e.target.value as SujetoRetenido;
                       const cSugerido = sugerirConceptoParaLinea(conceptos, l.tipo, nuevoSujeto);
-                      setLinea(l.id, { sujeto: nuevoSujeto, conceptoId: cSugerido || l.conceptoId });
+                      setLinea(l.id, { sujeto: nuevoSujeto, conceptoId: usaTablaIslrGt ? cSugerido : cSugerido || l.conceptoId });
                     }}>
                       {SUJETOS.filter((x) => x.key !== 'todos').map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
                     </select>

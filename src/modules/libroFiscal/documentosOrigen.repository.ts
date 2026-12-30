@@ -1,3 +1,4 @@
+import { baseIslrDeServicios, tieneServiciosIslr } from '@/modules/retenciones/baseIslrServicios';
 /* ============================================================
    Golden Touch · Retenciones · Facturas × órdenes, compras y servicios (P03)
 
@@ -67,6 +68,8 @@ export function semillaDeFacturaOrigen(
     moneda?: 'Bs' | 'USD';
     facturaTotal?: number | null;
     baseImponible?: number | null;
+    baseIslrServicio?: number | null;
+    sinServiciosIslr?: boolean;
     iva?: number | null;
   },
 ) {
@@ -88,7 +91,7 @@ export async function cargarSemillaDeFacturaOrigen(f: FacturaDeOrigen) {
     if (f.origen.tipo === 'oc') {
       const { data: o } = await supabase
         .from('ordenes')
-        .select('proveedor_id, total_moneda, total, iva_monto, igtf_monto')
+        .select('proveedor_id, total_moneda, total, iva_monto, igtf_monto, tipo, items')
         .eq('id', f.origen.id)
         .maybeSingle();
       if (!o) return base;
@@ -110,6 +113,8 @@ export async function cargarSemillaDeFacturaOrigen(f: FacturaDeOrigen) {
         moneda: o.total_moneda === 'Bs' ? 'Bs' : 'USD',
         facturaTotal: total,
         baseImponible: Math.max(0, total - iva - igtf),
+        baseIslrServicio: baseIslrDeServicios(o, total - iva - igtf),
+        sinServiciosIslr: !tieneServiciosIslr(o),
         iva,
       });
     }

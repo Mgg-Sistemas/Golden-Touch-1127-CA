@@ -47,6 +47,20 @@ describe('semillas del registro de retenciones', () => {
     });
   });
 
+  it('identifica una OC de solo productos y conserva el ISLR para una OC mixta', () => {
+    const producto = { nombre: 'Repuesto', cantidad: 1, precio: 400, es_servicio: false };
+    const servicio = { nombre: 'Instalación', cantidad: 1, precio: 440, es_servicio: true };
+    const conItems = (items: typeof producto[]) => ({
+      ...item, orden: { ...item.orden, tipo: 'producto', items },
+    }) as RetencionItem;
+    expect(semillaFacturaDesdeOrdenArchivo(archivo, conItems([producto]))).toMatchObject({
+      sinServiciosIslr: true, baseIslrServicio: 0,
+    });
+    expect(semillaFacturaDesdeOrdenArchivo(archivo, conItems([producto, servicio]))).toMatchObject({
+      sinServiciosIslr: false, baseIslrServicio: 440,
+    });
+  });
+
   it('la orden histórica va como retención suelta y respeta el primer pendiente', () => {
     expect(semillaRetencionDesdeOrden(item, ['islr', 'iva'])).toMatchObject({
       direccion: 'practicada', tipoInicial: 'islr', docKind: 'oc', docId: 'orden-1',
