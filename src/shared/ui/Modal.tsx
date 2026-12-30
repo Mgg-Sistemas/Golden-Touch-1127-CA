@@ -7,6 +7,12 @@ import {
 
 const VentanasContext = createContext(false);
 
+const MinimizarModalContext = createContext<(() => boolean) | null>(null);
+
+export function useMinimizarModal() {
+  return useContext(MinimizarModalContext);
+}
+
 /** Limita las ventanas del módulo, incluidos los portales, sin cambiar otros módulos. */
 export function ModalesEnVentana({ children }: { children: ReactNode }) {
   return <VentanasContext.Provider value>{children}</VentanasContext.Provider>;
@@ -38,6 +44,9 @@ export function Modal({ title, size = 'md', compact = false, fullscreen = false,
   // modal pequeño de confirmación, la ventana se oculta sin desmontarse y deja su pestaña en la barra de
   // abajo (hasta MAX_MINIMIZADAS, solo dentro del módulo). Al restaurarla vuelve tal como estaba.
   const propia = onMinimizar === undefined && (minimizable ?? !compact);
+  const tieneMinimizadoPropio = onMinimizar !== undefined;
+  const onMinimizarRef = useRef(onMinimizar);
+  onMinimizarRef.current = onMinimizar;
   const uid = useId();
   const id = `ventana:${uid}`;
   const [oculto, setOculto] = useState(false);
@@ -80,16 +89,20 @@ export function Modal({ title, size = 'md', compact = false, fullscreen = false,
     const r = minimizar(nombre, ruta, { id, titulo, restaurar: mostrar, descartar: () => onCloseRef.current() });
     if (r === 'lleno') {
       if (avisar) toast(`Ya tienes ${MAX_MINIMIZADAS} pestañas minimizadas (el máximo). Restaura o descarta una para minimizar esta.`, 'warning');
-      return;
+      return false;
     }
     setOculto(true);
+    return true;
   }, [id, titulo, mostrar]);
 
   // Mientras está a la vista se anota como minimizable: al restaurar otra, esta pasa a la barra.
   useEffect(() => {
-    if (!propia || oculto) return;
-    return registrarVentana(id, () => minimizarme(false));
-  }, [propia, oculto, id, minimizarme]);
+    if (oculto || (!propia && !tieneMinimizadoPropio)) return;
+    return registrarVentana(id, () => {
+      if (propia) minimizarme(false);
+      else onMinimizarRef.current?.();
+    });
+  }, [propia, tieneMinimizadoPropio, oculto, id, minimizarme]);
 
   // Si la página la cierra o cambia de ventana, su pestaña no puede quedar huérfana en la barra.
   useEffect(() => () => { quitarMinimizada(id); }, [id]);
@@ -138,7 +151,7 @@ export function Modal({ title, size = 'md', compact = false, fullscreen = false,
             <button className="btn btn-icon btn-ghost" onClick={cerrarConAnimacion} title="Cerrar" aria-label="Cerrar">✕</button>
           </div>
         </div>
-        <div className="modal-body">{children}</div>
+        <div className="modal-body"><MinimizarModalContext.Provider value={propia ? () => minimizarme(true) : null}>{children}</MinimizarModalContext.Provider></div>
         {footer && <div className="modal-footer">{footer}</div>}
       </div>
     </div>,
