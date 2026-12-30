@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { activoParaAbono, documentoAbonoNomina, generarArchivoAbonosNomina, generarCsvAbonosParaExcel, generarExcelAbonosNomina, montoAbonoNominaBs, resolverTitularAbonoNomina, textoAbonosNomina } from './archivoAbonosNomina';
+import { activoParaAbono, documentoAbonoNomina, generarArchivoAbonosNomina, generarExcelAbonosNomina, montoAbonoNominaBs, resolverTitularAbonoNomina, textoAbonosNomina } from './archivoAbonosNomina';
 
 const abono = {
   tipoDocumento: 'V', numeroDocumento: '01234567', cuenta: '01630000000000000001',
@@ -48,13 +48,11 @@ it('genera las cinco columnas de Excel como texto, con miles y decimales en el m
   for (const columna of ['A', 'B', 'C', 'D', 'E']) expect(hoja[`${columna}2`]).toMatchObject({ t: 's', z: '@' });
 });
 
-it('conserva los ceros iniciales y los dos decimales al abrir el CSV de revisión en Excel', async () => {
-  const csv = await generarCsvAbonosParaExcel([{ ...abono, montoBs: 285195 }]).bytes();
-  expect([...csv.slice(0, 3)]).toEqual([239, 187, 191]);
-  expect(new TextDecoder().decode(csv)).toBe(
-    'Tipo Documento;Nro Documento;Cuenta;Nombre Beneficiario;Monto\r\n' +
-    'V;"=""01234567""";"=""01630000000000000001""";PERSONA MUÑOZ;"=""285.195,00"""\r\n',
-  );
+it('exporta las cifras del CSV bancario sin fórmulas ni comillas de Excel', async () => {
+  const csv = generarArchivoAbonosNomina([{ ...abono, montoBs: 285195 }], 'csv');
+  const texto = new TextDecoder('windows-1252').decode(await csv.arrayBuffer());
+  expect(texto).not.toMatch(/[="]/);
+  expect(texto.split('\r\n')[1]).toBe('V;01234567;01630000000000000001;PERSONA MUÑOZ;285.195,00');
 });
 
 it('usa el pago registrado en Bs o el neto pendiente a la tasa de la nómina', () => {
