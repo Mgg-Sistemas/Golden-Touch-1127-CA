@@ -21,6 +21,8 @@ import { aReal, getTasaBrl, getTasaHoy, refrescarBrl, round2 } from '../tesoreri
 import { identidadEmpresa } from '@/shared/lib/empresa';
 import { ConversorReal } from './ConversorReal';
 import { listPersonal, cambiarEstadoPersonal } from './personal.repository';
+import { DescargarAbonosRrhh } from './DescargarAbonosRrhh';
+import { leerFichaNominaPersonal } from './cargaMasivaNomina';
 import { hoyVenezuela } from '@/shared/lib/rangosFecha';
 import { listAnticiposActivos } from './anticipos.repository';
 import { descargarNominaReciboPdf, reales, tasaRealTexto, type TipoRecibo } from './nominaReciboPdf';
@@ -243,7 +245,7 @@ export function NominaTab({ empresa, canWrite, actor, actorName }: { empresa: Em
 
       {cargarOpen && <CargarNominaModal empresa={empresa} actor={actor} actorName={actorName} onClose={() => setCargarOpen(false)} onSaved={async () => { setCargarOpen(false); await recargar(); }} />}
       {liqOpen && <LiquidacionModal empresa={empresa} actor={actor} actorName={actorName} onClose={() => setLiqOpen(false)} onSaved={async () => { setLiqOpen(false); await recargar(); }} />}
-      {verPeriodo && <NominaDetalleModal periodo={verPeriodo} onClose={() => setVerPeriodo(null)} />}
+      {verPeriodo && <NominaDetalleModal key={verPeriodo.id} periodo={verPeriodo} permiteAbonos={canWrite} onClose={() => setVerPeriodo(null)} />}
       {imprimirDe && <ImprimirRecibosModal periodo={imprimirDe} empresa={empresa} onClose={() => setImprimirDe(null)} />}
       {resumenOpen && <ResumenNominaModal empresa={empresa} nominas={nominas} onClose={() => setResumenOpen(false)} />}
 
@@ -1110,12 +1112,14 @@ function LiquidacionModal({ empresa, actor, actorName, onClose, onSaved }: {
 }
 
 /* ───────── Detalle de una nómina (renglones) ───────── */
-function NominaDetalleModal({ periodo, onClose }: { periodo: NominaPeriodoResumen; onClose: () => void }) {
+function NominaDetalleModal({ periodo, permiteAbonos, onClose }: { periodo: NominaPeriodoResumen; permiteAbonos: boolean; onClose: () => void }) {
   const [rows, setRows] = useState<NominaRenglon[]>([]);
   const [loading, setLoading] = useState(true);
-  const [cedulas, setCedulas] = useState<Record<string, string | null | undefined>>({});
+  const [personas, setPersonas] = useState<Personal[] | null>(null);
+  const [verAbonos, setVerAbonos] = useState(false);
+  const cedulas = Object.fromEntries((personas ?? []).map((p) => [p.id, p.cedula]));
   useEffect(() => { listRenglones(periodo.id).then(setRows).catch(() => setRows([])).finally(() => setLoading(false)); }, [periodo.id]);
-  useEffect(() => { listPersonal(false).then((ps) => setCedulas(Object.fromEntries(ps.map((x) => [x.id, x.cedula])))).catch(() => {}); }, []);
+  useEffect(() => { listPersonal(false).then(setPersonas).catch(() => setPersonas([])); }, []);
 
   async function reciboDe(r: NominaRenglon) {
     try { await descargarNominaReciboPdf([r], { periodo, cedulas }); }
@@ -1125,6 +1129,9 @@ function NominaDetalleModal({ periodo, onClose }: { periodo: NominaPeriodoResume
   return (
     <Modal title={`Nómina ${periodo.codigo}`} size="xl" onClose={onClose} footer={
       <>
+        {permiteAbonos && <button className="btn btn-ghost" onClick={() => setVerAbonos(abierto => !abierto)} disabled={!rows.length || personas === null}>
+          {verAbonos ? 'Ocultar datos bancarios' : 'Datos bancarios · CSV / TXT'}
+        </button>}
         <button className="btn btn-ghost" onClick={() => descargarNominaReciboPdf(rows, { periodo, cedulas }).catch((e) => toast(e instanceof Error ? e.message : 'No se pudo generar el PDF', 'error'))} disabled={!rows.length} title="Recibos de TODA la nómina: dos por persona (1 · pago en Bs y 2 · bonificación con préstamos y anticipos), cada uno con fecha y la línea de firma de la persona">📄 Recibos de pago (todos · 2 por persona)</button>
         <button className="btn btn-ghost" onClick={onClose}>Cerrar</button>
       </>
@@ -1135,6 +1142,8 @@ function NominaDetalleModal({ periodo, onClose }: { periodo: NominaPeriodoResume
         {periodo.tasa_bcv ? ` · BCV ${bs(periodo.tasa_bcv)}` : ''}
         {periodo.tasa_brl ? ` · Real: 1 $ = R$ ${tasaRealTexto(periodo.tasa_brl)}` : ''}
       </div>
+      {permiteAbonos && verAbonos && personas && <DescargarAbonosRrhh codigo={periodo.codigo} tasa={periodo.tasa_bcv}
+        renglones={rows} personas={personas} cuentaNomina={p => leerFichaNominaPersonal(p.datos_pago).cuenta_bancaria_nomina} />}
       <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
         <table className="table" style={{ fontSize: '.8rem' }}>
           <thead><tr><th>Trabajador</th><th style={{ textAlign: 'right' }}>Días</th><th style={{ textAlign: 'right' }}>Bruto</th><th style={{ textAlign: 'right' }}>Deduc.</th><th style={{ textAlign: 'right' }}>Neto</th><th style={{ textAlign: 'center' }}>Estado</th><th>Pago</th><th style={{ textAlign: 'center' }}>Recibo</th></tr></thead>
