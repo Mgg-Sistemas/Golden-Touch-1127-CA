@@ -1,3 +1,4 @@
+import { TablaIslrModal } from '@/modules/retenciones/TablaIslrModal';
 import { empresaReintegro } from '@/modules/retenciones/reintegrosRetenciones';
 /* ============================================================
    Golden Touch · Libro fiscal · La pantalla
@@ -3532,6 +3533,7 @@ function CatalogoConceptos({ conceptos, puedeEditar, onCambio }: {
 }) {
   const [edit, setEdit] = useState<ConceptoRetencion | null>(null);
   const [pct, setPct] = useState('');
+  const [tablaOficial, setTablaOficial] = useState(false);
   const [busca, setBusca] = useState('');
   const visiblesCat = conceptos.filter((c) => buscaEn(busca, c.codigo, c.nombre, labelSujeto(c.sujeto),
     TIPOS_IMPUESTO.find((t) => t.key === c.tipo)?.corto));
@@ -3561,10 +3563,10 @@ function CatalogoConceptos({ conceptos, puedeEditar, onCambio }: {
   return (
     <>
       <p className="hint muted" style={{ marginTop: 0, fontSize: '.82rem' }}>
-        Los conceptos de <strong>ISLR</strong> vienen del <strong>Decreto 1.808</strong>, un porcentaje por sujeto. El
-        <strong> ISAE</strong> y el <strong>timbre estadal</strong> salen de la ordenanza del municipio y de la ley del estado:
-        su alícuota se cambia en «Datos de la empresa».
+        Este catálogo mantiene los conceptos configurables de otras empresas. Para registrar ISLR en Golden Touch se utiliza la tabla del Decreto 1.808.
       </p>
+      <button type="button" className="btn btn-ghost" onClick={() => setTablaOficial(true)}>Tabla ISLR de Golden Touch</button>
+      {tablaOficial && <TablaIslrModal onClose={() => setTablaOficial(false)} />}
       <div className="lf-campo-q" style={{ marginBottom: '.5rem', maxWidth: 360 }}>
         <input type="search" className="input" value={busca} onChange={(e) => setBusca(e.target.value)}
           placeholder="Buscar en el catálogo: código, concepto o sujeto" aria-label="Buscar en el catálogo" />
