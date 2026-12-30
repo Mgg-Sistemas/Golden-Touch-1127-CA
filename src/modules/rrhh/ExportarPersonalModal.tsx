@@ -613,7 +613,7 @@ export function ExportarPersonalModal({
   };
 
   // Acciones de descarga estándar
-  const descargar = async (tipo: 'xlsx' | 'pdf' | 'csv' | 'txt', directorio = false) => {
+  const descargar = async (tipo: 'xlsx' | 'pdf' | 'csv' | 'txt') => {
     if (marcados.length === 0) {
       toast('Selecciona al menos una columna para exportar.', 'warning');
       return;
@@ -622,7 +622,7 @@ export function ExportarPersonalModal({
       toast('No hay personas para exportar con los filtros seleccionados.', 'warning');
       return;
     }
-    if (incluyeCuentasBancarias && !directorio && tipo !== 'pdf') {
+    if (incluyeCuentasBancarias && tipo !== 'pdf') {
       setVerAbonos(true);
       return;
     }
@@ -757,7 +757,7 @@ export function ExportarPersonalModal({
                 onClick={() => void descargar('csv')}
                 disabled={!!ocupado || !filasFiltradas.length || !marcados.length}
               >
-                {ocupado === 'csv' ? 'Generando…' : '📋 CSV'}
+                {ocupado === 'csv' ? 'Generando…' : incluyeCuentasBancarias ? 'CSV bancario' : '📋 CSV'}
               </button>
               <button
                 type="button"
@@ -1545,8 +1545,9 @@ export function ExportarPersonalModal({
         return persona ? [persona] : [];
       })}
       cuentaNomina={persona => leerFichaNominaPersonal(persona.datos_pago).cuenta_bancaria_nomina}
+      sueldos100Bs={marcados.includes('sueldo_bs_100')
+        ? new Map(filasParaPreview.map(fila => [fila.id, fila.sueldo_bs_100 ?? 0])) : undefined}
       onClose={() => setVerAbonos(false)}
-      descargarDirectorio={() => void descargar('csv', true)}
     />}
     </>
   );
