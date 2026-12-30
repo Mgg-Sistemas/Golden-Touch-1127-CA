@@ -44,13 +44,16 @@ it('el servicio de prueba muestra 2% y Bs 20 en WhatsApp y el PDF fiscal de prue
     expect(mensaje).toContain('Bs 1.140,00');
   }
 
-  const comprobante = {
+  const comprobante: RetencionPracticada = {
     ...fiscal, id: 'fiscal-prueba', tipo: 'islr', direccion: 'practicada', estado: 'registrada',
-    numeroComprobante: 'PRUEBA-SIN-VALIDEZ', docCodigo: 'CS-PRUEBA-ISLR', facturaNumero: null,
+    numeroComprobante: 'PRUEBA-SIN-VALIDEZ', docKind: 'oc', docId: null, docCodigo: 'CS-PRUEBA-ISLR',
+    facturaNumero: null, facturaControl: null, contraparteId: null, contraparteRif: null, conceptoId: concepto.id,
     facturaFecha: '2026-12-30', periodo: '202612', quincena: 2, moneda: 'Bs', conceptoCodigo: '055',
     conceptoNombre: 'SERVICIOS', contraparteNombre: 'Proveedor de prueba', contraparteSujeto: 'pj_domiciliada',
-    facturaTotal: 1160, montoBs: fiscal.montoRetenido, createdAt: '2026-12-30T14:00:00Z',
-  } as RetencionPracticada;
+    facturaTotal: 1160, montoBs: fiscal.montoRetenido, tasa: null, createdAt: '2026-12-30T14:00:00Z',
+    comprobantePath: null, comprobanteNombre: null, observacion: null, anulada: false,
+    anuladaMotivo: null, declaradaEn: null, declaradaPor: null, actorName: null, updatedAt: null,
+  };
   expect(valoresDeColumnas(comprobante)).toMatchObject({ pct: '2%', monto: 'Bs 20,00', concepto_codigo: '055' });
   const pdf = await generarDocComprobanteRetencionPdf(comprobante, CONFIG_RETENCION_DEFECTO, null,
     { incluirLogo: false, incluirFirma: false, incluirSello: false, incluirQr: false });
