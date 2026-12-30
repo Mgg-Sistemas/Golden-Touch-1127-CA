@@ -1,5 +1,6 @@
 import type { jsPDF } from 'jspdf';
 import { identidadEmpresa, urlArchivoPublico } from './empresa';
+import { descargarActivoPrivado } from './activosPrivados';
 
 let cachedDataUrl: string | null = null;
 let cachedPdfDataUrl: string | null = null;
@@ -173,10 +174,8 @@ export async function loadLogoDataUrl(): Promise<string> {
 export async function loadFirma2DataUrl(): Promise<{ dataUrl: string; w: number; h: number } | null> {
   if (cachedFirma2 !== undefined) return cachedFirma2;
   try {
-    const url = `${import.meta.env.BASE_URL}firma2.jpeg`;
-    const resp = await fetch(url);
-    if (!resp.ok) { cachedFirma2 = null; return null; }
-    const blob = await resp.blob();
+    const blob = await descargarActivoPrivado('firma2.jpeg');
+    if (!blob) { cachedFirma2 = null; return null; }
     const objectUrl = URL.createObjectURL(blob);
     try {
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -221,9 +220,8 @@ let cachedFirmaOrlando: { dataUrl: string; w: number; h: number } | null | undef
 export async function loadFirmaOrlandoDataUrl(): Promise<{ dataUrl: string; w: number; h: number } | null> {
   if (cachedFirmaOrlando !== undefined) return cachedFirmaOrlando;
   try {
-    const resp = await fetch(`${import.meta.env.BASE_URL}${encodeURIComponent('firma orlando molina.jpeg')}`);
-    if (!resp.ok) { cachedFirmaOrlando = null; return null; }
-    const blob = await resp.blob();
+    const blob = await descargarActivoPrivado(['firma orlando molina.jpeg', 'firma-orlando-molina.jpeg'], ['firma orlando molina.jpeg']);
+    if (!blob) { cachedFirmaOrlando = null; return null; }
     const objectUrl = URL.createObjectURL(blob);
     try {
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -270,10 +268,8 @@ export async function loadFirmaOrlandoDataUrl(): Promise<{ dataUrl: string; w: n
 export async function loadFirmaDataUrl(): Promise<string | null> {
   if (cachedFirmaDataUrl !== undefined) return cachedFirmaDataUrl;
   try {
-    const url = `${import.meta.env.BASE_URL}firma.png`;
-    const resp = await fetch(url);
-    if (!resp.ok) { cachedFirmaDataUrl = null; return null; }
-    const blob = await resp.blob();
+    const blob = await descargarActivoPrivado('firma.png');
+    if (!blob) { cachedFirmaDataUrl = null; return null; }
     const objectUrl = URL.createObjectURL(blob);
     try {
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {

@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { descargarActivoPrivado } from '@/shared/lib/activosPrivados';
 import { AREAS_OPERATIVAS_GT, type AreaOperativaGt, type PreguntaFrecuente } from './manualTipos';
 import { PREGUNTAS_FRECUENTES_GT } from './preguntasFrecuentesGt';
 import { GUIAS_PASO_A_PASO_GT } from './guiasPasoAPasoGt';
@@ -20,7 +21,21 @@ export function ManualPage() {
   const [guiaAbierta, setGuiaAbierta] = useState<string | null>(GUIAS_PASO_A_PASO_GT[0]?.id ?? null);
   const [descargandoPdf, setDescargandoPdf] = useState(false);
 
-  const manualSistemaUrl = `${import.meta.env.BASE_URL}manual-sistema.html`;
+  const [manualSistemaUrl, setManualSistemaUrl] = useState(`${import.meta.env.BASE_URL}manual-sistema.html`);
+
+  useEffect(() => {
+    let vivo = true;
+    let objUrl: string | null = null;
+    void descargarActivoPrivado('manual-sistema.html').then((blob) => {
+      if (!vivo || !blob) return;
+      objUrl = URL.createObjectURL(new Blob([blob], { type: 'text/html;charset=utf-8' }));
+      setManualSistemaUrl(objUrl);
+    });
+    return () => {
+      vivo = false;
+      if (objUrl) URL.revokeObjectURL(objUrl);
+    };
+  }, []);
 
   const qaFiltradas = useMemo(() => {
     const q = norm(busqueda.trim());
