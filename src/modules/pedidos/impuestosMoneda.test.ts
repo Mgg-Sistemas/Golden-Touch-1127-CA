@@ -73,6 +73,15 @@ describe('WhatsApp de la orden · retenciones e impuestos (13/11/2026)', () => {
     expect(txt).toContain('🔻 *Retención ISLR (2%):* −$20,00 · Bs 800,00');
     expect(txt).toContain('✅ *Neto a pagar:* $1.054,80 · Bs 42.192,00');
   });
+  it('si el pago es solo en divisa (Zelle), omite equivalentes en Bs incluso con tasa', () => {
+    const txt = textoOrdenPagar({ ...factura, impuestos_moneda: { iva: 'Bs' } } as unknown as Orden, proveedor, undefined, 40);
+    expect(txt).toContain('💵 *Total:* $1.194,80');
+    expect(txt).toContain('🔻 *Retención IVA (75%):* −$120,00');
+    expect(txt).toContain('🔻 *Retención ISLR (2%):* −$20,00');
+    expect(txt).toContain('✅ *Neto a pagar:* $1.054,80');
+    expect(txt).not.toContain('Bs 4.800,00');
+    expect(txt).not.toContain('Bs 42.192,00');
+  });
   it('sin tasa: muestra montos en la moneda de la orden', () => {
     const txt = textoOrdenPagar(factura as unknown as Orden, proveedor);
     expect(txt).toContain('💵 *Total:* $1.194,80');
