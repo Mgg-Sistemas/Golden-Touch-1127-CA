@@ -24,6 +24,7 @@ import type {
   ModoAgrupacionPersonal,
   ResumenReportePersonal,
 } from './personalMoldeable';
+import { celdaCuentaCsvExcel } from './reporteCuentasBancarias';
 import {
   CAMPOS_REPORTE_PERSONAL,
   calcularKpisCabeceraDinamicos,
@@ -684,7 +685,8 @@ export function descargarPersonalCsv(
     const valores = columnas.map((c) => {
       const val = (f as unknown as Record<string, unknown>)[c.clave];
       if (val == null || val === '') return limpiar('');
-      return limpiar(c.formato === 'moneda_bs' ? formatearBs(Number(val || 0)) : String(val));
+      const texto = c.formato === 'moneda_bs' ? formatearBs(Number(val || 0)) : String(val);
+      return (c.clave === 'numero_cuenta' ? celdaCuentaCsvExcel(texto) : null) ?? limpiar(texto);
     });
     lineas.push(valores.join(';'));
   });
