@@ -7,7 +7,7 @@ const abono = {
 };
 
 it('conserva el orden, los ceros, la coma decimal y los mismos bytes en CSV y TXT', async () => {
-  const esperado = 'Tipo Documento;Nro Documento;Cuenta;Nombre Beneficiario;Monto\r\nV;01234567;01630000000000000001;PERSONA MUÑOZ;1234,56\r\n';
+  const esperado = 'Tipo Documento;Nro Documento;Cuenta;Nombre Beneficiario;Monto\r\nV;01234567;01630000000000000001;PERSONA MUÑOZ;1.234,56\r\n';
   expect(textoAbonosNomina([abono])).toBe(esperado);
   for (const formato of ['csv', 'txt'] as const) {
     const bytes = await generarArchivoAbonosNomina([abono], formato).arrayBuffer();
@@ -17,17 +17,16 @@ it('conserva el orden, los ceros, la coma decimal y los mismos bytes en CSV y TX
   expect(() => textoAbonosNomina([{ ...abono, cuenta: '01234567' }])).toThrow();
 });
 
-it('genera el Excel bancario con documento separado, cuenta de texto y monto numérico sin moneda', async () => {
+it('genera las cinco columnas de Excel como texto, con miles y decimales en el monto', async () => {
   const XLSX = (await import('xlsx-js-style')).default;
   const excel = await generarExcelAbonosNomina([abono]);
   const libro = XLSX.read(await excel.arrayBuffer(), { type: 'array', cellNF: true });
   const hoja = libro.Sheets[libro.SheetNames[0]];
   expect(XLSX.utils.sheet_to_json(hoja, { header: 1 })).toEqual([
     ['Tipo Documento', 'Nro Documento', 'Cuenta', 'Nombre Beneficiario', 'Monto'],
-    ['V', '01234567', '01630000000000000001', 'PERSONA MUÑOZ', 1234.56],
+    ['V', '01234567', '01630000000000000001', 'PERSONA MUÑOZ', '1.234,56'],
   ]);
-  expect(hoja.C2).toMatchObject({ t: 's', z: '@' });
-  expect(hoja.E2).toMatchObject({ t: 'n', z: '#,##0.00' });
+  for (const columna of ['A', 'B', 'C', 'D', 'E']) expect(hoja[`${columna}2`]).toMatchObject({ t: 's', z: '@' });
 });
 
 it('conserva los ceros iniciales y los dos decimales al abrir el CSV de revisión en Excel', async () => {
@@ -35,7 +34,7 @@ it('conserva los ceros iniciales y los dos decimales al abrir el CSV de revisió
   expect([...csv.slice(0, 3)]).toEqual([239, 187, 191]);
   expect(new TextDecoder().decode(csv)).toBe(
     'Tipo Documento;Nro Documento;Cuenta;Nombre Beneficiario;Monto\r\n' +
-    'V;"=""01234567""";"=""01630000000000000001""";PERSONA MUÑOZ;"=""285195,00"""\r\n',
+    'V;"=""01234567""";"=""01630000000000000001""";PERSONA MUÑOZ;"=""285.195,00"""\r\n',
   );
 });
 
