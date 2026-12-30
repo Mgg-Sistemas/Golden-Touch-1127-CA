@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Personal, PersonalFamiliar, PersonalSueldo } from '@/shared/lib/types';
 import type { PersonalCargo } from './cargos';
+import { coincideBusquedaCuentas } from './reporteCuentasBancarias';
 import {
   CAMPOS_POR_DEFECTO_POR_AMBITO,
   CAMPOS_POR_DEFECTO_POR_MODO,
@@ -71,8 +72,8 @@ it('filtra cuentas bancarias de GT y conserva el número de la ficha y de transf
     },
   }, new Map());
   expect(fila).toMatchObject({ numero_cuenta: '01050000000000000001 / 01630000000000000002', titular_cuenta: 'Persona de prueba / —' });
-  expect(filtrarFilasPersonal([fila], { filtroCuentas: { banco_cuenta: 'mercantil', numero_cuenta: '0105-0000', tipo_cuenta: 'ahorro' } })).toEqual([fila]);
-  expect(filtrarFilasPersonal([fila], { filtroCuentas: { banco_cuenta: 'mercantil', numero_cuenta: '', tipo_cuenta: 'nomina' } })).toEqual([]);
+  expect(coincideBusquedaCuentas(fila.cuentasBancarias ?? [], 'mercantil 0105-0000 ahorro')).toBe(true);
+  expect(coincideBusquedaCuentas(fila.cuentasBancarias ?? [], 'mercantil nomina')).toBe(false);
   expect(obtenerMetricasFichaPersonal(fila, ['numero_cuenta'])).toContainEqual(expect.objectContaining({ valor: '01050000000000000001 / 01630000000000000002' }));
 });
 

@@ -65,7 +65,7 @@ import {
   generarLoteCargaMasivaNomina,
   type ConfigCargaMasivaNomina,
 } from './cargaMasivaNomina';
-import { COLUMNAS_CUENTAS_BANCARIAS, FILTRO_CUENTAS_VACIO, FiltrosCuentasBancarias } from './reporteCuentasBancarias';
+import { COLUMNAS_CUENTAS_BANCARIAS, coincideBusquedaCuentas } from './reporteCuentasBancarias';
 import { SelectorColumnasRrhh } from './SelectorColumnasRrhh';
 import {
   descargarCargaMasivaCsv,
@@ -120,7 +120,6 @@ export function ExportarPersonalModal({
 
   // Ámbito del reporte (Directorio, Datos Binance, históricos operativos o Carga Masiva - Nómina)
   const [ambito, setAmbito] = useState<AmbitoReportePersonal>('directorio');
-  const [filtroCuentas, setFiltroCuentas] = useState(FILTRO_CUENTAS_VACIO);
   const [pestanaActiva, setPestanaActiva] = useState<PestanaReporteRrhh>('directorio');
   const esCargaMasiva = pestanaActiva === 'carga_masiva_nomina';
   const esDatosBinance = pestanaActiva === 'datos_binance';
@@ -369,9 +368,8 @@ export function ExportarPersonalModal({
       generosSel,
       hijosFiltro,
       soloConBinance: esDatosBinance ? soloConBinance : false,
-      filtroCuentas: ambito === 'directorio' ? filtroCuentas : undefined,
     });
-  }, [filasNormalizadas, empresasSel, departamentosSel, cargosSel, estadosSel, generosSel, hijosFiltro, esDatosBinance, soloConBinance, ambito, filtroCuentas]);
+  }, [filasNormalizadas, empresasSel, departamentosSel, cargosSel, estadosSel, generosSel, hijosFiltro, esDatosBinance, soloConBinance]);
 
   // Procesamiento y KPIs
   const resultado = useMemo(() => {
@@ -470,9 +468,10 @@ export function ExportarPersonalModal({
         f.binance_correo.toLowerCase().includes(q) ||
         f.binance_alias.toLowerCase().includes(q) ||
         f.binance_id.toLowerCase().includes(q) ||
-        f.binance_trc20.toLowerCase().includes(q),
+        f.binance_trc20.toLowerCase().includes(q) ||
+        (ambito === 'directorio' && coincideBusquedaCuentas(f.cuentasBancarias ?? [], q)),
     );
-  }, [resultado.filasPlanasyOrdenadas, busquedaPrevia]);
+  }, [resultado.filasPlanasyOrdenadas, busquedaPrevia, ambito]);
 
   // Handlers para columnas
   const alternarColumna = (clave: string) => {
@@ -1160,8 +1159,6 @@ export function ExportarPersonalModal({
           )}
         </div>
 
-        {ambito === 'directorio' && <FiltrosCuentasBancarias value={filtroCuentas} onChange={setFiltroCuentas} />}
-
         {esCargaMasiva ? (
           <CargaMasivaNominaPanel
             filasLote={datosCargaMasiva.filasTabla}
@@ -1362,7 +1359,8 @@ export function ExportarPersonalModal({
             </div>
             <input
               type="search"
-              placeholder="Buscar en vista previa (nombre, cédula, RIF, cargo)…"
+              aria-label="Buscar en vista previa"
+              placeholder={ambito === 'directorio' ? 'Buscar nombre, cédula, banco o cuenta…' : 'Buscar en vista previa…'}
               className="input input-xs"
               value={busquedaPrevia}
               onChange={(e) => setBusquedaPrevia(e.target.value)}

@@ -29,7 +29,7 @@ import {
 } from './fichaPersonal';
 import { datosDeCuenta, extraerDatosBinance, infoTipo, leerCuentas, tieneDatosBinance } from './datosBancarios';
 import { leerFichaNominaPersonal } from './cargaMasivaNomina';
-import { COLUMNAS_CUENTAS_BANCARIAS, columnasDeCuentas, cuentasParaReporte, filtrarCuentasReporte, type CuentaReporte, type FiltroCuentas } from './reporteCuentasBancarias';
+import { COLUMNAS_CUENTAS_BANCARIAS, columnasDeCuentas, cuentasParaReporte, type CuentaReporte } from './reporteCuentasBancarias';
 import { GRADOS, normalizarTrabajo, resumenTrabajo } from './instruccionYTrabajo';
 import { textoCondicion } from './saludPersonal';
 
@@ -709,7 +709,7 @@ export function filtrarFilasPersonal(
   opciones: Pick<
     OpcionesReportePersonal,
     'empresasSel' | 'departamentosSel' | 'cargosSel' | 'estadosSel' | 'generosSel' | 'hijosFiltro' | 'soloConBinance'
-  > & { filtroCuentas?: FiltroCuentas },
+  >,
 ): FilaReportePersonal[] {
   const empSet = opciones.empresasSel && opciones.empresasSel.length > 0 ? new Set(opciones.empresasSel) : null;
   const depSet = opciones.departamentosSel && opciones.departamentosSel.length > 0 ? new Set(opciones.departamentosSel) : null;
@@ -736,8 +736,6 @@ export function filtrarFilasPersonal(
     if (hijosFiltro === 'si' && !f.tiene_hijos) return false;
     if (hijosFiltro === 'no' && f.tiene_hijos) return false;
     if (opciones.soloConBinance && !f.tiene_binance) return false;
-    if (opciones.filtroCuentas && Object.values(opciones.filtroCuentas).some(valor => valor.trim()) &&
-        !filtrarCuentasReporte(f.cuentasBancarias ?? [], opciones.filtroCuentas).length) return false;
 
     return true;
   });
