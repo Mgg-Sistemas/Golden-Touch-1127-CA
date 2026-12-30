@@ -283,12 +283,24 @@ export function ExportarPersonalModal({
     return () => { vigente = false; };
   }, [ambito, cambiosSueldo, cambiosCargo]);
 
+  const [cargandoPersonal, setCargandoPersonal] = useState(false);
   // Si el usuario quiere ver todas las empresas o desmarca la empresa inicial, traemos la nómina completa
   useEffect(() => {
     if (empresasSel.length === 0 || empresasSel.length > 1 || (empresasSel.length === 1 && empresasSel[0] !== empresaProp)) {
+      let vigente = true;
+      setCargandoPersonal(true);
       listPersonal(false)
-        .then(setPersonalCompleto)
-        .catch(() => {});
+        .then(datos => { if (vigente) setPersonalCompleto(datos); })
+        .catch(() => {
+          if (!vigente) return;
+          setPersonalCompleto([]);
+          toast('No se pudo cargar el personal de todas las empresas.', 'error');
+        })
+        .finally(() => { if (vigente) setCargandoPersonal(false); });
+      return () => { vigente = false; };
+    } else {
+      setCargandoPersonal(false);
+      setPersonalCompleto(personasIniciales);
     }
   }, [empresasSel, empresaProp]);
 
@@ -757,7 +769,7 @@ export function ExportarPersonalModal({
               </button>
               {ambito === 'directorio' && (
                 <button type="button" className="btn btn-ghost" onClick={() => setVerAbonos(true)}
-                  disabled={!!ocupado || !filasParaPreview.length}>
+                  disabled={cargandoPersonal || !!ocupado || !filasParaPreview.length}>
                   CSV bancario
                 </button>
               )}
@@ -1541,6 +1553,8 @@ export function ExportarPersonalModal({
       </div>
     </Modal>
     {verAbonos && <SeleccionarNominaAbonos
+      empresaBase="GT"
+      empresasSeleccionadas={empresasSel.length ? empresasSel.filter(e => e !== '__ninguno__') : catalogoEmpresas.map(e => e.clave)}
       cargarPeriodos={listNominas}
       personas={filasParaPreview.flatMap(fila => {
         const persona = personasMap.get(fila.id);
