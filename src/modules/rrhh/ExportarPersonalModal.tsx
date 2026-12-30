@@ -66,6 +66,7 @@ import {
   type ConfigCargaMasivaNomina,
 } from './cargaMasivaNomina';
 import { FILTRO_CUENTAS_VACIO, FiltrosCuentasBancarias } from './reporteCuentasBancarias';
+import { SelectorColumnasRrhh } from './SelectorColumnasRrhh';
 import {
   descargarCargaMasivaCsv,
   descargarCargaMasivaExcel,
@@ -1222,36 +1223,17 @@ export function ExportarPersonalModal({
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '.3rem .6rem', maxHeight: '140px', overflowY: 'auto' }}>
-            {(esDatosBinance
+          <SelectorColumnasRrhh
+            key={ambito}
+            columnas={esDatosBinance
               ? CAMPOS_DISPONIBLES_BINANCE
                   .map((k) => CAMPOS_REPORTE_PERSONAL.find((c) => c.clave === k))
                   .filter((c): c is NonNullable<typeof c> => !!c)
               : CAMPOS_REPORTE_PERSONAL
-            ).map((col) => {
-              const estaMarcado = marcados.includes(col.clave);
-              return (
-                <label
-                  key={col.clave}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '.35rem',
-                    fontSize: '.78rem',
-                    cursor: 'pointer',
-                    color: estaMarcado ? 'var(--text, #f1f5f9)' : 'var(--text-muted, #94a3b8)',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={estaMarcado}
-                    onChange={() => alternarColumna(col.clave)}
-                  />
-                  <span>{col.etiqueta}</span>
-                </label>
-              );
-            })}
-          </div>
+            }
+            seleccionadas={marcados}
+            alternar={alternarColumna}
+          />
         </div>
 
         {/* 5. SECCIÓN: Opciones de Formato, Presentación y Orientación */}
