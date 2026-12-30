@@ -1,10 +1,29 @@
 import { expect, it } from 'vitest';
-import { documentoAbonoNomina, generarArchivoAbonosNomina, generarCsvAbonosParaExcel, generarExcelAbonosNomina, montoAbonoNominaBs, textoAbonosNomina } from './archivoAbonosNomina';
+import { documentoAbonoNomina, generarArchivoAbonosNomina, generarCsvAbonosParaExcel, generarExcelAbonosNomina, montoAbonoNominaBs, resolverTitularAbonoNomina, textoAbonosNomina } from './archivoAbonosNomina';
 
 const abono = {
   tipoDocumento: 'V', numeroDocumento: '01234567', cuenta: '01630000000000000001',
   beneficiario: 'Persona Muñoz', montoBs: 1234.56,
 };
+
+it('exporta el documento del titular de la cuenta elegida junto con el monto del abono', () => {
+  const cuenta = '01630000000000000001';
+  const { titular } = resolverTitularAbonoNomina(cuenta, [
+    { tipo: 'transferencia', cuenta: '01630000000000000002', principal: true, titular: 'Otro Titular', cedula: 'V-11111111' },
+    { tipo: 'transferencia', cuenta: '0163-0000-0000-0000-0001', titular: 'Titular de Prueba', cedula: 'J-01234567-8' },
+  ]);
+  expect(titular).toEqual({ tipoDocumento: 'J', numeroDocumento: '012345678', cuenta, beneficiario: 'Titular de Prueba' });
+  expect(textoAbonosNomina([{ ...titular!, montoBs: 5000000 }])).toContain('J;012345678;01630000000000000001;TITULAR DE PRUEBA;5.000.000,00\r\n');
+});
+
+it('rechaza una cuenta sin titular verificable o con titulares contradictorios', () => {
+  const cuenta = '01630000000000000001';
+  const registrada = { tipo: 'transferencia', cuenta, titular: 'Titular de Prueba', cedula: 'V-12345678' };
+  expect(resolverTitularAbonoNomina(cuenta, []).error).toContain('titular');
+  expect(resolverTitularAbonoNomina(cuenta, [{ ...registrada, cedula: null }]).error).toContain('titular');
+  expect(resolverTitularAbonoNomina(cuenta, [registrada, { ...registrada, cedula: 'V-87654321' }]).error).toContain('distintos');
+  expect(resolverTitularAbonoNomina(null, [registrada]).titular?.numeroDocumento).toBe('12345678');
+});
 
 it('conserva el orden, los ceros, la coma decimal y los mismos bytes en CSV y TXT', async () => {
   const esperado = 'Tipo Documento;Nro Documento;Cuenta;Nombre Beneficiario;Monto\r\nV;01234567;01630000000000000001;PERSONA MUÑOZ;1.234,56\r\n';
