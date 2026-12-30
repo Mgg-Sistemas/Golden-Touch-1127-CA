@@ -18,3 +18,12 @@ it('mantiene el formato bancario en texto plano con la tasa seleccionada', () =>
   expect(textoAbonosNomina([{ tipoDocumento: 'V', numeroDocumento: '12345678', cuenta: '01020000000000000001', beneficiario: 'Prueba', montoBs }]))
     .toContain('V;12345678;01020000000000000001;PRUEBA;105.296,59\r\n');
 });
+
+it('prorratea solo el sueldo mensual en la descarga con tasa original o elegida', () => {
+  expect(importeCsv(285195, 300, null, 'mensual')).toBe(142597.5);
+  expect(importeCsv(285195, 300, 1050.34, 'mensual')).toBe(157551);
+  expect(importeCsv(125.01, 1, null, 'mensual')).toBe(62.51);
+  expect(importeCsv(125.01, 1, null, 'recibo')).toBe(125.01);
+  expect(importeCsv(125.01, 1, 150, 'recibo')).toBe(150);
+  expect(importeCsv(285195, 300, 0, 'mensual')).toBe(0);
+});

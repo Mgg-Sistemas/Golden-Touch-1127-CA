@@ -5,7 +5,7 @@ import { DescargarAbonosRrhh } from './DescargarAbonosRrhh';
 import { activoParaAbono } from './archivoAbonosNomina';
 import { listRenglones } from './nomina.repository';
 
-type Periodo = Pick<NominaPeriodo, 'id' | 'codigo' | 'nombre' | 'periodo_desde' | 'periodo_hasta' | 'tasa_bcv' | 'empresa'> & { total_renglones: number };
+type Periodo = Pick<NominaPeriodo, 'id' | 'codigo' | 'nombre' | 'periodo_desde' | 'periodo_hasta' | 'tasa_bcv' | 'empresa' | 'tipo'> & { total_renglones: number };
 
 export function SeleccionarNominaAbonos({ cargarPeriodos, personas: personal, cuentaNomina, sueldos100Bs, onClose }: {
   cargarPeriodos: () => Promise<Periodo[]>;
@@ -29,7 +29,7 @@ export function SeleccionarNominaAbonos({ cargarPeriodos, personas: personal, cu
     cargarPeriodos().then(datos => {
       if (!vigente) return;
       const incluidas = new Set<string>(JSON.parse(empresas));
-      const disponibles = datos.filter(p => p.total_renglones > 0 &&
+      const disponibles = datos.filter(p => p.total_renglones > 0 && /^quincena(l)?$/i.test(p.tipo ?? 'quincena') &&
         (!incluidas.size || !p.empresa || incluidas.has(p.empresa)));
       setPeriodos(disponibles);
       // Ambos repositorios entregan las nóminas por fecha de creación descendente.
@@ -66,7 +66,7 @@ export function SeleccionarNominaAbonos({ cargarPeriodos, personas: personal, cu
       {!errorPeriodos && !periodos && <p role="status">Cargando nóminas…</p>}
       {periodos?.length === 0 && <p role="status">
         {permiteSueldo
-          ? 'Sin nómina con pagos. Vista previa del sueldo al 100 % en Bs. Usa esta opción solo si corresponde pagar ese monto.'
+          ? 'Sin quincena con pagos. El CSV usará la mitad del sueldo mensual.'
           : 'No hay nóminas con pagos ni sueldos positivos en Bs para este filtro.'}
       </p>}
       {permiteSueldo && <DescargarAbonosRrhh codigo="sueldo-100-bs" personas={personas} cuentaNomina={cuentaNomina}
@@ -78,7 +78,7 @@ export function SeleccionarNominaAbonos({ cargarPeriodos, personas: personal, cu
         }))} />}
       {!!periodos?.length && (
         <label style={{ display: 'grid', gap: '.3rem', marginBottom: '.75rem' }}>
-          Pago de nómina
+          Pago de quincena
           <select className="select" value={periodoId} onChange={evento => {
             setRenglones(null);
             setErrorPago('');
