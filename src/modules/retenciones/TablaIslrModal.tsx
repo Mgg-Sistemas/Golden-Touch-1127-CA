@@ -45,7 +45,7 @@ export function TablaIslrModal({ valorUt, onClose }: { valorUt?: number; onClose
         <tbody>{filas.map((fila) => {
           const regla = fila.sujetos[sujeto];
           const aplicaMinimo = sujeto === 1 && fila.sustraendoPnr && typeof regla.tasa === 'number';
-          return <tr key={fila.concepto}>
+          return <tr key={`${fila.articulo}:${fila.concepto}`}>
             <td>{fila.concepto}</td><td>{fila.articulo}</td><td>{regla.codigo ?? '—'}</td>
             <td>{porcentaje(regla.base)}</td><td>{regla.tasa == null ? 'No aplica' : porcentaje(regla.tasa)}</td>
             {sujeto === 1 && <><td>{aplicaMinimo ? bs(ut * tabla.factor) : '—'}</td>

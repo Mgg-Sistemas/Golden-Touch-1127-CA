@@ -1,3 +1,4 @@
+import { empresaReintegro } from '@/modules/retenciones/reintegrosRetenciones';
 import { islrCatalogoParaPago } from '@/modules/pedidos/islrCatalogoPago';
 import { clasificacionesIslrDeOrden } from './semillasRetencion';
 import { baseIslrDeServicios } from '@/modules/retenciones/baseIslrServicios';
@@ -32,7 +33,7 @@ import {
   type CalculoRetencion, type ConceptoRetencion, type ConfigRetencion, type DireccionRetencion,
   type FichaFiscalEmpresa, type SujetoRetenido, type TipoImpuesto,
 } from './retencionesCalculo';
-import { adjuntarComprobante, consultarCorrelativoEstimado, getConfigRetencion, listConceptos, listRetenciones, sujetoAGt, tipoAGt, type CorrelativoEstimado, type DocKind, type RetencionPracticada } from './retencionesFiscal.repository';
+import { adjuntarComprobante, consultarCorrelativoEstimado, getConfigRetencion, listarConceptosParaRegistro, listRetenciones, sujetoAGt, tipoAGt, type CorrelativoEstimado, type DocKind, type RetencionPracticada } from './retencionesFiscal.repository';
 import { configDeFecha } from './parametros.repository';
 import { supuestoAplicado, supuestosVigentes, type Supuesto } from './motivosSupuestos.repository';
 import { esCeroSinMotivo } from './motivoCero';
@@ -405,6 +406,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
   }
 
   const esGtRegistro = !empresaFicha;
+  const usaTablaIslrGt = empresaReintegro(empresaId) === 'empresa-golden-touch';
   const [mapaPersonas, setMapaPersonas] = useState<Map<string, string>>(() => crearMapaPersonasCompras());
 
   useEffect(() => {
@@ -566,10 +568,11 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
         const indice = ['pn_no_residente', 'pn_residente', 'pj_no_domiciliada', 'pj_domiciliada'].indexOf(sujeto);
         const referencia = tablaIslr.conceptos.find((fila) => fila.articulo === '9.11')?.sujetos[indice];
         const concepto = candidatos.find((c) => c.porcentaje === referencia?.tasa &&
-          (c.codigo?.padStart(3, '0') === referencia?.codigo || c.codigo === '004' ||
-            /ejecuci[oó]n de obras|prestaci[oó]n de servicios/i.test(c.nombre)));
+          (c.codigo?.padStart(3, '0') === referencia?.codigo || (!usaTablaIslrGt &&
+            (c.codigo === '004' || /ejecuci[oó]n de obras|prestaci[oó]n de servicios/i.test(c.nombre)))));
         return concepto?.id ?? '';
       }
+      if (usaTablaIslrGt) return '';
       const serv2 = candidatos.find((c) => (c.codigo?.includes('054') || c.nombre.toLowerCase().includes('servicio')) && c.porcentaje === 2);
       if (serv2) return serv2.id;
       const pct2 = candidatos.find((c) => c.porcentaje === 2);
@@ -918,7 +921,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
   });
 
   useEffect(() => {
-    void Promise.all([getConfigRetencion(), listConceptos(true), listProveedores(), conceptosMunicipalesDeOrdenanza(empresaFicha?.municipio, facturaFecha)])
+    void Promise.all([getConfigRetencion(), listarConceptosParaRegistro(empresaId), listProveedores(), conceptosMunicipalesDeOrdenanza(empresaFicha?.municipio, facturaFecha)])
       .then(([c, csBase, ps, ordenanza]) => {
         const cs = fusionarConceptosConOrdenanza(csBase, ordenanza);
         // Multi-empresa: una empresa NO-GT trae su régimen y % de su ficha.
@@ -945,7 +948,7 @@ export function RegistrarFacturaRetencion({ semilla: s = {}, actor, actorName, o
       })
       .catch((e) => setError(e instanceof Error ? `No se pudo leer la configuración: ${e.message}` : 'No se pudo leer la configuración.'));
     r7Disponible().then(setConR7).catch(() => setConR7(false));
-  }, [s.contraparteId, empresaFicha]);
+  }, [s.contraparteId, empresaFicha, empresaId]);
 
   // Al abrir se ofrece la BCV de hoy; al indicar fecha se consulta la de la factura.
   useEffect(() => {

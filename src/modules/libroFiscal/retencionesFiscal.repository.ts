@@ -1,3 +1,5 @@
+import tablaIslrDecreto1808 from '@/modules/retenciones/tablaIslrDecreto1808.json';
+import { empresaReintegro } from '@/modules/retenciones/reintegrosRetenciones';
 /* ============================================================
    Golden Touch · Libro fiscal · Acceso a datos
 
@@ -357,6 +359,35 @@ export async function listConceptos(soloActivos = false): Promise<ConceptoRetenc
   if (error) throw errorRetencion(error, 'No se pudo leer el catálogo de conceptos.');
   const islr = (data ?? []).flatMap((r) => conceptosDeFilaGt(r as Record<string, unknown>));
   return [...islr, ...conceptosLocales(await leerJsonParametros())];
+}
+
+/** Catálogo de cálculo para nuevos comprobantes de GT. Las tarifas por tramos
+ * y las bases expresadas en texto se consultan en la tabla, sin tratarlas como tasas planas. */
+export function conceptosIslrDecretoGt(): ConceptoRetencion[] {
+  const sujetos = ['PNNR', 'PNR', 'PJND', 'PJD'] as const;
+  return tablaIslrDecreto1808.conceptos.flatMap((fila, orden) =>
+    fila.sujetos.flatMap(({ codigo, base, tasa }, indice) => {
+      if (!codigo || typeof base !== 'number' || typeof tasa !== 'number' || tasa <= 0) return [];
+      const sujeto = sujetos[indice];
+      const aplicaSustraendo = sujeto === 'PNR' && fila.sustraendoPnr;
+      return [{
+        id: `${codigo}:${sujeto}:${fila.articulo}`,
+        tipo: 'islr' as const,
+        codigo, nombre: fila.concepto,
+        sujeto: SUJETO_DE_GT[sujeto],
+        porcentaje: tasa, basePct: base,
+        aplicaSustraendo,
+        baseMinimaUt: aplicaSustraendo ? tablaIslrDecreto1808.factor : 0,
+        fundamento: 'Decreto 1.808 · Art. ' + fila.articulo,
+        activo: true, orden,
+      }];
+    }),
+  );
+}
+
+export function listarConceptosParaRegistro(empresaId?: string | null): Promise<ConceptoRetencion[]> {
+  if (empresaReintegro(empresaId) !== 'empresa-golden-touch') return listConceptos(true);
+  return leerJsonParametros().then((config) => [...conceptosIslrDecretoGt(), ...conceptosLocales(config)]);
 }
 
 /** Separa el id sintético `codigo:SUJETO` del catálogo de GT. */

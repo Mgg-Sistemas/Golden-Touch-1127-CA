@@ -1,3 +1,4 @@
+import { empresaReintegro } from '@/modules/retenciones/reintegrosRetenciones';
 /* ============================================================
    Golden Touch · Libro fiscal · La pantalla
 
@@ -67,7 +68,7 @@ import {
 } from './retencionesCalculo';
 import {
   activarConcepto, adjuntarComprobante, anularRetencion, getAlicuotasLocales, getConfigRetencion, guardarConcepto,
-  guardarConfigRetencion, guardarTiposLicencia, listConceptos, listRetenciones, listTiposLicencia, registrarRetencion, sujetoAGt, tipoAGt, tipoDeGt,
+  guardarConfigRetencion, guardarTiposLicencia, listConceptos, listarConceptosParaRegistro, listRetenciones, listTiposLicencia, registrarRetencion, sujetoAGt, tipoAGt, tipoDeGt,
   urlComprobante,
   PORCENTAJES_IVA,
   consultarCorrelativoEstimado,
@@ -1997,7 +1998,7 @@ export function RegistrarRetencionModal({ semilla, actor, actorName, onClose, on
   }, [direccion, tipo, facturaFecha, fechaRetencion, fichasImpuesto, empresaId]);
 
   useEffect(() => {
-    void Promise.all([getConfigRetencion(), listConceptos(true), listProveedores()])
+    void Promise.all([getConfigRetencion(), listarConceptosParaRegistro(empresaId), listProveedores()])
       .then(([c, cs, ps]) => {
         // Multi-empresa: una empresa NO-GT trae su régimen y % de su ficha.
         setConfig(empresaFicha ? configDesdeFicha(c, empresaFicha) : c); setConceptos(cs);
@@ -2014,7 +2015,7 @@ export function RegistrarRetencionModal({ semilla, actor, actorName, onClose, on
         }
       })
       .catch((e) => { setError(e instanceof Error ? `No se pudo leer la configuración: ${e.message}` : 'No se pudo leer la configuración.'); });
-  }, [semilla.contraparteId, empresaFicha]);
+  }, [semilla.contraparteId, empresaFicha, empresaId]);
 
   // La tasa es la BCV de la fecha de la factura (sábado y domingo: la del lunes), no la del día en que se registra.
   // En Bs también se lee: sirve para informar el equivalente en $, no se guarda.
@@ -2114,7 +2115,10 @@ export function RegistrarRetencionModal({ semilla, actor, actorName, onClose, on
 
   const conceptosDelTipo = useMemo(() => conceptos.filter((c) =>
     c.tipo === tipo && (c.sujeto === sujeto || c.sujeto === 'todos')), [conceptos, tipo, sujeto]);
-  useEffect(() => { setConceptoId(conceptosDelTipo[0]?.id ?? ''); }, [conceptosDelTipo]);
+  const elegirIslrGt = tipo === 'islr' && empresaReintegro(empresaId) === 'empresa-golden-touch';
+  useEffect(() => {
+    setConceptoId(elegirIslrGt ? '' : conceptosDelTipo[0]?.id ?? '');
+  }, [conceptosDelTipo, elegirIslrGt]);
   const concepto = conceptosDelTipo.find((c) => c.id === conceptoId) ?? null;
 
   const esEspecialEmpresa = empresaFicha ? Boolean(empresaFicha.esContribuyenteEspecial) : config.esContribuyenteEspecial === true;
@@ -2498,6 +2502,7 @@ export function RegistrarRetencionModal({ semilla, actor, actorName, onClose, on
             <label>{tipo === 'islr' ? 'Concepto del ISLR: qué se le paga al proveedor' : 'Actividad económica del proveedor (ordenanza)'}</label>
             <select className="select" value={conceptoId} onChange={(e) => setConceptoId(e.target.value)}>
               {!conceptosDelTipo.length && <option value="">— sin conceptos activos para este caso —</option>}
+              {elegirIslrGt && conceptosDelTipo.length > 0 && <option value="">Selecciona el concepto de ISLR</option>}
               {conceptosDelTipo.map((c) => conceptoConAlicuotaEmpresa(c, configEfectiva)).map((c) => (
                 <option key={c.id} value={c.id}>{c.codigo ? `${c.codigo} · ` : ''}{c.nombre} — {c.porcentaje}%</option>
               ))}

@@ -34,7 +34,7 @@ import { rifValido } from '@/shared/lib/rif';
 import { EMPRESA_NOMBRE, EMPRESA_RIF } from '@/shared/lib/empresa';
 import { CONFIG_RETENCION_DEFECTO, type ConfigRetencion } from './retencionesCalculo';
 import {
-  SIN_PERMISO, aRetencion, anularRetencion, conceptosDeFilaGt, conceptosLocales, configDeJson, direccionDeGt,
+  SIN_PERMISO, aRetencion, anularRetencion, conceptosDeFilaGt, conceptosIslrDecretoGt, conceptosLocales, listarConceptosParaRegistro, configDeJson, direccionDeGt,
   errorPorcentajesIva, guardarConfigRetencion,
   filaGtDeNueva, jsonDeConfig, llevaNumeroPropio, marcarDeclarada, registrarRetencion, rolAGt,
   sujetoAGt, sujetoDeGt, tipoAGt, tipoDeGt, tiposLicenciaDeJson, type NuevaRetencion,
@@ -58,6 +58,22 @@ const nueva = (over: Partial<NuevaRetencion> = {}): NuevaRetencion => ({
 const configConIva: ConfigRetencion = { ...CONFIG_RETENCION_DEFECTO, esAgenteRetencionIva: true };
 
 beforeEach(() => { cola.length = 0; llamadas.length = 0; rpc.mockReset(); });
+
+describe('catálogo fiscal de GT', () => {
+  it('carga Servicios y Honorarios con sus códigos y porcentajes oficiales', async () => {
+    const conceptos = await listarConceptosParaRegistro('empresa-golden-touch');
+    expect(conceptos.find((fila) => fila.codigo === '055')).toMatchObject({
+      nombre: 'SERVICIOS', sujeto: 'pj_domiciliada', porcentaje: 2, basePct: 100, aplicaSustraendo: false,
+    });
+    expect(conceptos.find((fila) => fila.codigo === '053')).toMatchObject({
+      nombre: 'SERVICIOS', sujeto: 'pn_residente', porcentaje: 1, baseMinimaUt: 83.3334,
+    });
+    expect(conceptos.find((fila) => fila.codigo === '004' && fila.sujeto === 'pj_domiciliada')?.porcentaje).toBe(5);
+    expect(conceptos.some((fila) => fila.codigo === '056')).toBe(false);
+    expect(new Set(conceptosIslrDecretoGt().map((fila) => fila.id)).size).toBe(conceptosIslrDecretoGt().length);
+    expect(llamadas.some(({ tabla }) => tabla === 'retenciones_conceptos')).toBe(false);
+  });
+});
 
 describe('traducciones entre el módulo y las tablas de GT', () => {
   it('el impuesto va en MAYÚSCULAS y el estadal se llama ESTADAL', () => {
