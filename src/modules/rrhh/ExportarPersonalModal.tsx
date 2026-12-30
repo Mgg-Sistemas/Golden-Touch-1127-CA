@@ -622,10 +622,6 @@ export function ExportarPersonalModal({
       toast('No hay personas para exportar con los filtros seleccionados.', 'warning');
       return;
     }
-    if (incluyeCuentasBancarias && tipo !== 'pdf') {
-      setVerAbonos(true);
-      return;
-    }
 
     setOcupado(tipo);
     try {
@@ -757,8 +753,14 @@ export function ExportarPersonalModal({
                 onClick={() => void descargar('csv')}
                 disabled={!!ocupado || !filasFiltradas.length || !marcados.length}
               >
-                {ocupado === 'csv' ? 'Generando…' : incluyeCuentasBancarias ? 'CSV bancario' : '📋 CSV'}
+                {ocupado === 'csv' ? 'Generando…' : '📋 CSV'}
               </button>
+              {ambito === 'directorio' && (
+                <button type="button" className="btn btn-ghost" onClick={() => setVerAbonos(true)}
+                  disabled={!!ocupado || !filasParaPreview.length}>
+                  CSV bancario
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -1545,8 +1547,7 @@ export function ExportarPersonalModal({
         return persona ? [persona] : [];
       })}
       cuentaNomina={persona => leerFichaNominaPersonal(persona.datos_pago).cuenta_bancaria_nomina}
-      sueldos100Bs={marcados.includes('sueldo_bs_100')
-        ? new Map(filasParaPreview.map(fila => [fila.id, fila.sueldo_bs_100 ?? 0])) : undefined}
+      sueldos100Bs={new Map(filasParaPreview.map(fila => [fila.id, fila.sueldo_bs_100 ?? 0]))}
       onClose={() => setVerAbonos(false)}
     />}
     </>
