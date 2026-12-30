@@ -9,7 +9,7 @@ const abono = {
 it('exporta el documento del titular de la cuenta elegida junto con el monto del abono', () => {
   const cuenta = '01630000000000000001';
   const { titular } = resolverTitularAbonoNomina(cuenta, [
-    { tipo: 'transferencia', cuenta: '01630000000000000002', principal: true, titular: 'Otro Titular', cedula: 'V-11111111' },
+    { tipo: 'transferencia', cuenta: '01630000000000000002', titular: 'Otro Titular', cedula: 'V-11111111' },
     { tipo: 'transferencia', cuenta: '0163-0000-0000-0000-0001', titular: 'Titular de Prueba', cedula: 'J-01234567-8' },
   ]);
   expect(titular).toEqual({ tipoDocumento: 'J', numeroDocumento: '012345678', cuenta, beneficiario: 'Titular de Prueba' });
@@ -61,4 +61,16 @@ it('usa el pago registrado en Bs o el neto pendiente a la tasa de la nómina', (
   expect(montoAbonoNominaBs({ estado: 'pagada', moneda_pago: 'Bs', monto_pagado: 1234.56, neto_usd: 5 }, 100)).toBe(1234.56);
   expect(montoAbonoNominaBs({ estado: 'pagada', moneda_pago: 'USD', monto_pagado: 5, neto_usd: 5 }, 100)).toBe(0);
   expect(montoAbonoNominaBs({ estado: 'por_pagar', neto_usd: 2 }, 617.28)).toBe(1234.56);
+});
+
+it('usa la tarjeta de transferencia principal o única aunque la cuenta antigua sea otra', () => {
+  const tarjeta = { tipo: 'transferencia', cuenta: abono.cuenta, cedula: 'V01234567', titular: abono.beneficiario };
+  const anterior = { ...tarjeta, cuenta: '01020000000000000002', titular: 'Otro Titular', cedula: 'V12345678' };
+  for (const cuentas of [[tarjeta], [anterior, { ...tarjeta, principal: true }]]) {
+    const { titular } = resolverTitularAbonoNomina(anterior.cuenta, cuentas);
+    const montoBs = montoAbonoNominaBs({ estado: 'por_pagar', neto_usd: 100 }, 12.3456);
+    expect({ ...titular, montoBs }).toEqual(abono);
+  }
+  expect(resolverTitularAbonoNomina(null, [tarjeta, anterior]).error).toContain('principal');
+  expect(resolverTitularAbonoNomina(anterior.cuenta, [anterior, { ...tarjeta, principal: true, cedula: null }]).error).toContain('titular');
 });
