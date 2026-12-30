@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { documentoAbonoNomina, generarArchivoAbonosNomina, generarCsvAbonosParaExcel, generarExcelAbonosNomina, montoAbonoNominaBs, resolverTitularAbonoNomina, textoAbonosNomina } from './archivoAbonosNomina';
+import { activoParaAbono, documentoAbonoNomina, generarArchivoAbonosNomina, generarCsvAbonosParaExcel, generarExcelAbonosNomina, montoAbonoNominaBs, resolverTitularAbonoNomina, textoAbonosNomina } from './archivoAbonosNomina';
 
 const abono = {
   tipoDocumento: 'V', numeroDocumento: '01234567', cuenta: '01630000000000000001',
@@ -73,4 +73,8 @@ it('usa la tarjeta de transferencia principal o única aunque la cuenta antigua 
   }
   expect(resolverTitularAbonoNomina(null, [tarjeta, anterior]).error).toContain('principal');
   expect(resolverTitularAbonoNomina(anterior.cuenta, [anterior, { ...tarjeta, principal: true, cedula: null }]).error).toContain('titular');
+});
+
+it('solo incorpora fichas activas al archivo bancario', () => {
+  expect([{ activo: false }, null, { activo: true }, undefined].filter(activoParaAbono)).toEqual([{ activo: true }]);
 });
