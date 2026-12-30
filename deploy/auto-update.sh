@@ -27,14 +27,32 @@ LOG="/var/log/golden-touch-deploy.log"
 
 cd "$REPO"
 
+# GitHub y cron publican con el mismo candado.
+ARTIFACT_SHA=''
+ARTIFACT_DIR=''
+if [[ "${1:-}" == --artifact ]]; then
+  ARTIFACT_SHA="${2:?Falta el SHA del artefacto}"
+  ARTIFACT_DIR="${3:?Falta el directorio del artefacto}"
+  [[ "$ARTIFACT_SHA" =~ ^[0-9a-f]{40}$ ]]
+  test -s "$ARTIFACT_DIR/index.html"
+fi
+
 # Evitar que dos corridas se pisen (un build puede durar más de 3 min).
 exec 9>/tmp/golden-touch-deploy.lock
-flock -n 9 || exit 0
+if [[ -n "$ARTIFACT_SHA" ]]; then
+  flock -w 420 9
+else
+  flock -n 9 || exit 0
+fi
 
 # ¿Hay algo nuevo en origin/main?
 git fetch origin "$BRANCH" --quiet
 LOCAL="$(git rev-parse HEAD)"
 REMOTE="$(git rev-parse "origin/$BRANCH")"
+if [[ -n "$ARTIFACT_SHA" && "$ARTIFACT_SHA" != "$REMOTE" ]]; then
+  echo "El artefacto ${ARTIFACT_SHA:0:7} quedó atrás de main (${REMOTE:0:7})" >&2
+  exit 1
+fi
 
 # ÚLTIMO DESPLIEGUE QUE TERMINÓ BIEN (12/10/2026). Antes se comparaba solo HEAD con
 # origin/main: si el build fallaba (p. ej. Node sin memoria), HEAD ya había avanzado con
@@ -53,6 +71,19 @@ if [ "$LOCAL" = "$REMOTE" ] && [ "$ULTIMO_OK" = "$REMOTE" ]; then
   exit 0   # sin cambios y ya publicado → no hacemos nada (ni marcamos)
 fi
 
+if [[ $# -eq 0 && -f /var/lib/golden-touch/esperar-ci ]]; then
+  ESPERA_FILE=/var/lib/golden-touch/primer-cambio
+  AHORA="$(date +%s)"
+  OBSERVADO=''
+  DESDE=0
+  if [[ -s "$ESPERA_FILE" ]]; then read -r OBSERVADO DESDE < "$ESPERA_FILE"; fi
+  if [[ "$OBSERVADO" != "$REMOTE" ]]; then
+    printf '%s %s\n' "$REMOTE" "$AHORA" > "$ESPERA_FILE"
+    exit 0
+  fi
+  if (( AHORA - DESDE < 480 )); then exit 0; fi
+fi
+
 # TOPE DE REINTENTOS POR COMMIT (25/10/2026). Un commit con un error de tipos (tsc -b) se
 # reintentaba cada 6 min para siempre: el sitio estuvo ~40 h sin publicar y, como el Droplet
 # tiene UN solo procesador, cada intento lo dejaba al 100 % durante minutos (el sistema
@@ -66,7 +97,7 @@ FALLOS=0
 if [ -f "$FALLO_FILE" ] && [ "$(cut -d' ' -f1 "$FALLO_FILE")" = "$REMOTE" ]; then
   FALLOS="$(cut -d' ' -f2 "$FALLO_FILE")"
 fi
-if [ "$FALLOS" -ge "$MAX_FALLOS" ]; then
+if [ "$FALLOS" -ge "$MAX_FALLOS" ] && [ -z "$ARTIFACT_SHA" ]; then
   exit 0   # este commit ya falló MAX_FALLOS veces: no se reintenta hasta que main cambie
 fi
 registrar_fallo() {
@@ -132,49 +163,46 @@ marcar_despliegue() {
   fi
   # .env.local / node_modules / dist están en .gitignore → reset no los borra
   git reset --hard "origin/$BRANCH"
-  # `npm ci` tarda ~3 min en el Droplet: se corre solo si cambió package.json o el
-  # lock (o si no hay node_modules). Si no cambiaron, node_modules ya es exactamente
-  # lo que pide package-lock.json y reinstalarlo solo alarga el despliegue.
-  BASE="${ULTIMO_OK:-$LOCAL}"
-  if [ ! -d node_modules ] || ! git diff --quiet "$BASE" "$REMOTE" -- package.json package-lock.json 2>/dev/null; then
-    nice -n 19 npm ci
+  if [ -n "$ARTIFACT_SHA" ]; then
+    rm -rf dist.new
+    mkdir dist.new
+    cp -a "$ARTIFACT_DIR/." dist.new/
+    echo "$(date '+%F %T') · bundle de GitHub Actions ${ARTIFACT_SHA:0:7} listo"
   else
-    echo "$(date '+%F %T') · npm ci omitido (package.json y package-lock.json sin cambios)"
+    DEP_FILE=/var/lib/golden-touch/dependencias-instaladas
+    DEP_SHA="$(git rev-parse "$REMOTE:package-lock.json")"
+    if [ ! -d node_modules ] || [ "$(cat "$DEP_FILE" 2>/dev/null || true)" != "$DEP_SHA" ]; then
+      nice -n 19 npm ci
+      printf '%s\n' "$DEP_SHA" > "$DEP_FILE"
+    else
+      echo "$(date '+%F %T') · npm ci omitido (package.json y package-lock.json sin cambios)"
+    fi
+    # El respaldo compila fuera del sitio y con baja prioridad para cuidar nginx.
+    rm -rf dist.new
+    PRIO=(nice -n 19)
+    if command -v ionice >/dev/null 2>&1; then PRIO+=(ionice -c3); fi
+    MEM_MB="$(awk '/^(MemTotal|SwapTotal):/ {s += $2} END {print int(s / 1024)}' /proc/meminfo)"
+    HEAP_MB=$(( MEM_MB * 6 / 10 ))
+    if [ "$HEAP_MB" -lt 1536 ]; then HEAP_MB=1536; fi
+    if [ "$HEAP_MB" -gt 3072 ]; then HEAP_MB=3072; fi
+    echo "$(date '+%F %T') · build con tope de memoria ${HEAP_MB} MB (RAM + swap: ${MEM_MB} MB)"
+    "${PRIO[@]}" node --max-old-space-size="$HEAP_MB" node_modules/typescript/bin/tsc -b
+    VITE_BASE_PATH=/ VITE_APP_VERSION="${REMOTE:0:7}" \
+      "${PRIO[@]}" node --max-old-space-size="$HEAP_MB" node_modules/vite/bin/vite.js build --outDir dist.new
   fi
-  # VITE_APP_VERSION fijada al commit EXACTO desplegado: así version.json = commit y el
-  # aviso "el sistema se actualizó" solo aparece cuando main avanzó de verdad (nunca por
-  # un rebuild del mismo código). Este script ya solo construye cuando hay commit nuevo.
-  #
-  # SE CONSTRUYE EN dist.new Y SE CAMBIA DE UN GOLPE. Vite vacía la carpeta de salida al
-  # arrancar: construyendo directo en dist/, el sitio quedaba SIN index.html durante todo
-  # el build (~2 min; nginx: «open() .../dist/index.html failed», 18/09/2026 00:16 UTC),
-  # es decir, cada despliegue tumbaba el sistema un rato. Con el rename, lo publicado
-  # pasa de la versión vieja a la nueva en un instante y sin huecos.
-  rm -rf dist.new
-  # nice/ionice: el build corre con la prioridad más baja para que, mientras compila, el
-  # Droplet (1 procesador) siga sirviendo el sitio a los usuarios sin trabarse.
-  PRIO="nice -n 19"
-  if command -v ionice >/dev/null 2>&1; then PRIO="$PRIO ionice -c3"; fi
-  # TOPE DE MEMORIA DEL BUILD SEGÚN EL DROPLET (10/11/2026). `npm run build` trae fijo
-  # --max-old-space-size=1536 y, con el sistema más grande, `tsc -b` llegó a ese tope y se
-  # cayó («JavaScript heap out of memory») dos y tres veces por commit en un Droplet de 2 GB.
-  # Acá se corren los MISMOS dos pasos de `npm run build` (tsc -b y vite build), pero con un
-  # tope calculado de la RAM + swap: ~60 % del total, entre 1536 y 3072 MB. En 2 GB + 2 GB
-  # de swap da ~2400 MB (usa swap: más lento, pero no se cae); con 4 GB de RAM, 3072 MB.
-  MEM_MB="$(awk '/^(MemTotal|SwapTotal):/ {s += $2} END {print int(s / 1024)}' /proc/meminfo)"
-  HEAP_MB=$(( MEM_MB * 6 / 10 ))
-  if [ "$HEAP_MB" -lt 1536 ]; then HEAP_MB=1536; fi
-  if [ "$HEAP_MB" -gt 3072 ]; then HEAP_MB=3072; fi
-  echo "$(date '+%F %T') · build con tope de memoria ${HEAP_MB} MB (RAM + swap: ${MEM_MB} MB)"
-  $PRIO node --max-old-space-size="$HEAP_MB" node_modules/typescript/bin/tsc -b
-  VITE_BASE_PATH=/ VITE_APP_VERSION="$(git rev-parse --short HEAD)" \
-    $PRIO node --max-old-space-size="$HEAP_MB" node_modules/vite/bin/vite.js build --outDir dist.new
+  JS=$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist.new/index.html | sed -n '1p')
+  test -n "$JS"
+  test -s "dist.new/$JS"
   rm -rf dist.old
-  if [ -d dist ]; then mv dist dist.old; fi
-  mv dist.new dist
-  rm -rf dist.old
-  systemctl reload nginx
-  echo "$REMOTE" > "$OK_FILE"
+  if [ -d dist ]; then
+    # Linux intercambia los dos directorios completos en una operación.
+    python3 -c 'import ctypes, os, sys; api=ctypes.CDLL(None,use_errno=True); result=api.renameat2(-100,b"dist.new",-100,b"dist",2); sys.exit(os.strerror(ctypes.get_errno()) if result else 0)'
+    mv dist.new dist.old
+  else
+    mv dist.new dist
+  fi
+  printf '%s\n' "$REMOTE" > "$OK_FILE.tmp"
+  mv -f "$OK_FILE.tmp" "$OK_FILE"
   rm -f "$FALLO_FILE"
   echo "$(date '+%F %T') · deploy OK en ${REMOTE:0:7}"
 } >> "$LOG" 2>&1

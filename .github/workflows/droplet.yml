@@ -1,96 +1,64 @@
-# Deploy a un Droplet de DigitalOcean via SSH.
-#
-# Este workflow se SALTA automaticamente mientras no esten configurados los
-# secrets del Droplet. Cuando MGG provea las credenciales del servidor, agregar
-# en Settings -> Secrets and variables -> Actions:
-#
-#   DROPLET_HOST          IP o dominio del Droplet (ej: 167.99.123.45)
-#   DROPLET_USER          Usuario SSH (ej: deploy o root)
-#   DROPLET_SSH_KEY       Clave privada SSH (contenido completo del archivo .pem o id_ed25519)
-#   DROPLET_PORT          (opcional) Puerto SSH. Default 22.
-#   DROPLET_TARGET_DIR    Ruta absoluta donde sirve nginx (ej: /var/www/mgg-inventario)
-#
-# Y opcionalmente:
-#   VITE_SUPABASE_URL
-#   VITE_SUPABASE_ANON_KEY
-#
-# Cuando esos secrets existan, este workflow desplegara automaticamente
-# en cada push a main.
-
-name: Deploy to DigitalOcean Droplet
+name: Compilar y publicar en el droplet
 
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: droplet
+  group: droplet-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  check:
+  build:
     runs-on: ubuntu-latest
-    outputs:
-      enabled: ${{ steps.check.outputs.enabled }}
+    timeout-minutes: 20
+    env:
+      VITE_BASE_PATH: /
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://example.supabase.co' }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      VITE_EMPRESA_CODIGO: ${{ vars.VITE_EMPRESA_CODIGO }}
+      VITE_ACOPIO_CENTRO_EXTERNO: ${{ vars.VITE_ACOPIO_CENTRO_EXTERNO }}
+      VITE_PUENTE_CXC_MGG: ${{ vars.VITE_PUENTE_CXC_MGG }}
+      VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
+      DROPLET_DESTINATION: ${{ secrets.DROPLET_DESTINATION }}
     steps:
-      - id: check
-        env:
-          HAS_HOST: ${{ secrets.DROPLET_HOST != '' }}
-          HAS_KEY: ${{ secrets.DROPLET_SSH_KEY != '' }}
-        run: |
-          if [ "$HAS_HOST" = "true" ] && [ "$HAS_KEY" = "true" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-            echo "Secrets del Droplet detectados, se procedera con el deploy."
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Droplet no configurado todavia (faltan secrets DROPLET_HOST / DROPLET_SSH_KEY). Se omite el deploy."
-          fi
-
-  deploy:
-    needs: check
-    if: needs.check.outputs.enabled == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run tests
-        run: npm test
-
-      - name: Build project (base '/')
+          cache: npm
+      - run: npm ci
+      - name: Verificar los activos de despliegue fijados
+        run: if [ -f deploy/activos-ci.sha256 ]; then sha256sum -c deploy/activos-ci.sha256; fi
+      - run: npm test
+      - run: npm run typecheck:tests
+      - name: Compilar para el sitio
+        run: |
+          VITE_APP_VERSION="${GITHUB_SHA:0:7}" npm run build
+          test -s dist/index.html
+      - name: Publicar el artefacto de este commit
+        if: github.ref == 'refs/heads/main' && env.DROPLET_DESTINATION != ''
         env:
-          VITE_BASE_PATH: /
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-        run: npm run build
-
-      - name: Copy dist to Droplet
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.DROPLET_HOST }}
-          username: ${{ secrets.DROPLET_USER }}
-          key: ${{ secrets.DROPLET_SSH_KEY }}
-          port: ${{ secrets.DROPLET_PORT || 22 }}
-          source: "dist/*"
-          target: ${{ secrets.DROPLET_TARGET_DIR }}
-          strip_components: 1
-
-      - name: Reload nginx (opcional)
-        uses: appleboy/ssh-action@v1.0.3
-        continue-on-error: true
-        with:
-          host: ${{ secrets.DROPLET_HOST }}
-          username: ${{ secrets.DROPLET_USER }}
-          key: ${{ secrets.DROPLET_SSH_KEY }}
-          port: ${{ secrets.DROPLET_PORT || 22 }}
-          script: sudo systemctl reload nginx || true
+          DROPLET_SSH_KEY: ${{ secrets.DROPLET_ARTIFACT_KEY }}
+          DROPLET_HOST_KEYS: ${{ secrets.DROPLET_HOST_KEYS }}
+        run: |
+          test -n "$DROPLET_SSH_KEY"
+          test -n "$DROPLET_HOST_KEYS"
+          test -n "$VITE_SUPABASE_ANON_KEY"
+          test "$VITE_SUPABASE_URL" != https://example.supabase.co
+          temp="$(mktemp -d)"
+          trap 'rm -rf -- "$temp"' EXIT
+          umask 077
+          printf '%s\n' "$DROPLET_SSH_KEY" > "$temp/key"
+          printf '%s\n' "$DROPLET_HOST_KEYS" > "$temp/known_hosts"
+          printf '%s\n' "$GITHUB_SHA" > "$temp/commit.txt"
+          tar -czf "$temp/site.tar.gz" dist -C "$temp" commit.txt
+          ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$temp/known_hosts" \
+              -i "$temp/key" "$DROPLET_DESTINATION" "publish $GITHUB_SHA" < "$temp/site.tar.gz"
