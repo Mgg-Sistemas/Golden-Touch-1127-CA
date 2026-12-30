@@ -65,7 +65,7 @@ import {
   generarLoteCargaMasivaNomina,
   type ConfigCargaMasivaNomina,
 } from './cargaMasivaNomina';
-import { FILTRO_CUENTAS_VACIO, FiltrosCuentasBancarias } from './reporteCuentasBancarias';
+import { COLUMNAS_CUENTAS_BANCARIAS, FILTRO_CUENTAS_VACIO, FiltrosCuentasBancarias } from './reporteCuentasBancarias';
 import { SelectorColumnasRrhh } from './SelectorColumnasRrhh';
 import {
   descargarCargaMasivaCsv,
@@ -154,7 +154,7 @@ export function ExportarPersonalModal({
     return 'departamento';
   });
 
-  const [formatoPresentacion, setFormatoPresentacion] = useState<FormatoPresentacionPersonal>(() => {
+  const [formatoPreferido, setFormatoPresentacion] = useState<FormatoPresentacionPersonal>(() => {
     try {
       const v = localStorage.getItem(CLAVE_LOCAL_FORMATO) as FormatoPresentacionPersonal;
       if (v === 'fichas' || v === 'tabla') return v;
@@ -193,6 +193,9 @@ export function ExportarPersonalModal({
     } catch { /* ignore */ }
     return CAMPOS_POR_DEFECTO_POR_MODO[agrupacion] || CAMPOS_PRINCIPALES_PERSONAL;
   });
+  const incluyeCuentasBancarias = ambito === 'directorio' &&
+    COLUMNAS_CUENTAS_BANCARIAS.some(({ clave }) => marcados.includes(clave));
+  const formatoPresentacion = incluyeCuentasBancarias ? 'tabla' : formatoPreferido;
 
   // Filtros secundarios
   const [seccionFiltro, setSeccionFiltro] = useState<SeccionFiltroSecundario>('empresas');
@@ -290,13 +293,13 @@ export function ExportarPersonalModal({
   useEffect(() => {
     try {
       localStorage.setItem(CLAVE_LOCAL_AGRUPACION, agrupacion);
-      localStorage.setItem(CLAVE_LOCAL_FORMATO, formatoPresentacion);
+      localStorage.setItem(CLAVE_LOCAL_FORMATO, formatoPreferido);
       localStorage.setItem(CLAVE_LOCAL_ORIENTACION, orientacion);
       localStorage.setItem(CLAVE_LOCAL_ORDEN, orden);
       localStorage.setItem(CLAVE_LOCAL_RESUMEN, String(incluirResumen));
       localStorage.setItem(CLAVE_LOCAL_CAMPOS, JSON.stringify(marcados));
     } catch { /* ignore */ }
-  }, [agrupacion, formatoPresentacion, orientacion, orden, incluirResumen, marcados]);
+  }, [agrupacion, formatoPreferido, orientacion, orden, incluirResumen, marcados]);
 
   // Catálogos detectados en el lote de personal
   const catalogosDetectados = useMemo(() => {
@@ -1250,6 +1253,7 @@ export function ExportarPersonalModal({
                   className={`btn btn-xs ${formatoPresentacion === 'fichas' ? 'btn-primary' : 'btn-ghost'}`}
                   style={{ borderRadius: '999px', padding: '.25rem .7rem' }}
                   onClick={() => setFormatoPresentacion('fichas')}
+                  disabled={incluyeCuentasBancarias}
                 >
                   <input type="checkbox" checked={formatoPresentacion === 'fichas'} readOnly style={{ margin: 0 }} />
                   <span>🏢 Fichas Ejecutivas</span>
@@ -1264,6 +1268,7 @@ export function ExportarPersonalModal({
                   <span>📊 Tabla Tabular</span>
                 </button>
               </div>
+              {incluyeCuentasBancarias && <span className="muted">Los datos bancarios se muestran en tabla para conservar los números completos.</span>}
             </div>
 
             {/* Criterio de Orden */}
