@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { documentoAbonoNomina, generarArchivoAbonosNomina, generarExcelAbonosNomina, montoAbonoNominaBs, textoAbonosNomina } from './archivoAbonosNomina';
+import { documentoAbonoNomina, generarArchivoAbonosNomina, generarCsvAbonosParaExcel, generarExcelAbonosNomina, montoAbonoNominaBs, textoAbonosNomina } from './archivoAbonosNomina';
 
 const abono = {
   tipoDocumento: 'V', numeroDocumento: '01234567', cuenta: '01630000000000000001',
@@ -28,6 +28,15 @@ it('genera el Excel bancario con documento separado, cuenta de texto y monto num
   ]);
   expect(hoja.C2).toMatchObject({ t: 's', z: '@' });
   expect(hoja.E2).toMatchObject({ t: 'n', z: '#,##0.00' });
+});
+
+it('conserva los ceros iniciales y los dos decimales al abrir el CSV de revisión en Excel', async () => {
+  const csv = await generarCsvAbonosParaExcel([{ ...abono, montoBs: 285195 }]).bytes();
+  expect([...csv.slice(0, 3)]).toEqual([239, 187, 191]);
+  expect(new TextDecoder().decode(csv)).toBe(
+    'Tipo Documento;Nro Documento;Cuenta;Nombre Beneficiario;Monto\r\n' +
+    'V;"=""01234567""";"=""01630000000000000001""";PERSONA MUÑOZ;"=""285195,00"""\r\n',
+  );
 });
 
 it('usa el pago registrado en Bs o el neto pendiente a la tasa de la nómina', () => {
