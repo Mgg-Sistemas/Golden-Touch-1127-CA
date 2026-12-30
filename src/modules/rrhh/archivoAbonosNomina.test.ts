@@ -25,13 +25,11 @@ it('rechaza una cuenta sin titular verificable o con titulares contradictorios',
   expect(resolverTitularAbonoNomina(null, [registrada]).titular?.numeroDocumento).toBe('12345678');
 });
 
-it('conserva el orden, los ceros, la coma decimal y los mismos bytes en CSV y TXT', async () => {
+it('conserva el orden, los ceros, la coma decimal y los mismos bytes en el TXT', async () => {
   const esperado = 'Tipo Documento;Nro Documento;Cuenta;Nombre Beneficiario;Monto\r\nV;01234567;01630000000000000001;PERSONA MUÑOZ;1.234,56\r\n';
   expect(textoAbonosNomina([abono])).toBe(esperado);
-  for (const formato of ['csv', 'txt'] as const) {
-    const bytes = await generarArchivoAbonosNomina([abono], formato).arrayBuffer();
-    expect(new TextDecoder('windows-1252').decode(bytes)).toBe(esperado);
-  }
+  const bytes = await generarArchivoAbonosNomina([abono], 'txt').arrayBuffer();
+  expect(new TextDecoder('windows-1252').decode(bytes)).toBe(esperado);
   expect(documentoAbonoNomina('V-01.234.567')).toEqual({ tipoDocumento: 'V', numeroDocumento: '01234567' });
   expect(() => textoAbonosNomina([{ ...abono, cuenta: '01234567' }])).toThrow();
 });
@@ -48,11 +46,13 @@ it('genera las cinco columnas de Excel como texto, con miles y decimales en el m
   for (const columna of ['A', 'B', 'C', 'D', 'E']) expect(hoja[`${columna}2`]).toMatchObject({ t: 's', z: '@' });
 });
 
-it('exporta las cifras del CSV bancario sin fórmulas ni comillas de Excel', async () => {
-  const csv = generarArchivoAbonosNomina([{ ...abono, montoBs: 285195 }], 'csv');
-  const texto = new TextDecoder('windows-1252').decode(await csv.arrayBuffer());
-  expect(texto).not.toMatch(/[="]/);
-  expect(texto.split('\r\n')[1]).toBe('V;01234567;01630000000000000001;PERSONA MUÑOZ;285.195,00');
+it('conserva los ceros iniciales y los dos decimales según el CSV bancario de referencia', async () => {
+  const csv = await generarArchivoAbonosNomina([{ ...abono, montoBs: 285195 }], 'csv').bytes();
+  expect([...csv.slice(0, 3)]).toEqual([239, 187, 191]);
+  expect(new TextDecoder().decode(csv)).toBe(
+    'Tipo Documento;Nro Documento;Cuenta;Nombre Beneficiario;Monto\r\n' +
+    'V;"=""01234567""";"=""01630000000000000001""";PERSONA MUÑOZ;"=""285.195,00"""\r\n',
+  );
 });
 
 it('usa el pago registrado en Bs o el neto pendiente a la tasa de la nómina', () => {
