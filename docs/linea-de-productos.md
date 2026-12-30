@@ -31,6 +31,10 @@ La unidad de trabajo sigue siendo la hoja de recepción en GT y el centro de
 recepción en MGG. Las consultas, las políticas de Supabase, las migraciones,
 el logo y la generación de PDF se mantienen en sus adaptadores de producto.
 
+| Activo canónico en `src/modules/rrhh` | Contrato |
+| --- | --- |
+| `reporteCuentasBancarias.tsx` | Columnas y filtros bancarios para los reportes de personal. GT lee la ficha de nómina y MGG lee la ficha bancaria desde sus adaptadores. MGG fija la versión en `product-line.cuentas-rrhh.lock.json`. |
+
 ## Publicar un cambio común
 
 1. Cambia y prueba el activo en GT. Confirma el cambio en Git.

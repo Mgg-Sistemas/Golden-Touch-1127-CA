@@ -59,6 +59,23 @@ const mockPersonal2: Personal = {
   created_at: '2024-06-01T00:00:00Z',
 };
 
+it('filtra cuentas bancarias de GT y conserva el número de la ficha y de transferencia en la vista', () => {
+  const fila = normalizarPersonal({
+    ...mockPersonal1,
+    datos_pago: {
+      cuentas: [
+        { tipo: 'transferencia', banco: '0105', cuenta: '0105-0000-0000-00000001', tipo_cuenta: 'ahorro', titular: 'Persona de prueba' },
+        { tipo: 'binance', usuario: '1234567890' },
+      ],
+      ficha_nomina: { cuenta_bancaria_nomina: '01630000000000000002', tipo_cuenta_nomina: 'CCVI' },
+    },
+  }, new Map());
+  expect(fila).toMatchObject({ numero_cuenta: '01050000000000000001 / 01630000000000000002', titular_cuenta: 'Persona de prueba / —' });
+  expect(filtrarFilasPersonal([fila], { filtroCuentas: { banco_cuenta: 'mercantil', numero_cuenta: '0105-0000', tipo_cuenta: 'ahorro' } })).toEqual([fila]);
+  expect(filtrarFilasPersonal([fila], { filtroCuentas: { banco_cuenta: 'mercantil', numero_cuenta: '', tipo_cuenta: 'nomina' } })).toEqual([]);
+  expect(obtenerMetricasFichaPersonal(fila, ['numero_cuenta'])).toContainEqual(expect.objectContaining({ valor: '01050000000000000001 / 01630000000000000002' }));
+});
+
 const mockPersonal3: Personal = {
   id: 'p3',
   empresa: 'GT',

@@ -65,6 +65,7 @@ import {
   generarLoteCargaMasivaNomina,
   type ConfigCargaMasivaNomina,
 } from './cargaMasivaNomina';
+import { FILTRO_CUENTAS_VACIO, FiltrosCuentasBancarias } from './reporteCuentasBancarias';
 import {
   descargarCargaMasivaCsv,
   descargarCargaMasivaExcel,
@@ -118,6 +119,7 @@ export function ExportarPersonalModal({
 
   // Ámbito del reporte (Directorio, Datos Binance, históricos operativos o Carga Masiva - Nómina)
   const [ambito, setAmbito] = useState<AmbitoReportePersonal>('directorio');
+  const [filtroCuentas, setFiltroCuentas] = useState(FILTRO_CUENTAS_VACIO);
   const [pestanaActiva, setPestanaActiva] = useState<PestanaReporteRrhh>('directorio');
   const esCargaMasiva = pestanaActiva === 'carga_masiva_nomina';
   const esDatosBinance = pestanaActiva === 'datos_binance';
@@ -363,8 +365,9 @@ export function ExportarPersonalModal({
       generosSel,
       hijosFiltro,
       soloConBinance: esDatosBinance ? soloConBinance : false,
+      filtroCuentas: ambito === 'directorio' ? filtroCuentas : undefined,
     });
-  }, [filasNormalizadas, empresasSel, departamentosSel, cargosSel, estadosSel, generosSel, hijosFiltro, esDatosBinance, soloConBinance]);
+  }, [filasNormalizadas, empresasSel, departamentosSel, cargosSel, estadosSel, generosSel, hijosFiltro, esDatosBinance, soloConBinance, ambito, filtroCuentas]);
 
   // Procesamiento y KPIs
   const resultado = useMemo(() => {
@@ -1152,6 +1155,8 @@ export function ExportarPersonalModal({
             </div>
           )}
         </div>
+
+        {ambito === 'directorio' && <FiltrosCuentasBancarias value={filtroCuentas} onChange={setFiltroCuentas} />}
 
         {esCargaMasiva ? (
           <CargaMasivaNominaPanel

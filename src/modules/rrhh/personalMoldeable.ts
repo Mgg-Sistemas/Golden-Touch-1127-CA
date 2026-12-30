@@ -28,6 +28,8 @@ import {
   labelParentesco,
 } from './fichaPersonal';
 import { datosDeCuenta, extraerDatosBinance, infoTipo, leerCuentas, tieneDatosBinance } from './datosBancarios';
+import { leerFichaNominaPersonal } from './cargaMasivaNomina';
+import { COLUMNAS_CUENTAS_BANCARIAS, columnasDeCuentas, cuentasParaReporte, filtrarCuentasReporte, type CuentaReporte, type FiltroCuentas } from './reporteCuentasBancarias';
 import { GRADOS, normalizarTrabajo, resumenTrabajo } from './instruccionYTrabajo';
 import { textoCondicion } from './saludPersonal';
 
@@ -130,6 +132,7 @@ export interface FilaReportePersonal {
   tasa_bs?: number | null;
   tasa_bs_fecha?: string | null;
   datos_pago: string;
+  cuentasBancarias?: CuentaReporte[];
 
   // Datos Binance estructurados
   binance_nombre: string;
@@ -290,6 +293,9 @@ export const CAMPOS_REPORTE_PERSONAL: CampoColumnaPersonal[] = [
   { clave: 'sueldo_bs_80', etiqueta: 'Sueldo 80% (Bs · tasa día)', categoria: 'remuneracion', anchoPdf: 26, anchoExcel: 17, alineacion: 'right', formato: 'moneda_bs', descripcion: '80 % del sueldo mensual convertido a Bs con la tasa BCV del día.' },
   { clave: 'sueldo_bs_100', etiqueta: 'Sueldo 100% (Bs · tasa día)', categoria: 'remuneracion', anchoPdf: 26, anchoExcel: 17, alineacion: 'right', formato: 'moneda_bs', descripcion: 'Sueldo mensual completo convertido a Bs con la tasa BCV del día.' },
   { clave: 'datos_pago', etiqueta: 'Método / Datos de Pago', categoria: 'remuneracion', anchoPdf: 44, anchoExcel: 32, alineacion: 'left', formato: 'texto' },
+  ...COLUMNAS_CUENTAS_BANCARIAS.map(columna => ({
+    ...columna, categoria: 'remuneracion' as const, anchoPdf: columna.anchoExcel * 1.5, alineacion: 'left' as const, formato: 'texto' as const,
+  })),
   { clave: 'binance_nombre', etiqueta: 'Nombre (Binance)', categoria: 'remuneracion', anchoPdf: 34, anchoExcel: 24, alineacion: 'left', formato: 'texto' },
   { clave: 'binance_correo', etiqueta: 'Correo (Binance)', categoria: 'remuneracion', anchoPdf: 40, anchoExcel: 28, alineacion: 'left', formato: 'texto' },
   { clave: 'binance_alias', etiqueta: 'Alias (Binance)', categoria: 'remuneracion', anchoPdf: 26, anchoExcel: 18, alineacion: 'left', formato: 'texto' },
@@ -527,6 +533,10 @@ export function normalizarPersonal(
     ? (PARENTESCOS.find((x) => x.valor === parentescoRaw)?.label ?? parentescoRaw)
     : '';
   const binance = extraerDatosBinance(p.datos_pago);
+  const cuentasBancarias = ambito === 'directorio' ? cuentasParaReporte(p.datos_pago, datos => {
+    const ficha = leerFichaNominaPersonal(datos);
+    return { numero: ficha.cuenta_bancaria_nomina, tipo: ficha.tipo_cuenta_nomina };
+  }) : [];
 
   return {
     id: p.id,
@@ -559,6 +569,8 @@ export function normalizarPersonal(
     sueldo_base: sueldo,
     sueldo_base_formato: formatearUsd(sueldo),
     datos_pago: formatearDatosPagoPersonal(p.datos_pago),
+    cuentasBancarias,
+    ...columnasDeCuentas(cuentasBancarias),
 
     // Datos Binance
     binance_nombre: binance.nombre,
@@ -697,7 +709,7 @@ export function filtrarFilasPersonal(
   opciones: Pick<
     OpcionesReportePersonal,
     'empresasSel' | 'departamentosSel' | 'cargosSel' | 'estadosSel' | 'generosSel' | 'hijosFiltro' | 'soloConBinance'
-  >,
+  > & { filtroCuentas?: FiltroCuentas },
 ): FilaReportePersonal[] {
   const empSet = opciones.empresasSel && opciones.empresasSel.length > 0 ? new Set(opciones.empresasSel) : null;
   const depSet = opciones.departamentosSel && opciones.departamentosSel.length > 0 ? new Set(opciones.departamentosSel) : null;
@@ -724,6 +736,8 @@ export function filtrarFilasPersonal(
     if (hijosFiltro === 'si' && !f.tiene_hijos) return false;
     if (hijosFiltro === 'no' && f.tiene_hijos) return false;
     if (opciones.soloConBinance && !f.tiene_binance) return false;
+    if (opciones.filtroCuentas && Object.values(opciones.filtroCuentas).some(valor => valor.trim()) &&
+        !filtrarCuentasReporte(f.cuentasBancarias ?? [], opciones.filtroCuentas).length) return false;
 
     return true;
   });
@@ -1141,6 +1155,14 @@ export function obtenerMetricasFichaPersonal(
       sub: 'Método bancario',
       colorHex: f.datos_pago ? '#10b981' : '#94a3b8',
       colorRgb: f.datos_pago ? [16, 185, 129] : [148, 163, 184],
+    });
+  }
+  const datosBancarios = columnasDeCuentas(f.cuentasBancarias ?? []);
+  for (const { clave, etiqueta } of COLUMNAS_CUENTAS_BANCARIAS) {
+    if (!cols.has(clave)) continue;
+    metricas.push({
+      clave, etiqueta, valor: datosBancarios[clave] || '—', sub: '',
+      colorHex: '#10b981', colorRgb: [16, 185, 129],
     });
   }
   if (cols.has('binance_nombre') || cols.has('binance_correo') || cols.has('binance_alias') || cols.has('binance_id') || cols.has('binance_trc20')) {
