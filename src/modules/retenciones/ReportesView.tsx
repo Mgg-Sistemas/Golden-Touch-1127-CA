@@ -1,3 +1,4 @@
+import { empresaReintegro } from './reintegrosRetenciones';
 import { AuditoriaRetenciones } from '@/modules/libroFiscal/AuditoriaRetenciones';
 import { ReporteFacturasCargadas } from './ReporteFacturasCargadas';
 import { ReporteFacturasSistema } from './ReporteFacturasSistema';
@@ -423,7 +424,7 @@ export function ReportesView({
       ) : plantillaId === 'facturas_sistema' && !propiaId ? (
         <ReporteFacturasSistema empresaNombre={empresaNombre} config={config} />
       ) : plantillaId === 'reintegro_proveedores' && !propiaId ? (
-        <ReporteReintegroProveedores empresaId={empresaId} empresaNombre={empresaNombre} config={config} />
+        <ReporteReintegroProveedores soloFiscalGt={empresaReintegro(empresaId) === 'empresa-golden-touch'} empresaId={empresaId} empresaNombre={empresaNombre} config={config} />
       ) : ['facturas_cargadas', 'resumen_buzon'].includes(plantillaId) && !propiaId ? (
         <ReporteFacturasCargadas resumenGeneral={plantillaId === 'resumen_buzon'} empresaId={empresaId} empresaNombre={empresaNombre} config={config} />
       ) : plantillaId === 'estatus_empresas' && !propiaId ? (

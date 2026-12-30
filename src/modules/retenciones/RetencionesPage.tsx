@@ -745,7 +745,7 @@ export function RetencionesPage() {
 
       {/* ── Reintegros pendientes de proveedores (post-pago) ── */}
       {vista === 'reintegros' && (empresaReintegro(empresaId) === 'empresa-golden-touch' ? (
-        <ReporteReintegrosCompras desdeRetenciones puedeRegistrar={canWrite} />
+        <ReporteReintegrosCompras desdeRetenciones soloImpuestos puedeRegistrar={canWrite} />
       ) : (
         <ReintegrosPendientesView
           empresaId={empresaId}

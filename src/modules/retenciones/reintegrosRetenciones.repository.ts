@@ -28,6 +28,13 @@ export async function listarReintegrosFiscalesDesdeCompras(): Promise<ReintegroR
   return filas.map(({ registro }) => desdeFila(registro));
 }
 
+export async function listarReintegrosFiscalesGt(): Promise<ReintegroRetencion[]> {
+  const filas = await todasLasFilas<{ registro: Fila }>((inicio, fin) =>
+    supabase.rpc('listar_reintegros_fiscales_gt', { p_retenciones: true })
+      .order('created_at', { ascending: false }).order('id').range(inicio, fin));
+  return filas.map(({ registro }) => desdeFila(registro));
+}
+
 export async function listarReintegrosRetenciones(empresaId?: string | null): Promise<ReintegroRetencion[]> {
   const filas = await todasLasFilas<Fila>((a, b) => {
     let q = supabase.from(TABLA_REINTEGROS_RETENCIONES).select('*');

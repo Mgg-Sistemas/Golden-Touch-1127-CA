@@ -47,15 +47,19 @@ export function ReintegrosProveedor({ tesoreria = false, canWrite, ocultarBoton 
   const [open, setOpen] = useState(false);
   const [pendientes, setPendientes] = useState<number | null>(null);
   const [errorContador, setErrorContador] = useState(false);
+  const [pendientesFiscales, setPendientesFiscales] = useState<number | null>(null);
   const [totalGestion, setTotalGestion] = useState<number | null>(null);
   const cargarPendientes = useCallback(async () => {
     if (verImpuestos && !tesoreria) {
-      const { data, error } = await supabase.rpc('compras_contar_reintegros_gestion').single<{ reintegros: number; faltantes: number }>();
-      setErrorContador(!!error);
-      if (data && !error) {
-        setPendientes(data.reintegros);
-        setTotalGestion(data.reintegros + data.faltantes);
+      const [gestion, fiscal] = await Promise.all([
+        supabase.rpc('compras_contar_reintegros_gestion').single<{ reintegros: number; faltantes: number }>(),
+        supabase.rpc('compras_contar_reintegros_fiscales'),
+      ]);
+      setErrorContador(!!gestion.error || !!fiscal.error);
+      if (gestion.data && !gestion.error) {
+        setTotalGestion(gestion.data.reintegros + gestion.data.faltantes);
       }
+      if (!fiscal.error) setPendientesFiscales(Number(fiscal.data));
       return;
     }
     const { count, error } = await supabase.from('compras_reintegros').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente');
@@ -79,11 +83,11 @@ export function ReintegrosProveedor({ tesoreria = false, canWrite, ocultarBoton 
         ↩ Reintegros de proveedores <span aria-live="polite">{contador !== null ? `(${contador})` : ''}</span>
       </button>
     )}
-    {open && <PanelReintegros verImpuestos={verImpuestos} tesoreria={tesoreria} canWrite={canWrite} onPendientes={actualizarDesdePanel} pendientesGestion={pendientes} onCambioFaltante={cargarPendientes} onClose={() => { setOpen(false); void cargarPendientes(); }} />}
+    {open && <PanelReintegros verImpuestos={verImpuestos} tesoreria={tesoreria} canWrite={canWrite} onPendientes={actualizarDesdePanel} pendientesFiscales={pendientesFiscales} onCambioFaltante={cargarPendientes} onClose={() => { setOpen(false); void cargarPendientes(); }} />}
   </div>;
 }
 
-export function PanelReintegros({ tesoreria, canWrite, onClose, onPendientes, integrado = false, verImpuestos = false, pendientesGestion = null, onCambioFaltante }: { tesoreria: boolean; canWrite: boolean; onClose: () => void; onPendientes: (n: number) => void; integrado?: boolean; verImpuestos?: boolean; pendientesGestion?: number | null; onCambioFaltante?: () => void }) {
+export function PanelReintegros({ tesoreria, canWrite, onClose, onPendientes, integrado = false, verImpuestos = false, pendientesFiscales = null, onCambioFaltante }: { tesoreria: boolean; canWrite: boolean; onClose: () => void; onPendientes: (n: number) => void; integrado?: boolean; verImpuestos?: boolean; pendientesFiscales?: number | null; onCambioFaltante?: () => void }) {
   const [registrarRecepcion, setRegistrarRecepcion] = useState<Reintegro | null>(null);
   const [avisoRecibido, setAvisoRecibido] = useState<{ texto: string; archivos: File[] } | null>(null);
   const [lista, setLista] = useState<Reintegro[]>([]);
@@ -304,10 +308,10 @@ export function PanelReintegros({ tesoreria, canWrite, onClose, onPendientes, in
       {!tesoreria && <button className="btn btn-ghost" aria-pressed={vista === 'faltantes'} onClick={() => { setVista('faltantes'); setPagina(1); }}>Faltantes ({faltantesActivos})</button>}
       <button className="btn btn-ghost" aria-pressed={vista === 'reintegros'} onClick={() => { setVista('reintegros'); setPagina(1); }}>Reintegros ({lista.filter(r => r.estado === 'pendiente').length} pendientes)</button>
       {!tesoreria && canWrite && <button className="btn btn-ghost" aria-pressed={vista === 'nuevo'} onClick={() => setVista('nuevo')}>+ Solicitar reintegro</button>}
-      {!tesoreria && verImpuestos && <button className="btn btn-ghost" aria-pressed={vista === 'impuestos'} onClick={() => setVista('impuestos')}>Retenciones{pendientesGestion !== null && ` (${pendientesGestion})`}</button>}
+      {!tesoreria && verImpuestos && <button className="btn btn-ghost" aria-pressed={vista === 'impuestos'} onClick={() => setVista('impuestos')}>Retenciones{pendientesFiscales !== null && ` (${pendientesFiscales})`}</button>}
     </nav>
     {vista === 'impuestos' && <>
-      <ReporteReintegrosCompras puedeRegistrar={canWrite} />
+      <ReporteReintegrosCompras soloImpuestos puedeRegistrar={canWrite} />
       <button type="button" className="btn btn-ghost" onClick={() => setReporteFiscal(true)}>Reporte de retenciones · PDF, Excel y CSV</button>
       {reporteFiscal && <ReporteReintegrosDesdeCompras onClose={() => setReporteFiscal(false)} />}
     </>}

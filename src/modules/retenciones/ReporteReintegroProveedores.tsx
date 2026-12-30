@@ -8,7 +8,7 @@ import { toast } from '@/shared/ui/Toast';
 import { listRetenciones } from '@/modules/libroFiscal/retencionesFiscal.repository';
 import type { ConfigRetencion } from '@/modules/libroFiscal/retencionesCalculo';
 import { cargarOrdenesEsperandoReintegro } from '@/modules/conciliacion/conciliacionEntradas';
-import { listarReintegrosFiscalesDesdeCompras, listarReintegrosRetenciones, TABLA_REINTEGROS_RETENCIONES } from './reintegrosRetenciones.repository';
+import { listarReintegrosFiscalesDesdeCompras, listarReintegrosFiscalesGt, listarReintegrosRetenciones, TABLA_REINTEGROS_RETENCIONES } from './reintegrosRetenciones.repository';
 import { claveReintegro, type ReintegroRetencion } from './reintegrosRetenciones';
 import { formatoMonto, type TablaReporte } from './reportesRetenciones';
 import { descargarCsv, reporteExcel, type CabeceraReporte } from './reportesRetencionesArchivos';
@@ -48,11 +48,12 @@ export function ReporteReintegrosDesdeCompras({ onClose }: { onClose: () => void
   );
 }
 
-export function ReporteReintegroProveedores({ empresaId, empresaNombre, config, desdeCompras = false }: {
+export function ReporteReintegroProveedores({ empresaId, empresaNombre, config, desdeCompras = false, soloFiscalGt = false }: {
   empresaId?: string | null;
   empresaNombre?: string;
   config: ConfigRetencion | null;
   desdeCompras?: boolean;
+  soloFiscalGt?: boolean;
 }) {
   const hoy = new Date().toISOString().slice(0, 10);
   const inicioAnio = `${hoy.slice(0, 4)}-01-01`;
@@ -69,8 +70,8 @@ export function ReporteReintegroProveedores({ empresaId, empresaNombre, config, 
   const cargar = useCallback(async () => {
     try {
       const [guardados, pendientesOrd, retenciones] = await Promise.all([
-        desdeCompras ? listarReintegrosFiscalesDesdeCompras() : listarReintegrosRetenciones(empresaId),
-        desdeCompras ? [] : cargarOrdenesEsperandoReintegro().catch(() => []),
+        desdeCompras ? listarReintegrosFiscalesDesdeCompras() : soloFiscalGt ? listarReintegrosFiscalesGt() : listarReintegrosRetenciones(empresaId),
+        (desdeCompras || soloFiscalGt) ? [] : cargarOrdenesEsperandoReintegro().catch(() => []),
         desdeCompras ? [] : listRetenciones({ direccion: 'practicada', empresaId }).catch(() => []),
       ]);
 
@@ -152,7 +153,7 @@ export function ReporteReintegroProveedores({ empresaId, empresaNombre, config, 
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudieron leer los reintegros de proveedores.');
     }
-  }, [empresaId, desdeCompras]);
+  }, [empresaId, desdeCompras, soloFiscalGt]);
 
   useEffect(() => { void cargar(); }, [cargar]);
   useRealtime([TABLA_REINTEGROS_RETENCIONES, 'ordenes'], () => { void cargar(); });
