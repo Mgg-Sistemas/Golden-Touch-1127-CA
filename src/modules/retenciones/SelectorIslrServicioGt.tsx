@@ -16,7 +16,8 @@ export function SelectorIslrServicioGt({ seleccion, onChange, sujetoPrevisto = f
   const opciones = useMemo(() => reglas.map((fila) => ({
     value: fila.clave,
     label: fila.concepto,
-    hint: ['Art. ' + fila.articulo, fila.codigo, tasaIslrServicio(fila)].filter(Boolean).join(' · '),
+    hint: ['Art. ' + fila.articulo, fila.codigo, tasaIslrServicio(fila),
+      fila.articulo === '9.11' ? SUJETOS_ISLR_SERVICIO[fila.sujeto] : null].filter(Boolean).join(' · '),
     keywords: typeof fila.tasa === 'number' ? [fila.tasa.toLocaleString('es-VE') + '%'] : undefined,
   })), [reglas]);
 

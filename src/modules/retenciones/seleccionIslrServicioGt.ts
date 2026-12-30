@@ -1,4 +1,4 @@
-import type { ItemOrden } from '@/shared/lib/types';
+import type { ItemOrden, Proveedor } from '@/shared/lib/types';
 import tabla from './tablaIslrDecreto1808.json';
 
 export const SUJETOS_ISLR_SERVICIO = [
@@ -43,4 +43,17 @@ export function tasaIslrServicio(regla: ReglaIslrServicio): string {
 
 export function camposIslrServicio(regla: ReglaIslrServicio): SeleccionIslr {
   return { islr_sujeto: regla.sujeto, islr_concepto: regla.clave, islr_codigo: regla.codigo };
+}
+
+export function islrServicioParaProveedor(
+  seleccion: SeleccionIslr,
+  proveedor?: Pick<Proveedor, 'rif' | 'origen'>,
+): SeleccionIslr {
+  if (proveedor?.origen !== 'nacional' || !/^J\d{9}$/i.test(proveedor.rif.replace(/[^a-z0-9]/gi, ''))) {
+    return seleccion;
+  }
+  const regla = resolverIslrServicio(seleccion);
+  if (regla?.articulo !== '9.11' || regla.sujeto === 3) return seleccion;
+  const aplicable = reglasIslrServicio(3).find((fila) => fila.clave === regla.clave);
+  return aplicable ? camposIslrServicio(aplicable) : seleccion;
 }

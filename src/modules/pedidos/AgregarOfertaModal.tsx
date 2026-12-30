@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { camposIslrServicio, resolverIslrServicio, tasaIslrServicio, type SeleccionIslr } from '@/modules/retenciones/seleccionIslrServicioGt';
+import { camposIslrServicio, islrServicioParaProveedor, resolverIslrServicio, tasaIslrServicio, type SeleccionIslr } from '@/modules/retenciones/seleccionIslrServicioGt';
 import { SelectorIslrServicioGt } from '@/modules/retenciones/SelectorIslrServicioGt';
 import { ivaDesdePorcentaje, porcentajeDesdeIva } from './impuestosOc';
 import { Modal } from '@/shared/ui/Modal';
@@ -227,6 +227,7 @@ export function AgregarOfertaModal({
   const [provDireccion, setProvDireccion] = useState('');
   const [provOrigen, setProvOrigen] = useState<OrigenProveedor>('nacional');
   const rifPartes = partirRif(provRif);
+  const proveedorIslr = nuevoProveedor ? { rif: provRif, origen: provOrigen } : proveedores.find((p) => p.id === proveedorId);
   // Los inputs del proveedor nuevo son no-controlados (defaultValue): si el navegador
   // los AUTOCOMPLETA, el DOM se llena pero el estado de React puede quedar atrás. Estos
   // refs permiten leer el valor REAL del DOM en el submit y no rechazar datos válidos.
@@ -748,6 +749,7 @@ export function AgregarOfertaModal({
     try {
       // 1) Resolver proveedor (existente o crear uno nuevo)
       let provId = proveedorId;
+      let proveedorFiscal = proveedorIslr;
       if (nuevoProveedor) {
         // Leemos el valor REAL del DOM (refs) por si el navegador autocompletó los campos
         // sin disparar onChange: en ese caso el estado quedaría vacío y rechazaría datos válidos.
@@ -784,6 +786,7 @@ export function AgregarOfertaModal({
           actividad_economica: actividadLimpia || null,
         });
         provId = creado.id;
+        proveedorFiscal = creado;
         notify(`Proveedor "${creado.razon_social}" registrado`, 'success', { link: '#/app/proveedores' });
       } else if (!provId) {
         toast('Selecciona un proveedor', 'error');
@@ -812,6 +815,7 @@ export function AgregarOfertaModal({
         const soloUsd = (!i.precio || i.precio <= 0) && i.precio_usd > 0;
         return {
           ...i,
+          ...islrServicioParaProveedor(i, proveedorFiscal),
           precio: soloUsd ? i.precio_usd : i.precio,
           precio_usd: i.precio_usd > 0 ? i.precio_usd : null,
           // La vista en euros se guarda tal cual la escribió el proveedor. En $ a BCV
@@ -1243,7 +1247,7 @@ export function AgregarOfertaModal({
                         </div>
                       )}
                       {(it.es_servicio === true || (it.es_servicio !== false && orden.tipo === 'servicio' && !esPiezaMaquinaria(it) && !it.productoId)) && (
-                        <IslrRenglonOferta item={it} onChange={(patch) => updateItem(idx, patch)} />
+                        <IslrRenglonOferta item={{ ...it, ...islrServicioParaProveedor(it, proveedorIslr) }} onChange={(patch) => updateItem(idx, patch)} />
                       )}
                       {!esVariante && (it.bombonas || it.kg_recarga) && (() => {
                         const agua = esRecargaAgua(it.categoria_servicio, it.nombre);

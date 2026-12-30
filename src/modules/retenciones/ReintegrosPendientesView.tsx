@@ -22,7 +22,7 @@ import { getImagenOrdenSignedUrl } from '@/modules/pedidos/pedidos.repository';
 import { previewArchivo } from '@/shared/lib/reportePreview';
 import { CobrarReintegroRetencion } from './CobrarReintegroRetencion';
 import { listarReintegrosFiscalesDesdeCompras, listarReintegrosRetenciones, sincronizarReintegrosRetenciones, TABLA_REINTEGROS_RETENCIONES } from './reintegrosRetenciones.repository';
-import { esReintegroPendienteConSaldo, type EstadoReintegro, type ReintegroRetencion } from './reintegrosRetenciones';
+import { empresaReintegro, esReintegroPendienteConSaldo, type EstadoReintegro, type ReintegroRetencion } from './reintegrosRetenciones';
 export { leerReintegrosLocales, leerReintegrosManuales, guardarReintegrosManuales, registrarReintegroManual } from './reintegrosLocales';
 export type { ReintegroManual, ReintegroPersistido } from './reintegrosLocales';
 import { toast } from '@/shared/ui/Toast';
@@ -621,6 +621,7 @@ export function ReintegrosPendientesView({
       {cobroItem && <MensajeCobroReintegroModal
         cobro={{
           empresa: empresaNombre || 'GOLDEN TOUCH',
+          empresaIdFiscal: empresaReintegro(cobroItem.empresaId || empresaId),
           proveedor: cobroItem.proveedor,
           codigoOc: cobroItem.codigoOc,
           numeroComprobante: cobroItem.numeroComprobante,

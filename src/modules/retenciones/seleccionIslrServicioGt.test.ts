@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reglasIslrServicio, resolverIslrServicio, tasaIslrServicio } from './seleccionIslrServicioGt';
+import { islrServicioParaProveedor, reglasIslrServicio, resolverIslrServicio, tasaIslrServicio } from './seleccionIslrServicioGt';
 
 function camposDeFila(sujeto: number, articulo: string) {
   const regla = reglasIslrServicio(sujeto).find((fila) => fila.articulo === articulo)!;
@@ -11,6 +11,16 @@ describe('selección de ISLR en solicitudes de GT', () => {
     expect(resolverIslrServicio(camposDeFila(3, '9.11'))).toMatchObject({ codigo: '055', tasa: 2 });
     expect(resolverIslrServicio(camposDeFila(1, '9.11'))).toMatchObject({ codigo: '053', tasa: 1 });
     expect(resolverIslrServicio(camposDeFila(2, '9.11'))).toMatchObject({ codigo: '056', tasa: 'TARIFA N° 2' });
+  });
+
+  it('aplica el código 055 al cotizar Servicios con una empresa nacional', () => {
+    const seleccionPrevista = camposDeFila(1, '9.11');
+    const empresa = { rif: 'J-12345678-9', origen: 'nacional' } as const;
+    expect(islrServicioParaProveedor(seleccionPrevista, empresa)).toEqual(camposDeFila(3, '9.11'));
+    expect(islrServicioParaProveedor(seleccionPrevista, { ...empresa, rif: 'V-12345678-9' })).toEqual(seleccionPrevista);
+    expect(islrServicioParaProveedor(seleccionPrevista, { ...empresa, origen: 'internacional' })).toEqual(seleccionPrevista);
+    const honorarios = camposDeFila(1, '9.1. b');
+    expect(islrServicioParaProveedor(honorarios, empresa)).toEqual(honorarios);
   });
 
   it('distingue el No aplica explícito de los renglones históricos sin selección', () => {
