@@ -1,3 +1,5 @@
+import { supabase } from '@/shared/lib/supabase';
+import { ReporteReintegrosCompras } from './ReporteReintegrosCompras';
 import { islrCatalogoParaPago } from '@/modules/pedidos/islrCatalogoPago';
 import { TablaIslrModal } from './TablaIslrModal';
 import { CargaFilas } from '@/shared/ui/CargaModulo';
@@ -294,16 +296,28 @@ export function RetencionesPage() {
     await refrescarEmpresas?.();
     const cfg = await getConfigRetencion().catch(() => CONFIG_RETENCION_DEFECTO);
     setConfigFiscal(cfg);
-    const [p, h, libro, fc, fb, sf, reintegrosBase] = await Promise.all([
+    const [p, h, libro, fc, fb, sf, cantidadReintegros] = await Promise.all([
       listRetencionesPendientes(cfg.estadosKanbanRetencion).catch(() => [] as RetencionItem[]),
       listRetencionesHechas().catch(() => [] as RetencionItem[]),
       listRetenciones({ direccion: 'practicada' }).catch(() => []),
       facturasPorRegistrar().catch(() => [] as FacturaDeOrigen[]),
       listFacturasBuzon().catch(() => [] as FacturaBuzon[]),
       cargarSoportesFisicos().catch(() => ({} as SoportesFisicosMap)),
-      listarReintegrosRetenciones().catch((e) => { toast(e instanceof Error ? e.message : 'No se pudieron leer los reintegros.', 'error'); return []; }),
+      (async () => {
+        const empresaActiva = empresaReintegro(empresaId);
+        if (empresaActiva === 'empresa-golden-touch') {
+          const { data, error } = await supabase.rpc('contar_reintegros_pendientes_retenciones');
+          if (error) throw error;
+          return Number(data);
+        }
+        const filas = await listarReintegrosRetenciones();
+        return filas.filter((fila) => esReintegroPendienteConSaldo(fila) && empresaReintegro(fila.empresaId) === empresaActiva).length;
+      })().catch(() => {
+        toast('No se pudieron leer los reintegros.', 'error');
+        return 0;
+      }),
     ]);
-    setReintegrosCount(reintegrosBase.filter((r) => esReintegroPendienteConSaldo(r) && empresaReintegro(r.empresaId) === empresaReintegro(empresaId)).length);
+    setReintegrosCount(cantidadReintegros);
     const reg: Registradas = new Map();
     for (const r of libro) {
       if (!r.docId) continue;
@@ -417,7 +431,7 @@ export function RetencionesPage() {
   // Realtime multiusuario: lo que registra otro (o paga Tesorería o cambia en Régimen/Parámetros) se refleja al instante.
   // C-g: se suma `retencion_facturas_externas` (solo con el buzón en la base) para que una
   // factura cargada desde el teléfono refresque el contador de nuevas aunque la vista esté cerrada.
-  useRealtime(['ordenes', 'retenciones', TABLA_REINTEGROS_RETENCIONES, 'retencion_decisiones', 'retencion_agente_condiciones', 'parametros', 'retencion_impuestos',
+  useRealtime(['ordenes', 'retenciones', TABLA_REINTEGROS_RETENCIONES, 'compras_reintegros', 'retencion_decisiones', 'retencion_agente_condiciones', 'parametros', 'retencion_impuestos',
     'adjuntos_directos', 'retencion_documento_origenes',
     ...(conBuzon ? ['retencion_facturas_externas'] : [])], () => {
     cargarImpuestosActivos();
@@ -730,7 +744,9 @@ export function RetencionesPage() {
       {vista === 'auditoria' && <AuditoriaRetenciones exportable={false} />}
 
       {/* ── Reintegros pendientes de proveedores (post-pago) ── */}
-      {vista === 'reintegros' && (
+      {vista === 'reintegros' && (empresaReintegro(empresaId) === 'empresa-golden-touch' ? (
+        <ReporteReintegrosCompras desdeRetenciones puedeRegistrar={canWrite} />
+      ) : (
         <ReintegrosPendientesView
           empresaId={empresaId}
           empresaNombre={empresaActual?.nombre}
@@ -738,7 +754,7 @@ export function RetencionesPage() {
           puedeRegistrarRecepcion={canWrite && empresaId === 'empresa-golden-touch'}
           actorName={actorName}
         />
-      )}
+      ))}
 
       {/* ── Buzón Móvil y Multi-Empresa (facturas externas y soportes) ── */}
       {vista === 'buzon' && buzonVisible && (
