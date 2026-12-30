@@ -60,6 +60,7 @@ import {
 import {
   CONFIG_CARGA_MASIVA_DEFECTO,
   buscarCuentaBancoTesoro,
+  leerFichaNominaPersonal,
   formatearCorrelativo7,
   formatearReferenciaHoja1,
   generarLoteCargaMasivaNomina,
@@ -67,6 +68,8 @@ import {
 } from './cargaMasivaNomina';
 import { COLUMNAS_CUENTAS_BANCARIAS, coincideBusquedaCuentas } from './reporteCuentasBancarias';
 import { SelectorColumnasRrhh } from './SelectorColumnasRrhh';
+import { SeleccionarNominaAbonos } from './SeleccionarNominaAbonos';
+import { listNominas } from './nomina.repository';
 import {
   descargarCargaMasivaCsv,
   descargarCargaMasivaExcel,
@@ -211,6 +214,7 @@ export function ExportarPersonalModal({
   // Buscador en vista previa
   const [busquedaPrevia, setBusquedaPrevia] = useState('');
   const [ocupado, setOcupado] = useState<'xlsx' | 'pdf' | 'csv' | 'txt' | null>(null);
+  const [verAbonos, setVerAbonos] = useState(false);
 
   // Estado específico de la pestaña «CARGA MASIVA - NOMINA»
   const [configCargaMasiva, setConfigCargaMasiva] = useState<ConfigCargaMasivaNomina>(() => {
@@ -609,13 +613,17 @@ export function ExportarPersonalModal({
   };
 
   // Acciones de descarga estándar
-  const descargar = async (tipo: 'xlsx' | 'pdf' | 'csv' | 'txt') => {
+  const descargar = async (tipo: 'xlsx' | 'pdf' | 'csv' | 'txt', directorio = false) => {
     if (marcados.length === 0) {
       toast('Selecciona al menos una columna para exportar.', 'warning');
       return;
     }
     if (filasFiltradas.length === 0) {
       toast('No hay personas para exportar con los filtros seleccionados.', 'warning');
+      return;
+    }
+    if (incluyeCuentasBancarias && !directorio && tipo !== 'pdf') {
+      setVerAbonos(true);
       return;
     }
 
@@ -662,7 +670,7 @@ export function ExportarPersonalModal({
     }
   };
 
-  return (
+  return (<>
     <Modal
       title={titulo ? `📊 ${titulo}` : '📊 Reporte Dinámico de Personal · Nómina GT'}
       size="xl"
@@ -1530,5 +1538,16 @@ export function ExportarPersonalModal({
 
       </div>
     </Modal>
+    {verAbonos && <SeleccionarNominaAbonos
+      cargarPeriodos={listNominas}
+      personas={filasParaPreview.flatMap(fila => {
+        const persona = personasMap.get(fila.id);
+        return persona ? [persona] : [];
+      })}
+      cuentaNomina={persona => leerFichaNominaPersonal(persona.datos_pago).cuenta_bancaria_nomina}
+      onClose={() => setVerAbonos(false)}
+      descargarDirectorio={() => void descargar('csv', true)}
+    />}
+    </>
   );
 }
